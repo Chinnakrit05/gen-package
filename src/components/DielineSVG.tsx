@@ -1295,7 +1295,7 @@ export const DielineSVG = memo(function DielineSVG({
   const dimFs = pxPerMm > 0 ? hpx(DIM_TEXT_PX) : dimTextSize(dieline.width, dieline.height)
   const dimGlowId = `dim-glow-${useId().replace(/:/g, '')}`
   const sheetCenter = useMemo(() => ({ x: dieline.width / 2, y: dieline.height / 2 }), [dieline.width, dieline.height])
-  // ไม้บรรทัด: ตัวเลข 16px + เงาเขียวเดียวกับป้ายขนาด; มีเส้นบอกขนาด → อยู่นอกเส้นบอกขนาด (ขอบ pad); ไม่มี → ชิดแผ่น
+  // ไม้บรรทัด: ตัวเลข 16px สีฟ้า + เงาเขียวเดียวกับป้ายขนาด; มีเส้นบอกขนาด → อยู่นอกเส้นบอกขนาด (ขอบ pad); ไม่มี → ชิดแผ่น
   const RULER_TEXT_PX = 16
   const rulerFs = pxPerMm > 0 ? hpx(RULER_TEXT_PX) : 6
   // ตัวเลขไม้บรรทัดอยู่ถัดออกไปจากป้ายบอกขนาดที่อยู่ฝั่งล่าง/ซ้าย (ป้ายอยู่นอกเส้นบอกขนาดแล้ว) — ไม่มีเส้นบอกขนาด = ชิดแผ่น
@@ -2068,20 +2068,20 @@ export const DielineSVG = memo(function DielineSVG({
           เปิดเส้นบอกขนาด = ตัวเลขอยู่นอกเส้นบอกขนาด (~10 มม. จากแผ่น) ไม่ทับกัน; ปิด = ชิดแผ่น */}
       {showRuler && (
         <g className="ruler" pointerEvents="none">
-          <text x={rulerX} y={rulerY} textAnchor={rulerAnchor} fontSize={rulerFs} fill="#8a8474" stroke="none" filter={`url(#${dimGlowId})`}>
+          <text x={rulerX} y={rulerY} textAnchor={rulerAnchor} fontSize={rulerFs} fill={DIM_COLOR} stroke="none" filter={`url(#${dimGlowId})`}>
             0
           </text>
           {gridTicks(dieline.width)
             .filter((x) => x % 50 === 0 && x > 0)
             .map((x) => (
-              <text key={`rx${x}`} x={x} y={rulerY} textAnchor="middle" fontSize={rulerFs} fill="#8a8474" stroke="none" filter={`url(#${dimGlowId})`}>
+              <text key={`rx${x}`} x={x} y={rulerY} textAnchor="middle" fontSize={rulerFs} fill={DIM_COLOR} stroke="none" filter={`url(#${dimGlowId})`}>
                 {x}
               </text>
             ))}
           {gridTicks(dieline.height)
             .filter((v) => v % 50 === 0 && v > 0)
             .map((v) => (
-              <text key={`ry${v}`} x={rulerX} y={dieline.height - v} textAnchor={rulerAnchor} dominantBaseline="central" fontSize={rulerFs} fill="#8a8474" stroke="none" filter={`url(#${dimGlowId})`}>
+              <text key={`ry${v}`} x={rulerX} y={dieline.height - v} textAnchor={rulerAnchor} dominantBaseline="central" fontSize={rulerFs} fill={DIM_COLOR} stroke="none" filter={`url(#${dimGlowId})`}>
                 {v}
               </text>
             ))}
@@ -2139,12 +2139,12 @@ export const DielineSVG = memo(function DielineSVG({
         ),
       )}
 
-      {/* เงาเขียวรอบตัวเลขบอกระยะ/ไม้บรรทัด: ขยายรูปตัวอักษร 0.8px แล้วเบลอ 1px (หน่วย viewBox แปลงจากพิกเซลจอ) */}
+      {/* เงาเขียวรอบตัวเลขบอกระยะ/ไม้บรรทัด: ขยายรูปตัวอักษร 0.6px แล้วเบลอ 1px (หน่วย viewBox แปลงจากพิกเซลจอ) */}
       <defs>
         <filter id={dimGlowId} x="-10%" y="-30%" width="120%" height="160%" colorInterpolationFilters="sRGB">
-          <feMorphology in="SourceAlpha" operator="dilate" radius={hpx(0.8)} result="grow" />
+          <feMorphology in="SourceAlpha" operator="dilate" radius={hpx(0.6)} result="grow" />
           <feGaussianBlur in="grow" stdDeviation={hpx(1)} result="soft" />
-          <feFlood floodColor={DIM_GLOW_COLOR} floodOpacity={0.7} />
+          <feFlood floodColor={DIM_GLOW_COLOR} floodOpacity={0.55} />
           <feComposite in2="soft" operator="in" result="glow" />
           <feMerge>
             <feMergeNode in="glow" />
