@@ -495,9 +495,15 @@ export const DielineSVG = memo(function DielineSVG({
   useLayoutEffect(() => {
     const el = svgRef.current
     if (!el) return
+    // วัดเฉพาะกล่องเนื้อหา — viewBox วางในพื้นที่ใน padding/border (V2 มี padding บนของ .dieline-svg 82–164px);
+    // วัดรวม padding ได้ px/มม. สูงเกิน → ตัวอักษร/มือจับ "14px" ออกมาเล็กกว่าจริง (~12px)
     const measure = () => {
       const r = el.getBoundingClientRect()
-      setSvgPx((cur) => (cur.w === r.width && cur.h === r.height ? cur : { w: r.width, h: r.height }))
+      const cs = getComputedStyle(el)
+      const px = (v: string) => parseFloat(v) || 0
+      const w = r.width - px(cs.paddingLeft) - px(cs.paddingRight) - px(cs.borderLeftWidth) - px(cs.borderRightWidth)
+      const h = r.height - px(cs.paddingTop) - px(cs.paddingBottom) - px(cs.borderTopWidth) - px(cs.borderBottomWidth)
+      setSvgPx((cur) => (cur.w === w && cur.h === h ? cur : { w, h }))
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
