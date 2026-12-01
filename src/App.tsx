@@ -10,7 +10,7 @@ import { EditorToolbar } from './components/editor-v2/EditorToolbar'
 import { EditorLayersPanel } from './components/editor-v2/EditorLayersPanel'
 import { EditorColorPanel } from './components/editor-v2/EditorColorPanel'
 import { ModelPanel, ModelTile, type ModelOption, type ModelTab } from './components/editor-v2/ModelPanel'
-import { modelMaterialAssets, modelSizeAssets, modelTypeAssets, modelViewerAssets } from './components/editor-v2/modelAssets'
+import { modelMaterialAssets, modelPreviewAssets, modelSizeAssets, modelTypeAssets, modelViewerAssets } from './components/editor-v2/modelAssets'
 import * as studioAssets from './components/editor-v2/assets'
 import { makeLibraryShape } from './core/editorElements'
 import './components/editor-v2/editor-v2.css'
@@ -3936,7 +3936,7 @@ export default function App({
   }
   const boxOption = (tp: typeof TEMPLATES[number]): ModelOption => {
     const selected = kind === 'box' && templateId === tp.id
-    const image = tp.id === 'tuck-end' ? modelTypeAssets.foldingBox : tp.id === 'mailer' ? modelTypeAssets.mailer : undefined
+    const image = tp.id === 'tuck-end' ? modelTypeAssets.foldingBox : tp.id === 'mailer' ? modelTypeAssets.mailer : modelPreviewAssets[tp.id]
     const icon = tp.id === 'card' ? <img src={modelTypeAssets.card} alt="" />
       : tp.id === 'sticker' ? <img src={modelTypeAssets.sticker} alt="" /> : <IconBox size={40} />
     const title = tp.id === 'tuck-end' ? t('กล่องพับ', 'Folding box')
@@ -3964,14 +3964,14 @@ export default function App({
     },
     boxOptions.find((option) => option.id === 'mailer')!,
     {
-      id: 'tube', title: t('หลอดครีม', 'Cosmetic tube'), category: 'flexible', selected: isTube, icon: <IconTube size={40} />,
+      id: 'tube', title: t('หลอดครีม', 'Cosmetic tube'), category: 'flexible', selected: isTube, image: modelPreviewAssets.tube, icon: <IconTube size={40} />,
       onSelect: () => selectModelOption({ template: 'tuck-end', materialId: 'tube-laminate' }, isTube),
     },
     ...POUCH_STYLES.filter((option) => option.id !== 'box' || pouchStyle === 'box').map((option): ModelOption => {
       const selected = kind === 'pouch' && pouchStyle === option.id
       return {
         id: `pouch-${option.id}`, title: t(option.nameTh, option.nameEn), detail: t(option.detail, option.detailEn), category: 'flexible', selected,
-        icon: <IconPouch size={40} />,
+        image: modelPreviewAssets[`pouch-${option.id}`], icon: <IconPouch size={40} />,
         onSelect: () => selectModelOption({
           template: 'tuck-end', materialId: kind === 'pouch' ? materialId : 'pouch-foil', pouchStyle: option.id,
         }, selected),

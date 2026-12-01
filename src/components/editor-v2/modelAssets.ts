@@ -31,6 +31,13 @@ import lighting from '../../assets/editor-v2/7c767.svg'
 import threePoint from '../../assets/editor-v2/32624.svg'
 import studio from '../../assets/editor-v2/dc0ff.svg'
 
+// ภาพตัวอย่างต่อประเภทบรรจุภัณฑ์ที่ Figma ไม่มี — เรนเดอร์จาก 3D ของแอปด้วย scripts/model-previews/render.mjs
+// ชื่อไฟล์ = id ของตัวเลือกในแผงโมเดล (id template / tube / pouch-<รูปแบบ>)
+const previewFiles = import.meta.glob<string>('../../assets/editor-v2/previews/*.webp', { eager: true, import: 'default' })
+export const modelPreviewAssets: Record<string, string> = Object.fromEntries(
+  Object.entries(previewFiles).map(([file, url]) => [file.slice(file.lastIndexOf('/') + 1, -'.webp'.length), url]),
+)
+
 export const modelTypeAssets = {
   search,
   box,
