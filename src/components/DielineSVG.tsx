@@ -48,7 +48,8 @@ const EDGE_MIN_GAP_PX = 2 // ที่ว่าง (ครึ่งหนึ่�
 const NARROW_FACE_MM = 16 // ช่วงแคบกว่านี้ ป้ายด้านตั้งตามแนวแถบ
 const EDGE_MIN_VISIBLE_PX = 3 // ครึ่งความยาวแถบกลางขอบอย่างน้อยเท่านี้ (มองเห็นได้แม้กล่องเตี้ย)
 
-function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter }: { d: DimMark; lengthUnit?: LengthUnit; fs?: number; textFilter?: string }) {
+// ตัวเลขอยู่ฝั่ง "นอก" ของเส้นบอกขนาดเสมอ (ฝั่งที่ห่างจากกึ่งกลางแผ่น `center`) — ไม่เบียดเข้าหา dieline
+function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter, center }: { d: DimMark; lengthUnit?: LengthUnit; fs?: number; textFilter?: string; center?: { x: number; y: number } }) {
   // ตัวเลขบน dieline เป็นระยะ score (มม.) ทั้งหมด — แปลงตามหน่วยที่เลือกตอนแสดง
   const label = convertLabelNumbers(d.label, lengthUnit)
   const tick = fs * 0.42 // ขีดปลาย/ระยะห่างข้อความ ย่อตามขนาดตัวอักษร
@@ -56,6 +57,10 @@ function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter }: { d: DimMark; lengthU
   const vert = Math.abs(d.a.x - d.b.x) < 0.001
   const mx = (d.a.x + d.b.x) / 2
   const my = (d.a.y + d.b.y) / 2
+  // ฝั่งนอก: เส้นตั้งทางขวาของกึ่งกลาง → ตัวเลขขวาเส้น; เส้นนอนใต้กึ่งกลาง → ตัวเลขใต้เส้น
+  // (ฐานตัวอักษรต้องห่างเส้นเท่า gap + ความสูงตัวอักษร ~0.85em เพราะตัวอักษรงอกจากฐานเข้าหาเส้น)
+  const outAfter = center ? (vert ? mx > center.x : my > center.y) : false
+  const off = outAfter ? gap + fs * 0.85 : -gap
   return (
     <g stroke={DIM_COLOR} strokeWidth={0.8} vectorEffect="non-scaling-stroke">
       <line x1={d.a.x} y1={d.a.y} x2={d.b.x} y2={d.b.y} vectorEffect="non-scaling-stroke" />
@@ -67,7 +72,7 @@ function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter }: { d: DimMark; lengthU
             x={mx}
             y={my}
             transform={`rotate(-90 ${mx} ${my})`}
-            dy={-gap}
+            dy={off}
             textAnchor="middle"
             stroke="none"
             fill={DIM_COLOR}
@@ -81,7 +86,7 @@ function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter }: { d: DimMark; lengthU
         <>
           <line x1={d.a.x} y1={d.a.y - tick} x2={d.a.x} y2={d.a.y + tick} vectorEffect="non-scaling-stroke" />
           <line x1={d.b.x} y1={d.b.y - tick} x2={d.b.x} y2={d.b.y + tick} vectorEffect="non-scaling-stroke" />
-          <text x={mx} y={my - gap} textAnchor="middle" stroke="none" fill={DIM_COLOR} fontSize={fs} filter={textFilter}>
+          <text x={mx} y={my + off} textAnchor="middle" stroke="none" fill={DIM_COLOR} fontSize={fs} filter={textFilter}>
             {label}
           </text>
         </>
@@ -490,7 +495,6 @@ export const DielineSVG = memo(function DielineSVG({
 }) {
   const [showRuler, setShowRuler] = useState(false)
   const t = useT()
-  const pad = showDims || showRuler ? 26 : 12
   const svgRef = useRef<SVGSVGElement>(null)
   // ขนาด SVG บนจอ (px) — ใช้แปลงพิกเซลเป็น มม. ของ viewBox ปัจจุบันให้มือจับคงขนาดทุกระดับซูม
   const [svgPx, setSvgPx] = useState({ w: 0, h: 0 })
@@ -1229,8 +1233,34 @@ export const DielineSVG = memo(function DielineSVG({
   const MAXZOOM = 8
   // หมุน 90/270 → สลับกว้าง/สูงของกรอบมองให้พอดีเนื้อหาที่หมุนแล้ว (หมุนรอบจุดกึ่งกลางแผ่น)
   const rotSwap = rot % 180 !== 0
-  const baseW = (rotSwap ? dieline.height : dieline.width) + pad * 2
-  const baseH = (rotSwap ? dieline.width : dieline.height) + pad * 2
+  const sheetW = rotSwap ? dieline.height : dieline.width
+  const sheetH = rotSwap ? dieline.width : dieline.height
+  // ขอบรอบแผ่น (มม.) ให้พอดีเส้นบอกขนาด + ตัวเลขฝั่งนอก + ไม้บรรทัดถัดออกไป — ตัวอักษรคงที่เป็นพิกเซล (16px)
+  // จึงยาวเป็นมม. ต่างกันตามขนาดแผ่น/จอ (แผ่นสูงบนจอเตี้ย 16px ≈ 10 มม.); คิดที่ซูมพอดีจอ (zoom 1) ไม่ให้ขอบเปลี่ยนตอนซูม
+  // pad กับ px/มม. ขึ้นต่อกัน → วนหาค่าคงที่ 4 รอบ
+  const pad = (() => {
+    const base = showDims || showRuler ? 26 : 12
+    if (!(svgPx.w > 0 && svgPx.h > 0) || !(showDims || showRuler)) return base
+    let dimOut = 0 // เส้นบอกขนาดยื่นพ้นแผ่นไกลสุด (มม.)
+    if (dimsShown) {
+      for (const d of dieline.dims) {
+        const mx = (d.a.x + d.b.x) / 2
+        const my = (d.a.y + d.b.y) / 2
+        dimOut = Math.max(dimOut, -mx, mx - dieline.width, -my, my - dieline.height)
+      }
+    }
+    let p = base
+    for (let i = 0; i < 4; i++) {
+      const ppm = Math.min(svgPx.w / (sheetW + 2 * p), svgPx.h / (sheetH + 2 * p))
+      const em = 16 / ppm // ป้ายขนาด/ไม้บรรทัด 16px เป็นมม.
+      let need = dimsShown ? dimOut + 1.5 * em : 0
+      if (showRuler) need = (dimsShown ? need : 0) + 6 / ppm + 1.9 * em // ตัวเลขแนวตั้งกว้างถึง 3 หลัก
+      p = Math.max(base, need + 2)
+    }
+    return p
+  })()
+  const baseW = sheetW + pad * 2
+  const baseH = sheetH + pad * 2
   const vw = baseW / zoom
   const vh = baseH / zoom
   // พิกเซลบนจอ → มม. ของ viewBox (preserveAspectRatio meet = ด้านที่แคบกว่าเป็นตัวกำหนด)
@@ -1264,12 +1294,26 @@ export const DielineSVG = memo(function DielineSVG({
   const DIM_TEXT_PX = 16
   const dimFs = pxPerMm > 0 ? hpx(DIM_TEXT_PX) : dimTextSize(dieline.width, dieline.height)
   const dimGlowId = `dim-glow-${useId().replace(/:/g, '')}`
-  // ไม้บรรทัด: ตัวเลข 14px บนจอ; มีเส้นบอกขนาด → อยู่นอกเส้นบอกขนาด (ขอบ pad); ไม่มี → ชิดแผ่น
-  const RULER_TEXT_PX = 14
+  const sheetCenter = useMemo(() => ({ x: dieline.width / 2, y: dieline.height / 2 }), [dieline.width, dieline.height])
+  // ไม้บรรทัด: ตัวเลข 16px + เงาเขียวเดียวกับป้ายขนาด; มีเส้นบอกขนาด → อยู่นอกเส้นบอกขนาด (ขอบ pad); ไม่มี → ชิดแผ่น
+  const RULER_TEXT_PX = 16
   const rulerFs = pxPerMm > 0 ? hpx(RULER_TEXT_PX) : 6
-  const rulerY = dimsShown ? dieline.height + pad - 2 : dieline.height + hpx(4) + rulerFs * 0.8
-  const rulerX = dimsShown ? -pad + 3 : -hpx(6)
-  const rulerAnchor = dimsShown ? 'start' : 'end'
+  // ตัวเลขไม้บรรทัดอยู่ถัดออกไปจากป้ายบอกขนาดที่อยู่ฝั่งล่าง/ซ้าย (ป้ายอยู่นอกเส้นบอกขนาดแล้ว) — ไม่มีเส้นบอกขนาด = ชิดแผ่น
+  const dimGap = dimFs / 3
+  let dimBottom = dieline.height
+  let dimLeft = 0
+  if (dimsShown) {
+    for (const d of dieline.dims) {
+      const vert = Math.abs(d.a.x - d.b.x) < 0.001
+      const mx = (d.a.x + d.b.x) / 2
+      const my = (d.a.y + d.b.y) / 2
+      if (vert && mx < sheetCenter.x) dimLeft = Math.min(dimLeft, mx - dimGap - dimFs * 1.1)
+      if (!vert && my > sheetCenter.y) dimBottom = Math.max(dimBottom, my + dimGap + dimFs * 1.15)
+    }
+  }
+  const rulerY = dimBottom + hpx(5) + rulerFs * 0.8
+  const rulerX = dimLeft - hpx(6)
+  const rulerAnchor = 'end'
   // เลื่อนมุมมองด้วยล้อเมาส์ (ฟังก์ชันล่าสุดผ่าน ref ให้ตัวดักล้อที่ผูกครั้งเดียวเห็นซูม/กึ่งกลางปัจจุบัน) — คืน true เมื่อเลื่อนจริง
   const wheelPan = useRef<(dx: number, dy: number) => boolean>(() => false)
   wheelPan.current = (dx, dy) => {
@@ -2024,20 +2068,20 @@ export const DielineSVG = memo(function DielineSVG({
           เปิดเส้นบอกขนาด = ตัวเลขอยู่นอกเส้นบอกขนาด (~10 มม. จากแผ่น) ไม่ทับกัน; ปิด = ชิดแผ่น */}
       {showRuler && (
         <g className="ruler" pointerEvents="none">
-          <text x={rulerX} y={rulerY} textAnchor={rulerAnchor} fontSize={rulerFs} fill="#8a8474" stroke="none">
+          <text x={rulerX} y={rulerY} textAnchor={rulerAnchor} fontSize={rulerFs} fill="#8a8474" stroke="none" filter={`url(#${dimGlowId})`}>
             0
           </text>
           {gridTicks(dieline.width)
             .filter((x) => x % 50 === 0 && x > 0)
             .map((x) => (
-              <text key={`rx${x}`} x={x} y={rulerY} textAnchor="middle" fontSize={rulerFs} fill="#8a8474" stroke="none">
+              <text key={`rx${x}`} x={x} y={rulerY} textAnchor="middle" fontSize={rulerFs} fill="#8a8474" stroke="none" filter={`url(#${dimGlowId})`}>
                 {x}
               </text>
             ))}
           {gridTicks(dieline.height)
             .filter((v) => v % 50 === 0 && v > 0)
             .map((v) => (
-              <text key={`ry${v}`} x={rulerX} y={dieline.height - v} textAnchor={rulerAnchor} dominantBaseline="central" fontSize={rulerFs} fill="#8a8474" stroke="none">
+              <text key={`ry${v}`} x={rulerX} y={dieline.height - v} textAnchor={rulerAnchor} dominantBaseline="central" fontSize={rulerFs} fill="#8a8474" stroke="none" filter={`url(#${dimGlowId})`}>
                 {v}
               </text>
             ))}
@@ -2095,26 +2139,23 @@ export const DielineSVG = memo(function DielineSVG({
         ),
       )}
 
-      {showDims && sheetMarks && dieline.dims.length > 0 && (
-        <>
-          {/* เงาเขียวบาง ๆ รอบตัวเลขบอกระยะ: ขยายรูปตัวอักษร 0.5px แล้วเบลอ 1px (หน่วย viewBox แปลงจากพิกเซลจอ) */}
-          <defs>
-            <filter id={dimGlowId} x="-10%" y="-30%" width="120%" height="160%" colorInterpolationFilters="sRGB">
-              <feMorphology in="SourceAlpha" operator="dilate" radius={hpx(0.5)} result="grow" />
-              <feGaussianBlur in="grow" stdDeviation={hpx(1)} result="soft" />
-              <feFlood floodColor={DIM_GLOW_COLOR} floodOpacity={0.45} />
-              <feComposite in2="soft" operator="in" result="glow" />
-              <feMerge>
-                <feMergeNode in="glow" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-          {dieline.dims.map((d, i) => (
-            <Dim key={i} d={d} lengthUnit={lengthUnit} fs={dimFs} textFilter={`url(#${dimGlowId})`} />
-          ))}
-        </>
-      )}
+      {/* เงาเขียวรอบตัวเลขบอกระยะ/ไม้บรรทัด: ขยายรูปตัวอักษร 0.8px แล้วเบลอ 1px (หน่วย viewBox แปลงจากพิกเซลจอ) */}
+      <defs>
+        <filter id={dimGlowId} x="-10%" y="-30%" width="120%" height="160%" colorInterpolationFilters="sRGB">
+          <feMorphology in="SourceAlpha" operator="dilate" radius={hpx(0.8)} result="grow" />
+          <feGaussianBlur in="grow" stdDeviation={hpx(1)} result="soft" />
+          <feFlood floodColor={DIM_GLOW_COLOR} floodOpacity={0.7} />
+          <feComposite in2="soft" operator="in" result="glow" />
+          <feMerge>
+            <feMergeNode in="glow" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      {showDims && sheetMarks &&
+        dieline.dims.map((d, i) => (
+          <Dim key={i} d={d} lengthUnit={lengthUnit} fs={dimFs} textFilter={`url(#${dimGlowId})`} center={sheetCenter} />
+        ))}
 
       {/* ภาพอ้างอิง (เช่น ฝา/ไหล่หลอด ลอนซีล) — พรีวิวเท่านั้น ไม่รับคลิก ไม่เข้าไฟล์ผลิต */}
       {dieline.refs && (
