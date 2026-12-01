@@ -2261,8 +2261,10 @@ button[aria-disabled='true'] {
 .guide-del {
   position: absolute;
   z-index: 3;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
+  /* left/top (inline จาก DielineSVG) = กึ่งกลางถัง ข้างเส้นไกด์ตรงจุดที่ชี้ — จัดกึ่งกลางด้วย margin ลบ เว้น transform ให้ hover */
+  margin: -16px 0 0 -16px;
   padding: 0;
   display: flex;
   align-items: center;
@@ -2279,17 +2281,6 @@ button[aria-disabled='true'] {
   background: var(--danger);
   color: #fff;
   transform: scale(1.08);
-}
-/* จัดกึ่งกลางด้วย margin ลบ (ครึ่งขนาด 40/2) — เว้น transform ไว้ให้เอฟเฟกต์ hover อย่างเดียว */
-.guide-del-v {
-  right: 14px;
-  top: 50%;
-  margin-top: -20px;
-}
-.guide-del-h {
-  bottom: 14px;
-  left: 50%;
-  margin-left: -20px;
 }
 
 .notfoldable {
