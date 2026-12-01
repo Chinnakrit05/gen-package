@@ -3,7 +3,11 @@ import type { Dieline } from './types'
 
 // Native paths keep these library shapes editable and supported by every existing export.
 export function makeLibraryShape(dieline: Dieline, kind: 'heart' | 'cross' | 'arrow' | 'ribbon') {
-  const box = makeShapeEl(dieline, 'rect')
+  // กรอบจัตุรัสจาก makeShapeEl (หัวใจ/กากบาท/ลูกศรสมส่วน 1:1); ริบบิ้นเป็นแถบกว้าง 2.5:1 กึ่งกลางเดิม
+  const sq = makeShapeEl(dieline, 'rect')
+  const box = kind === 'ribbon'
+    ? { x: sq.x + sq.w / 2 - sq.w * 0.75, y: sq.y + sq.h / 2 - sq.w * 0.3, w: sq.w * 1.5, h: sq.w * 0.6 }
+    : sq
   const points = kind === 'heart'
     ? Array.from({ length: 64 }, (_, i) => {
       const a = i / 64 * Math.PI * 2
