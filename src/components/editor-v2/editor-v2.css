@@ -102,7 +102,7 @@
 .v2-library-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .v2-element-group { margin-bottom: 24px; }
 .v2-element-group summary { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; list-style: none; cursor: pointer; font-size: 13px; font-weight: 600; }
-.v2-element-group summary::-webkit-details-marker, .v2-view-tools summary::-webkit-details-marker { display: none; }
+.v2-element-group summary::-webkit-details-marker { display: none; }
 .v2-element-group:not([open]) summary img { transform: rotate(-90deg); }
 .v2-shape-grid { display: flex; align-items: center; justify-content: space-between; gap: 0; margin-bottom: 12px; }
 .editor-v2 .v2-shape, .editor-v2 .v2-free-shapes button, .editor-v2 .v2-table-shape { display: inline-flex; justify-content: center; align-items: center; width: 50px; height: 50px; flex: 0 0 50px; padding: 0; border: 0; background: transparent; border-radius: 6px; }
@@ -189,13 +189,36 @@
 .v2-toolbar-popover { position: absolute; top: calc(100% + 10px); right: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--v2-paper); box-shadow: 0 6px 24px #15404920; font-size: 12px; }
 .v2-toolbar-popover label { display: flex; align-items: center; gap: 8px; }
 .editor-v2 .v2-toolbar-popover button { width: auto; min-width: 52px; padding: 4px 8px; }
-.v2-view-tools { position: absolute; right: 0; top: 0; z-index: 21; }
-.v2-view-tools summary { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; list-style: none; border: 1px solid #b4c4c9; border-radius: 20px; background: var(--v2-paper); cursor: pointer; }
-.v2-view-tools summary img { transform: rotate(90deg); }
-/* เปิดแล้วเป็นแท่งแนวตั้ง: ปุ่มเปิดวงกลมสีเขียวด้านบน ตามด้วยเครื่องมือทีละกลุ่ม คั่นด้วยเส้น และสวิตช์เส้นไกด์ท้ายสุด */
-.v2-view-tools[open] { top: -4px; right: -4px; padding: 4px; border: 1px solid var(--border); border-radius: 28px; background: var(--v2-paper); box-shadow: var(--v2-shadow); }
-.v2-view-tools[open] summary { border-color: var(--accent); border-radius: 50%; background: var(--accent); }
-.v2-view-tools-list { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 6px; }
+/* แท่งเครื่องมือมุมมอง (ปุ่มวงกลมขวาบน → แท่งแนวตั้ง) + แอนิเมชันตามวิดีโอที่ผู้ใช้ส่ง (1 ธ.ค. 2026):
+   ชี้ปุ่มตอนปิด = พื้นเขียวอ่อน ขอบวุ้นกระเพื่อม ไอคอนเอียง + เงารายการจาง ๆ ด้านล่าง; คลิกเปิด = ปุ่มเขียวทึบ แท่งขาวรายการเต็ม;
+   ปิด = รายการจางหาย ไอคอนดีดกลับ (spring) */
+.v2-view-tools { position: absolute; right: 0; top: 0; z-index: 21; display: flex; flex-direction: column; align-items: center;
+  border: 1px solid transparent; border-radius: 28px; background: transparent; box-shadow: none;
+  transition: background .2s ease, box-shadow .2s ease, border-color .2s ease, top .2s ease, right .2s ease, padding .2s ease; }
+.v2-view-tools.open { top: -4px; right: -4px; padding: 4px; border-color: var(--border); background: var(--v2-paper); box-shadow: var(--v2-shadow); }
+.editor-v2 .v2-view-tools-toggle { width: 48px; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #b4c4c9; border-radius: 24px; background: var(--v2-paper); box-shadow: none; cursor: pointer;
+  transition: background .25s ease, border-color .25s ease, border-radius .3s ease; }
+.v2-view-tools-toggle img { transform: rotate(90deg); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
+.v2-view-tools:not(.open) .v2-view-tools-toggle:hover { background: #cdeeea; border-color: #5f8a8f; animation: v2-tools-wobble 1s ease-in-out infinite alternate; }
+.v2-view-tools:not(.open) .v2-view-tools-toggle:hover img { transform: rotate(62deg); }
+.v2-view-tools.open .v2-view-tools-toggle { border-color: var(--accent); border-radius: 50%; background: var(--accent); }
+.v2-view-tools-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes v2-tools-wobble {
+  0% { border-radius: 58% 42% 46% 54% / 44% 58% 42% 56%; }
+  33% { border-radius: 42% 58% 56% 44% / 58% 42% 56% 44%; }
+  66% { border-radius: 55% 45% 42% 58% / 42% 55% 47% 58%; }
+  100% { border-radius: 45% 55% 58% 42% / 56% 44% 58% 42%; }
+}
+/* รายการ: ปิด = จางหาย (ไม่รับคลิก ไม่บังผ้าใบ), ชี้ปุ่มตอนปิด = เงารายการจาง ๆ, เปิด = เต็ม */
+.v2-view-tools-list { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 6px;
+  opacity: 0; transform: translateY(-6px); pointer-events: none; visibility: hidden;
+  transition: opacity .18s ease, transform .22s ease, visibility 0s linear .22s; }
+.v2-view-tools:not(.open):has(.v2-view-tools-toggle:hover) .v2-view-tools-list { opacity: .3; transform: none; visibility: visible; transition: opacity .18s ease, transform .22s ease; }
+.v2-view-tools.open .v2-view-tools-list { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity .18s ease, transform .22s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .v2-view-tools, .v2-view-tools-list, .editor-v2 .v2-view-tools-toggle, .v2-view-tools-toggle img { transition: none; }
+  .v2-view-tools:not(.open) .v2-view-tools-toggle:hover { animation: none; }
+}
 .editor-v2 .v2-view-tools-list button { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: none; color: var(--v2-ink); box-shadow: none; cursor: pointer; }
 .editor-v2 .v2-view-tools-list button svg { width: 20px; height: 20px; stroke-width: 1.75; }
 .editor-v2 .v2-view-tools-list button:hover, .editor-v2 .v2-view-tools-list button[aria-pressed='true'] { background: var(--accent-weak); }

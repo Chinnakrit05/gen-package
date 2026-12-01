@@ -582,6 +582,9 @@ export const DielineSVG = memo(function DielineSVG({
   const [guideLines, setGuideLines] = useState<{ id: string; axis: 'x' | 'y'; pos: number }[]>([])
   // สวิตช์ซ่อน/แสดงเส้นไกด์ที่ลากเอง (แถบเครื่องมือมุมมอง V2) — ซ่อนแล้วไม่ดูดเข้าเส้นด้วย
   const [guidesVisible, setGuidesVisible] = useState(true)
+  // แท่งเครื่องมือมุมมอง V2 เปิด/ปิด
+  const [viewToolsOpen, setViewToolsOpen] = useState(false)
+  const viewToolsId = `v2-view-tools-${useId().replace(/:/g, '')}`
   const shownGuides = guidesVisible ? guideLines : []
   const [hoverGuide, setHoverGuide] = useState<string | null>(null) // เส้นไกด์ที่กำลังโฟกัส (โชว์ถังขยะที่ขอบ)
   const guideDrag = useRef<{ id: string; axis: 'x' | 'y'; moved: boolean } | null>(null)
@@ -1639,9 +1642,15 @@ export const DielineSVG = memo(function DielineSVG({
           <button type="button" title={t('ทำซ้ำ', 'Redo')} aria-label={t('ทำซ้ำ', 'Redo')} disabled={!canRedo} onClick={onRedo}><img src={studioAssets.imgIconButton18} alt="" /></button>
         </div>}{toolsExtra}
       </div>
-      <details className="v2-view-tools">
-        <summary title={t('เครื่องมือมุมมอง', 'View tools')} aria-label={t('เครื่องมือมุมมอง', 'View tools')}><img src={studioAssets.imgIconButton} alt="" /></summary>
-        <div className="v2-view-tools-list">
+      {/* แท่งเครื่องมือมุมมอง — state เอง (ไม่ใช่ <details>) เพื่อให้รายการค่อย ๆ จาง/เลื่อนตอนปิดได้ และโชว์เงารายการตอนชี้ปุ่ม */}
+      <div className={`v2-view-tools${viewToolsOpen ? ' open' : ''}`}
+        onKeyDown={(e) => { if (e.key === 'Escape' && viewToolsOpen) { e.stopPropagation(); setViewToolsOpen(false) } }}>
+        <button type="button" className="v2-view-tools-toggle" aria-expanded={viewToolsOpen} aria-controls={viewToolsId}
+          title={t('เครื่องมือมุมมอง', 'View tools')} aria-label={t('เครื่องมือมุมมอง', 'View tools')}
+          onClick={() => setViewToolsOpen((v) => !v)}>
+          <img src={studioAssets.imgIconButton} alt="" />
+        </button>
+        <div className="v2-view-tools-list" id={viewToolsId} inert={!viewToolsOpen}>
           <button type="button" aria-pressed={labelsOn} title={labelsOn ? t('ซ่อนป้ายด้าน','Hide face labels') : t('แสดงป้ายด้าน (หน้า/ข้าง/หลัง)','Show face labels (front/side/back)')}
             aria-label={t('เปิด-ปิดป้ายกำกับด้าน','Toggle face labels')} onClick={() => (hasCaptions ? setShowCaptions((v) => !v) : setShowFaces((v) => !v))}>
             <Captions aria-hidden />
@@ -1673,7 +1682,7 @@ export const DielineSVG = memo(function DielineSVG({
             </button>
           </>}
         </div>
-      </details>
+      </div>
     </>}
     <svg
       ref={svgRef}
