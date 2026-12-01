@@ -57,7 +57,8 @@
 }
 .editor-v2 > header h1 { display: flex; align-items: center; gap: 20px; flex: none; margin: 0; font-size: 20px; color: var(--v2-ink); letter-spacing: -.5px; }
 .editor-v2 > header h1 img { display: block; }
-.editor-v2 > header .v2-projects { flex: 1; flex-basis: auto; min-width: 0; order: 0; gap: 12px; }
+/* หัวตาม design: PackIt · โฟลเดอร์ · ชื่องาน · สร้างงานใหม่ เว้นระยะกว้าง ตัวอักษรสีเข้มเดียวกัน */
+.editor-v2 > header .v2-projects { flex: 1; flex-basis: auto; min-width: 0; order: 0; gap: 20px; margin-left: 24px; }
 .editor-v2 .cloud-save-state { font-size: 11px; }
 .editor-v2 > header:has(.cloud-save-state:is(.error, .conflict, .offline)) { flex-wrap: wrap; height: auto; flex-basis: auto; }
 .editor-v2 .project-gallery-trigger { flex: none; width: 40px; min-width: 40px; height: 40px; padding: 8px; border: 0; background: none; box-shadow: none; }
@@ -66,7 +67,8 @@
 .editor-v2 .project-gallery-chevron { display: none; }
 .editor-v2 .project-gallery-trigger-icon { width: 24px; height: 24px; background: none; border: 0; }
 .editor-v2 .v2-project-name { width: auto; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; font-size: 13px; font-weight: 500; padding: 8px 4px; }
-.editor-v2 .proj-new { display: inline-flex; align-items: center; gap: 8px; width: auto; border: 0; background: none; font-size: 13px; padding: 8px 4px; }
+.editor-v2 .proj-new { display: inline-flex; align-items: center; gap: 10px; width: auto; margin-left: 20px; border: 0; background: none; color: var(--v2-ink); font-size: 13px; font-weight: 500; padding: 8px 4px; }
+.editor-v2 .proj-new:hover { background: none; color: var(--v2-ink); text-decoration: underline; text-underline-offset: 3px; }
 .editor-v2 .v2-local-save { color: #a0b2b7; font-size: 11px; white-space: nowrap; }
 .editor-v2 .lang-btn { display: inline-flex; align-items: center; gap: 8px; order: 1; width: auto; border: 0; padding: 6px 0; background: none; font-size: 13px; }
 .editor-v2 .theme-btn { order: 2; border: 0; width: 28px; padding: 2px; background: none; }
@@ -240,6 +242,8 @@
   .editor-v2 > header { gap: 12px; }
   .editor-v2 .v2-local-save { display: none; }
   .editor-v2 .v2-project-name { max-width: 140px; }
+  .editor-v2 > header .v2-projects { gap: 12px; margin-left: 8px; }
+  .editor-v2 .proj-new { margin-left: 4px; }
 }
 @media (max-width: 950px) {
   .editor-v2 > header { gap: 8px; }

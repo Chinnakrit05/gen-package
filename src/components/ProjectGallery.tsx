@@ -62,6 +62,8 @@ interface ProjectGalleryProps {
   thumbUrl?: (id: string) => string | undefined
   thumbTick?: number
   onNeedThumbs?: (ids: string[]) => void
+  // ตั้งไว้ = ปุ่มโฟลเดอร์ไปหน้ารายการงาน (cloud V2: หัวตาม design มีแค่ โฟลเดอร์/ชื่องาน/สร้างงานใหม่ ไม่มีปุ่ม "งานของฉัน" แยก)
+  onOpenList?: () => void
 }
 
 export function projectKind(project?: Project): 'box' | 'vessel' | 'pouch' | 'card' | 'unknown' {
@@ -105,7 +107,7 @@ function ProjectThumb({ project, shot, metaKind }: { project?: Project; shot?: s
 
 export function ProjectGallery({
   variant = 'classic', items, activeId, activeProject, busy, readOnly = false, createDisabled, deleteDisabled,
-  onCreate, onSwitch, onRename, onDelete, licensedIds, thumbUrl, onNeedThumbs,
+  onCreate, onSwitch, onRename, onDelete, licensedIds, thumbUrl, onNeedThumbs, onOpenList,
 }: ProjectGalleryProps) {
   const t = useT()
   const lang = useLang()
@@ -186,12 +188,14 @@ export function ProjectGallery({
       <button
         ref={triggerRef}
         className="project-gallery-trigger"
-        aria-label={t(`เลือกงาน ปัจจุบัน ${current?.name ?? 'งาน'} มีทั้งหมด ${allItems.length} งาน`, `Choose a project — current: ${current?.name ?? 'Project'}, ${allItems.length} in total`)}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        title={t('เลือกงาน', 'Choose project')}
+        aria-label={onOpenList ? t('งานของฉัน', 'My projects') : t(`เลือกงาน ปัจจุบัน ${current?.name ?? 'งาน'} มีทั้งหมด ${allItems.length} งาน`, `Choose a project — current: ${current?.name ?? 'Project'}, ${allItems.length} in total`)}
+        aria-haspopup={onOpenList ? undefined : 'dialog'}
+        aria-expanded={onOpenList ? undefined : open}
+        title={onOpenList ? t('งานของฉัน', 'My projects') : t('เลือกงาน', 'Choose project')}
+        disabled={onOpenList ? busy : undefined}
         onClick={() => {
-          if (open) close()
+          if (onOpenList) onOpenList()
+          else if (open) close()
           else {
             position()
             setQuery('')

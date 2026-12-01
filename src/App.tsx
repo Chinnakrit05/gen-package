@@ -4563,7 +4563,7 @@ export default function App({
     <div className={`app${isV2 ? ' editor-v2' : ''}${v2Model ? ' v2-model-workspace' : ''}${isV2 && v2PanelClosed && !readOnly ? ' v2-panel-closed' : ''}${readOnly ? ' editor-readonly' : ''}`} data-editor-version={editorVersion}>
       <header ref={headerRef} className={cloud ? 'with-plan' : undefined}>
         <h1>{isV2 && <img src={studioAssets.imgGroup} alt="" />}PackIt</h1>
-        {onBackToProjects && <button type="button" className="editor-projects-link" disabled={projectBusy} onClick={onBackToProjects}>{t('งานของฉัน', 'My projects')}</button>}
+        {onBackToProjects && !isV2 && <button type="button" className="editor-projects-link" disabled={projectBusy} onClick={onBackToProjects}>{t('งานของฉัน', 'My projects')}</button>}
         <ProjectGallery
           variant={isV2 ? 'studio' : 'classic'}
           items={cloud?.items ?? projects}
@@ -4581,6 +4581,7 @@ export default function App({
           thumbUrl={(id) => thumbCache.url(id)}
           thumbTick={thumbTick}
           onNeedThumbs={loadGalleryThumbs}
+          onOpenList={isV2 ? onBackToProjects : undefined}
         />
         {cloud && !readOnly && (
           <div className="cloud-save-wrap">
