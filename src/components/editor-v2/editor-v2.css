@@ -66,8 +66,10 @@
 .editor-v2 .project-gallery-count,
 .editor-v2 .project-gallery-chevron { display: none; }
 .editor-v2 .project-gallery-trigger-icon { width: 24px; height: 24px; background: none; border: 0; }
-.editor-v2 .v2-project-name { width: auto; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; font-size: 13px; font-weight: 500; padding: 8px 4px; }
+.editor-v2 .v2-project-name { width: auto; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; font-size: 13px; font-weight: 500; padding: 8px 4px 8px 0; }
 .editor-v2 .proj-new { display: inline-flex; align-items: center; gap: 10px; width: auto; margin-left: 20px; border: 0; background: none; color: var(--v2-ink); font-size: 13px; font-weight: 500; padding: 8px 4px; }
+/* ไอคอน + (Figma 24px) วาดเครื่องหมายที่ 5–19 → ดึงซ้าย 5px + ไม่มี padding ซ้าย ให้ + ชิดขอบซ้ายของปุ่ม */
+.editor-v2 .proj-new > img { margin-left: -5px; }
 .editor-v2 .proj-new:hover { background: none; color: var(--v2-ink); text-decoration: underline; text-underline-offset: 3px; }
 .editor-v2 .v2-local-save { color: #a0b2b7; font-size: 11px; white-space: nowrap; }
 .editor-v2 .lang-btn { display: inline-flex; align-items: center; gap: 8px; order: 1; width: auto; border: 0; padding: 6px 0; background: none; font-size: 13px; }
