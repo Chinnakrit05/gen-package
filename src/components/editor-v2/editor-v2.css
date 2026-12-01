@@ -200,7 +200,7 @@
 .editor-v2 .v2-view-tools-toggle:hover { background: var(--v2-paper); }
 .v2-view-tools-toggle img { transform: rotate(90deg); transition: transform .5s cubic-bezier(.65, 0, .35, 1); }
 .editor-v2 .v2-view-tools.open .v2-view-tools-toggle { border-color: var(--accent); background: var(--accent); }
-.v2-view-tools.open .v2-view-tools-toggle img { transform: rotate(270deg); }
+.v2-view-tools.open .v2-view-tools-toggle img { transform: rotate(-90deg); } /* หมุนทวนเข็ม 180° (ผู้ใช้ขอกลับทิศ) */
 .v2-view-tools-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* รายการ: ปิด = จางหาย (ไม่รับคลิก ไม่บังผ้าใบ), เปิด = ค่อย ๆ ปรากฏพร้อมสีปุ่ม */
 .v2-view-tools-list { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 6px;
