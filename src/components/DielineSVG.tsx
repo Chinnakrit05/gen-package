@@ -49,7 +49,16 @@ const NARROW_FACE_MM = 16 // ช่วงแคบกว่านี้ ป้�
 const EDGE_MIN_VISIBLE_PX = 3 // ครึ่งความยาวแถบกลางขอบอย่างน้อยเท่านี้ (มองเห็นได้แม้กล่องเตี้ย)
 
 // ตัวเลขอยู่ฝั่ง "นอก" ของเส้นบอกขนาดเสมอ (ฝั่งที่ห่างจากกึ่งกลางแผ่น `center`) — ไม่เบียดเข้าหา dieline
-function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter, center }: { d: DimMark; lengthUnit?: LengthUnit; fs?: number; textFilter?: string; center?: { x: number; y: number } }) {
+// มุมตัวอักษร (องศา ในพิกัดแผ่น) ให้อ่านได้บนจอเมื่อมุมมองหมุน `rot`: มุมรวมบนจอตกช่วงกลับหัว (90°, 270°] → พลิก 180°
+// (หลักเดียวกับแบบวิศวกรรม — ตัวอักษรขนานเส้นแต่ไม่กลับหัว)
+function readableAngle(base: number, rot: number): number {
+  const a = (((base + rot) % 360) + 360) % 360
+  return a > 90 && a <= 270 ? base + 180 : base
+}
+
+// ตัวเลขอยู่ฝั่ง "นอก" ของเส้นบอกขนาดเสมอ (ฝั่งที่ห่างจากกึ่งกลางแผ่น `center`) — ไม่เบียดเข้าหา dieline;
+// วางจากจุดกึ่งกลางกล่องข้อความ (dominant-baseline central) แยกจากมุมตัวอักษร จึงพลิกให้อ่านได้ตอนหมุนมุมมองโดยตำแหน่งไม่ย้ายฝั่ง
+function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter, center, rot = 0 }: { d: DimMark; lengthUnit?: LengthUnit; fs?: number; textFilter?: string; center?: { x: number; y: number }; rot?: number }) {
   // ตัวเลขบน dieline เป็นระยะ score (มม.) ทั้งหมด — แปลงตามหน่วยที่เลือกตอนแสดง
   const label = convertLabelNumbers(d.label, lengthUnit)
   const tick = fs * 0.42 // ขีดปลาย/ระยะห่างข้อความ ย่อตามขนาดตัวอักษร
@@ -57,10 +66,12 @@ function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter, center }: { d: DimMark;
   const vert = Math.abs(d.a.x - d.b.x) < 0.001
   const mx = (d.a.x + d.b.x) / 2
   const my = (d.a.y + d.b.y) / 2
-  // ฝั่งนอก: เส้นตั้งทางขวาของกึ่งกลาง → ตัวเลขขวาเส้น; เส้นนอนใต้กึ่งกลาง → ตัวเลขใต้เส้น
-  // (ฐานตัวอักษรต้องห่างเส้นเท่า gap + ความสูงตัวอักษร ~0.85em เพราะตัวอักษรงอกจากฐานเข้าหาเส้น)
-  const outAfter = center ? (vert ? mx > center.x : my > center.y) : false
-  const off = outAfter ? gap + fs * 0.85 : -gap
+  // ฝั่งนอก: เส้นตั้งทางขวาของกึ่งกลาง → ตัวเลขขวาเส้น; เส้นนอนใต้กึ่งกลาง → ตัวเลขใต้เส้น (ไม่มี center = ซ้าย/บนแบบเดิม)
+  const side = center && (vert ? mx > center.x : my > center.y) ? 1 : -1
+  const off = side * (gap + fs * 0.5)
+  const tx = vert ? mx + off : mx
+  const ty = vert ? my : my + off
+  const angle = readableAngle(vert ? -90 : 0, rot)
   return (
     <g stroke={DIM_COLOR} strokeWidth={0.8} vectorEffect="non-scaling-stroke">
       <line x1={d.a.x} y1={d.a.y} x2={d.b.x} y2={d.b.y} vectorEffect="non-scaling-stroke" />
@@ -68,29 +79,26 @@ function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter, center }: { d: DimMark;
         <>
           <line x1={d.a.x - tick} y1={d.a.y} x2={d.a.x + tick} y2={d.a.y} vectorEffect="non-scaling-stroke" />
           <line x1={d.b.x - tick} y1={d.b.y} x2={d.b.x + tick} y2={d.b.y} vectorEffect="non-scaling-stroke" />
-          <text
-            x={mx}
-            y={my}
-            transform={`rotate(-90 ${mx} ${my})`}
-            dy={off}
-            textAnchor="middle"
-            stroke="none"
-            fill={DIM_COLOR}
-            fontSize={fs}
-            filter={textFilter}
-          >
-            {label}
-          </text>
         </>
       ) : (
         <>
           <line x1={d.a.x} y1={d.a.y - tick} x2={d.a.x} y2={d.a.y + tick} vectorEffect="non-scaling-stroke" />
           <line x1={d.b.x} y1={d.b.y - tick} x2={d.b.x} y2={d.b.y + tick} vectorEffect="non-scaling-stroke" />
-          <text x={mx} y={my + off} textAnchor="middle" stroke="none" fill={DIM_COLOR} fontSize={fs} filter={textFilter}>
-            {label}
-          </text>
         </>
       )}
+      <text
+        x={tx}
+        y={ty}
+        transform={angle ? `rotate(${angle} ${tx} ${ty})` : undefined}
+        textAnchor="middle"
+        dominantBaseline="central"
+        stroke="none"
+        fill={DIM_COLOR}
+        fontSize={fs}
+        filter={textFilter}
+      >
+        {label}
+      </text>
     </g>
   )
 }
@@ -1311,9 +1319,28 @@ export const DielineSVG = memo(function DielineSVG({
       if (!vert && my > sheetCenter.y) dimBottom = Math.max(dimBottom, my + dimGap + dimFs * 1.15)
     }
   }
-  const rulerY = dimBottom + hpx(5) + rulerFs * 0.8
-  const rulerX = dimLeft - hpx(6)
-  const rulerAnchor = 'end'
+  const rulerY = dimBottom + hpx(5) + rulerFs * 0.8 // ระดับตัวเลขแถวล่าง (ป้ายเส้นไกด์ใช้ร่วม)
+  const rulerBottom = dimBottom + hpx(5) // ขอบในของแถวล่าง
+  const rulerLeft = dimLeft - hpx(6) // ขอบในของแถวซ้าย
+  // ตัวเลขไม้บรรทัดตั้งตรงบนจอเสมอ (ถอดการหมุนมุมมองต่อตัว) — จุดกึ่งกลางตัวเลขห่างขอบในครึ่งหนึ่งของขนาดตัวเลข
+  // "ตามแนวที่ชี้ออกจากแผ่นบนจอ": หมุน 90/270 แถวล่างกลายเป็นคอลัมน์ข้างแผ่น → ใช้ครึ่งความกว้างแทนครึ่งความสูง
+  const rulerMarks = (() => {
+    const out: { key: string; x: number; y: number; text: string }[] = []
+    const half = (text: string, outwardX: boolean) => {
+      const w = text.length * rulerFs * 0.6
+      return outwardX !== rotSwap ? w / 2 : rulerFs / 2
+    }
+    out.push({ key: 'r0', x: rulerLeft - half('0', true), y: rulerBottom + half('0', false), text: '0' })
+    for (const x of gridTicks(dieline.width)) {
+      if (x % 50 !== 0 || x <= 0) continue
+      out.push({ key: `rx${x}`, x, y: rulerBottom + half(String(x), false), text: String(x) })
+    }
+    for (const v of gridTicks(dieline.height)) {
+      if (v % 50 !== 0 || v <= 0) continue
+      out.push({ key: `ry${v}`, x: rulerLeft - half(String(v), true), y: dieline.height - v, text: String(v) })
+    }
+    return out
+  })()
   // เลื่อนมุมมองด้วยล้อเมาส์ (ฟังก์ชันล่าสุดผ่าน ref ให้ตัวดักล้อที่ผูกครั้งเดียวเห็นซูม/กึ่งกลางปัจจุบัน) — คืน true เมื่อเลื่อนจริง
   const wheelPan = useRef<(dx: number, dy: number) => boolean>(() => false)
   wheelPan.current = (dx, dy) => {
@@ -2068,23 +2095,22 @@ export const DielineSVG = memo(function DielineSVG({
           เปิดเส้นบอกขนาด = ตัวเลขอยู่นอกเส้นบอกขนาด (~10 มม. จากแผ่น) ไม่ทับกัน; ปิด = ชิดแผ่น */}
       {showRuler && (
         <g className="ruler" pointerEvents="none">
-          <text x={rulerX} y={rulerY} textAnchor={rulerAnchor} fontSize={rulerFs} fill={DIM_COLOR} stroke="none" filter={`url(#${dimGlowId})`}>
-            0
-          </text>
-          {gridTicks(dieline.width)
-            .filter((x) => x % 50 === 0 && x > 0)
-            .map((x) => (
-              <text key={`rx${x}`} x={x} y={rulerY} textAnchor="middle" fontSize={rulerFs} fill={DIM_COLOR} stroke="none" filter={`url(#${dimGlowId})`}>
-                {x}
-              </text>
-            ))}
-          {gridTicks(dieline.height)
-            .filter((v) => v % 50 === 0 && v > 0)
-            .map((v) => (
-              <text key={`ry${v}`} x={rulerX} y={dieline.height - v} textAnchor={rulerAnchor} dominantBaseline="central" fontSize={rulerFs} fill={DIM_COLOR} stroke="none" filter={`url(#${dimGlowId})`}>
-                {v}
-              </text>
-            ))}
+          {rulerMarks.map((m) => (
+            <text
+              key={m.key}
+              x={m.x}
+              y={m.y}
+              transform={rot ? `rotate(${-rot} ${m.x} ${m.y})` : undefined}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={rulerFs}
+              fill={DIM_COLOR}
+              stroke="none"
+              filter={`url(#${dimGlowId})`}
+            >
+              {m.text}
+            </text>
+          ))}
         </g>
       )}
 
@@ -2105,6 +2131,7 @@ export const DielineSVG = memo(function DielineSVG({
               <text
                 x={g.pos + hpx(4)}
                 y={Math.max(visRect.y0 + guideFs, Math.min(rulerY, visRect.y1 - hpx(44)))}
+                transform={rot ? `rotate(${-rot} ${g.pos + hpx(4)} ${Math.max(visRect.y0 + guideFs, Math.min(rulerY, visRect.y1 - hpx(44)))})` : undefined}
                 fontSize={guideFs}
                 fill={GUIDE_COLOR}
                 stroke="none"
@@ -2128,6 +2155,7 @@ export const DielineSVG = memo(function DielineSVG({
               <text
                 x={Math.min(Math.max(-pad + 3, visRect.x0 + hpx(6)), visRect.x1 - guideFs * 2.5)}
                 y={g.pos - hpx(4)}
+                transform={rot ? `rotate(${-rot} ${Math.min(Math.max(-pad + 3, visRect.x0 + hpx(6)), visRect.x1 - guideFs * 2.5)} ${g.pos - hpx(4)})` : undefined}
                 fontSize={guideFs}
                 fill={GUIDE_COLOR}
                 stroke="none"
@@ -2154,7 +2182,7 @@ export const DielineSVG = memo(function DielineSVG({
       </defs>
       {showDims && sheetMarks &&
         dieline.dims.map((d, i) => (
-          <Dim key={i} d={d} lengthUnit={lengthUnit} fs={dimFs} textFilter={`url(#${dimGlowId})`} center={sheetCenter} />
+          <Dim key={i} d={d} lengthUnit={lengthUnit} fs={dimFs} textFilter={`url(#${dimGlowId})`} center={sheetCenter} rot={rot} />
         ))}
 
       {/* ภาพอ้างอิง (เช่น ฝา/ไหล่หลอด ลอนซีล) — พรีวิวเท่านั้น ไม่รับคลิก ไม่เข้าไฟล์ผลิต */}
