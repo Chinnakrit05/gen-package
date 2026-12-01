@@ -45,6 +45,7 @@ const ANCHOR_PX = 5.5 // จุด anchor/แขน bezier ของเส้น
 const EDGE_LONG_PX = 9 // ครึ่งความยาวแถบมือจับกลางขอบ (ตามแนวขอบ)
 const EDGE_SHORT_PX = 3.5 // ครึ่งความหนาแถบมือจับกลางขอบ
 const EDGE_MIN_GAP_PX = 2 // ที่ว่าง (ครึ่งหนึ่ง) ระหว่างพื้นที่กดของมุมน้อยกว่านี้ ไม่แสดงมือจับกลางขอบ
+const RULER_GAP_PX = 18 // ระยะตัวเลขไม้บรรทัดห่างแผ่น/ป้ายบอกขนาด (px บนจอ)
 const NARROW_FACE_MM = 16 // ช่วงแคบกว่านี้ ป้ายด้านตั้งตามแนวแถบ
 const EDGE_MIN_VISIBLE_PX = 3 // ครึ่งความยาวแถบกลางขอบอย่างน้อยเท่านี้ (มองเห็นได้แม้กล่องเตี้ย)
 
@@ -1305,7 +1306,7 @@ export const DielineSVG = memo(function DielineSVG({
       const ppm = Math.min(svgPx.w / (sheetW + 2 * p), svgPx.h / (sheetH + 2 * p))
       const em = 16 / ppm // ป้ายขนาด/ไม้บรรทัด 16px เป็นมม.
       let need = dimsShown ? dimOut + 1.5 * em : 0
-      if (showRuler) need = (dimsShown ? need : 0) + 6 / ppm + 1.9 * em // ตัวเลขแนวตั้งกว้างถึง 3 หลัก
+      if (showRuler) need = (dimsShown ? need : 0) + RULER_GAP_PX / ppm + 1.9 * em // ตัวเลขแนวตั้งกว้างถึง 3 หลัก
       p = Math.max(base, need + 2)
     }
     return p
@@ -1362,9 +1363,10 @@ export const DielineSVG = memo(function DielineSVG({
       if (!vert && my > sheetCenter.y) dimBottom = Math.max(dimBottom, my + dimGap + dimFs * 1.15)
     }
   }
-  const rulerY = dimBottom + hpx(5) + rulerFs * 0.8 // ระดับตัวเลขแถวล่าง (ป้ายเส้นไกด์ใช้ร่วม)
-  const rulerBottom = dimBottom + hpx(5) // ขอบในของแถวล่าง
-  const rulerLeft = dimLeft - hpx(6) // ขอบในของแถวซ้าย
+  // ช่องว่างระหว่างแผ่น/ป้ายบอกขนาดกับตัวเลขไม้บรรทัด (px บนจอ) — เดิม 5–6px ชิด dieline เกินไป (ผู้ใช้แจ้ง 1 ธ.ค. 2026)
+  const rulerY = dimBottom + hpx(RULER_GAP_PX) + rulerFs * 0.8 // ระดับตัวเลขแถวล่าง (ป้ายเส้นไกด์ใช้ร่วม)
+  const rulerBottom = dimBottom + hpx(RULER_GAP_PX) // ขอบในของแถวล่าง
+  const rulerLeft = dimLeft - hpx(RULER_GAP_PX) // ขอบในของแถวซ้าย
   // ตัวเลขไม้บรรทัดตั้งตรงบนจอเสมอ (ถอดการหมุนมุมมองต่อตัว) — จุดกึ่งกลางตัวเลขห่างขอบในครึ่งหนึ่งของขนาดตัวเลข
   // "ตามแนวที่ชี้ออกจากแผ่นบนจอ": หมุน 90/270 แถวล่างกลายเป็นคอลัมน์ข้างแผ่น → ใช้ครึ่งความกว้างแทนครึ่งความสูง
   const rulerMarks = (() => {
