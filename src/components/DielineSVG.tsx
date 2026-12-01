@@ -1,4 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { faceLabel } from '../core/faceLabel'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
 import { decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
@@ -43,22 +44,8 @@ const ANCHOR_PX = 5.5 // จุด anchor/แขน bezier ของเส้น
 const EDGE_LONG_PX = 9 // ครึ่งความยาวแถบมือจับกลางขอบ (ตามแนวขอบ)
 const EDGE_SHORT_PX = 3.5 // ครึ่งความหนาแถบมือจับกลางขอบ
 const EDGE_MIN_GAP_PX = 2 // ที่ว่าง (ครึ่งหนึ่ง) ระหว่างพื้นที่กดของมุมน้อยกว่านี้ ไม่แสดงมือจับกลางขอบ
+const NARROW_FACE_MM = 16 // ช่วงแคบกว่านี้ ป้ายด้านตั้งตามแนวแถบ
 const EDGE_MIN_VISIBLE_PX = 3 // ครึ่งความยาวแถบกลางขอบอย่างน้อยเท่านี้ (มองเห็นได้แม้กล่องเตี้ย)
-
-// ชื่อด้านของแต่ละแผง (สำหรับป้ายกำกับจาง ๆ) — คืน null เมื่อไม่รู้จัก/ไม่ควรกำกับ
-function faceLabel(id: string): { th: string; en: string } | null {
-  if (id === 'front' || id === 'card') return { th: 'หน้า', en: 'Front' }
-  if (id === 'back' || id === 'card-back') return { th: 'หลัง', en: 'Back' }
-  if (['side-left', 'side-right', 'left', 'right', 'side-a', 'side-b'].includes(id)) return { th: 'ด้านข้าง', en: 'Side' }
-  if (id === 'lid') return { th: 'ฝา', en: 'Lid' }
-  if (id.startsWith('lid-')) return { th: 'ฝา', en: 'Lid' }
-  if (id.startsWith('fin-')) return { th: 'หูหิ้ว', en: 'Handle' }
-  if (['base', 'base-a', 'base-b'].includes(id)) return { th: 'ฐาน', en: 'Base' }
-  if (id === 'glue') return { th: 'ลิ้นกาว', en: 'Glue tab' }
-  if (id.startsWith('flap')) return { th: 'ลิ้น', en: 'Flap' }
-  return null
-}
-
 
 function Dim({ d, lengthUnit = 'mm', fs = 6 }: { d: DimMark; lengthUnit?: LengthUnit; fs?: number }) {
   // ตัวเลขบน dieline เป็นระยะ score (มม.) ทั้งหมด — แปลงตามหน่วยที่เลือกตอนแสดง
@@ -541,6 +528,29 @@ export const DielineSVG = memo(function DielineSVG({
   const [showCaptions, setShowCaptions] = useState(true)
   const hasCaptions = !!dieline.captions?.length
   const labelsOn = hasCaptions ? showCaptions : showFaces
+  // ป้ายด้าน: generator กำหนดช่วงเอง (faces) หรือเดาจาก id แผง (กึ่งกลางกรอบแผง) — ขนาดตามความกว้างช่วง
+  const faceMarks = useMemo(() => {
+    // ช่วงแคบ (ลิ้นกาว/จีบ/ครีบ) ตัวอักษรนอนล้นช่วง → ตั้งป้ายตามแนวยาวของแถบแทน
+    const fsFor = (w: number) =>
+      w < NARROW_FACE_MM ? { fs: Math.max(3, Math.min(6, w * 0.55)), vertical: true } : { fs: Math.max(4, Math.min(11, w * 0.16)), vertical: false }
+    if (dieline.faces) return dieline.faces.map((f) => ({ ...f, ...fsFor(f.w) }))
+    const out: { x: number; y: number; fs: number; vertical: boolean; th: string; en: string }[] = []
+    for (const p of dieline.panels) {
+      const label = faceLabel(p.id)
+      if (!label || !p.outline.length) continue
+      const xs = p.outline.map((q) => q.x)
+      const ys = p.outline.map((q) => q.y)
+      const x0 = Math.min(...xs)
+      const x1 = Math.max(...xs)
+      const y0 = Math.min(...ys)
+      const y1 = Math.max(...ys)
+      const f = fsFor(x1 - x0)
+      // แผงเตี้ย (แผงแขวน/ลิ้น) — ไม่ให้ตัวอักษรสูงเกินแผง
+      if (!f.vertical) f.fs = Math.max(3, Math.min(f.fs, (y1 - y0) * 0.3))
+      out.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, ...f, ...label })
+    }
+    return out
+  }, [dieline])
   // ซ่อนป้ายของแผ่นที่มี captions = ดูลายโล่ง ๆ: ซ่อนเส้นประ (รอยพับ/เขตห้ามพิมพ์ + เส้นอ้างอิงประ) และเส้นบอกขนาดไปด้วย
   // (เฉพาะพรีวิว; แผ่นกล่องที่ไม่มี captions ไม่กระทบ — ปุ่มนั้นคุมป้ายกลางแผงอย่างเดียว)
   const sheetMarks = !hasCaptions || showCaptions
@@ -2108,39 +2118,30 @@ export const DielineSVG = memo(function DielineSVG({
       {/* ป้ายกำกับด้าน (หน้า/ข้าง/หลัง/ฝา ...) จาง ๆ เปิด-ปิดได้ — ช่วยผู้ใช้อ่านแผ่นคลี่ ไม่เข้าไฟล์ผลิต */}
       {showFaces &&
         !hasCaptions &&
-        dieline.panels.map((p) => {
-          const label = faceLabel(p.id)
-          if (!label) return null
-          const xs = p.outline.map((q) => q.x)
-          const ys = p.outline.map((q) => q.y)
-          const cx = (Math.min(...xs) + Math.max(...xs)) / 2
-          const cy = (Math.min(...ys) + Math.max(...ys)) / 2
-          const fs = Math.max(4, Math.min(11, (Math.max(...xs) - Math.min(...xs)) * 0.16))
-          return (
-            <text
-              key={`face-${p.id}`}
-              x={cx}
-              y={cy}
-              // ตั้งข้อความให้ตรงเสมอแม้หมุนมุมมอง (ถอดการหมุนของ rotor เฉพาะป้าย)
-              transform={rot ? `rotate(${-rot} ${cx} ${cy})` : undefined}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontSize={fs}
-              fontWeight={700}
-              // ตัวเข้ม + ขอบขาว (วาดขอบก่อนด้วย paint-order) — อ่านออกทั้งบนสีพื้นอ่อนและเข้ม
-              // (เดิมสี accent จาง ๆ ไม่มีขอบ หายไปเมื่อสีพื้นแพ็กเกจเป็นฟ้า/น้ำเงินเข้ม)
-              fill="#1f3d44"
-              stroke="#ffffff"
-              strokeWidth={fs * 0.22}
-              strokeLinejoin="round"
-              paintOrder="stroke"
-              opacity={0.62}
-              pointerEvents="none"
-            >
-              {t(label.th, label.en)}
-            </text>
-          )
-        })}
+        faceMarks.map((f, i) => (
+          <text
+            key={`face-${i}`}
+            x={f.x}
+            y={f.y}
+            // ตั้งข้อความให้ตรงเสมอแม้หมุนมุมมอง (ถอดการหมุนของ rotor เฉพาะป้าย); แถบแคบตั้งตามแนวแถบ
+            transform={f.vertical ? `rotate(-90 ${f.x} ${f.y})` : rot ? `rotate(${-rot} ${f.x} ${f.y})` : undefined}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={f.fs}
+            fontWeight={700}
+            // ตัวเข้ม + ขอบขาว (วาดขอบก่อนด้วย paint-order) — อ่านออกทั้งบนสีพื้นอ่อนและเข้ม
+            // (เดิมสี accent จาง ๆ ไม่มีขอบ หายไปเมื่อสีพื้นแพ็กเกจเป็นฟ้า/น้ำเงินเข้ม)
+            fill="#1f3d44"
+            stroke="#ffffff"
+            strokeWidth={f.fs * 0.22}
+            strokeLinejoin="round"
+            paintOrder="stroke"
+            opacity={0.62}
+            pointerEvents="none"
+          >
+            {t(f.th, f.en)}
+          </text>
+        ))}
       {/* ลายน้ำพรีวิว (Freemium) — ชั้นบนสุดของ rotor, ไม่รับ pointer จึงไม่กวนลาก/เลือก/snap */}
       {watermark && (
         <g className="watermark" pointerEvents="none" aria-hidden="true">

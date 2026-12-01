@@ -53,6 +53,17 @@ export interface Dieline {
   frontX?: number
   // ภาพอ้างอิง (พิกัดแผ่น มม.) เช่น ไหล่/คอหลอด, ลอนซีล, เส้นกลางหน้า — โชว์ในพรีวิวเท่านั้น ไม่เข้าไฟล์ผลิต
   refs?: DielineRef[]
+  // ป้ายด้านที่ generator กำหนดเอง (x,y = กึ่งกลาง, w = กว้างของช่วงไว้คิดขนาดตัวอักษร) — ใช้เมื่อแผงเดียวมีหลายด้าน
+  // (ฟิล์มถุงข้างจีบ/ก้นแบน/หลังกลาง, ฉลากพันรอบ) ปุ่มป้ายด้านบน blueprint ใช้ชุดนี้แทนการเดาจาก id แผง; พรีวิวเท่านั้น
+  faces?: FaceRegion[]
+}
+
+export interface FaceRegion {
+  x: number
+  y: number
+  w: number
+  th: string
+  en: string
 }
 
 export interface DielineRef {

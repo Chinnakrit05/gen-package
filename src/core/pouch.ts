@@ -1,4 +1,4 @@
-import type { BoxParams, Dieline, DimMark, Material, Panel, Segment, Vec2 } from './types'
+import type { BoxParams, Dieline, DimMark, FaceRegion, Material, Panel, Segment, Vec2 } from './types'
 import { P, fmt, rect, roundedRectPath, roundedRectPts } from './templates/shared'
 
 // ถุงฟิล์มซีลขอบ : วัสดุกลุ่ม form==='pouch' — มีหลายรูปแบบ (PouchStyle)
@@ -680,8 +680,29 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
     dims.push({ a: P(width + 4, tearY), b: P(width + 10, tearY), label: `รอยฉีก ${fmt(tearY)} (จากขอบบน)` })
   }
 
+  // ป้ายด้านบน blueprint: ฟิล์มผืนเดียวมีหลายด้าน (แผงแยกหน้า/หลังใช้ id แผงตามเดิม)
+  const fy = st + H / 2
+  const face = (x0: number, w: number, th: string, en: string): FaceRegion => ({ x: x0 + w / 2, y: fy, w, th, en })
+  const faces: FaceRegion[] | undefined = two
+    ? undefined
+    : pillow
+      ? [
+          face(0, pf, 'ครีบซีล', 'Fin seal'),
+          face(pf, W / 2, 'หลัง', 'Back'),
+          face(pf + W / 2, W, 'หน้า', 'Front'),
+          face(pf + 1.5 * W, W / 2, 'หลัง', 'Back'),
+          face(pf + 2 * W, pf, 'ครีบซีล', 'Fin seal'),
+        ]
+      : [
+          face(0, W, 'หน้า', 'Front'),
+          face(W, g, 'จีบข้าง', 'Gusset'),
+          face(W + g, W, 'หลัง', 'Back'),
+          face(2 * W + g, g, 'จีบข้าง', 'Gusset'),
+          face(Wp, width - Wp, 'ลิ้นกาว', 'Glue tab'),
+        ]
+
   return {
-    label: { width, height: filmH, segments, panels, dims },
+    label: { width, height: filmH, segments, panels, dims, ...(faces ? { faces } : {}) },
     style,
     W,
     H,

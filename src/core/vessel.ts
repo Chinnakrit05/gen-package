@@ -1,4 +1,4 @@
-import type { DielineRef, BoxParams, Dieline, DimMark, Material, Panel, Segment, Vec2 } from './types'
+import type { DielineRef, BoxParams, Dieline, DimMark, FaceRegion, Material, Panel, Segment, Vec2 } from './types'
 import { P, fmt, rect } from './templates/shared'
 import { ellipsePerimeter } from './pouch'
 
@@ -693,9 +693,19 @@ export function generateVessel(box: BoxParams, mat: Material, labelStyle: LabelS
         { a: P(w + 10, 0), b: P(w + 10, h), label: `สูงฉลาก ${fmt(h)}` },
       ]
 
+  // ป้ายด้าน: พันรอบ = รอยต่อกลางหลัง หน้าอยู่กลางเส้นรอบวง หลังแบ่งสองปลาย; ฉลากแผ่นหน้า = หน้าทั้งแผ่น
+  const faces: FaceRegion[] = wrap
+    ? [
+        { x: circ / 8, y: h / 2, w: circ / 4, th: 'หลัง', en: 'Back' },
+        { x: circ / 2, y: h / 2, w: circ / 2, th: 'หน้า', en: 'Front' },
+        { x: (7 * circ) / 8, y: h / 2, w: circ / 4, th: 'หลัง', en: 'Back' },
+        { x: (circ + w) / 2, y: h / 2, w: LABEL_OVERLAP, th: 'กาว', en: 'Glue' },
+      ]
+    : [{ x: w / 2, y: h / 2, w, th: 'หน้า', en: 'Front' }]
+
   const vessel: Vessel = {
     profile: pts,
-    label: { width: w, height: h, segments, panels, dims },
+    label: { width: w, height: h, segments, panels, dims, faces },
     labelR,
     labelY0,
     labelY1,
