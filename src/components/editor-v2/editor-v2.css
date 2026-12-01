@@ -189,35 +189,26 @@
 .v2-toolbar-popover { position: absolute; top: calc(100% + 10px); right: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--v2-paper); box-shadow: 0 6px 24px #15404920; font-size: 12px; }
 .v2-toolbar-popover label { display: flex; align-items: center; gap: 8px; }
 .editor-v2 .v2-toolbar-popover button { width: auto; min-width: 52px; padding: 4px 8px; }
-/* แท่งเครื่องมือมุมมอง (ปุ่มวงกลมขวาบน → แท่งแนวตั้ง) + แอนิเมชันตามวิดีโอที่ผู้ใช้ส่ง (1 ธ.ค. 2026):
-   ชี้ปุ่มตอนปิด = พื้นเขียวอ่อน ขอบวุ้นกระเพื่อม ไอคอนเอียง + เงารายการจาง ๆ ด้านล่าง; คลิกเปิด = ปุ่มเขียวทึบ แท่งขาวรายการเต็ม;
-   ปิด = รายการจางหาย ไอคอนดีดกลับ (spring) */
+/* แท่งเครื่องมือมุมมอง (ปุ่มวงกลมขวาบน → แท่งแนวตั้ง) — แอนิเมชันเฉพาะตอนคลิก ไม่มี hover (ผู้ใช้กำหนด 2 ธ.ค. 2026):
+   เปิด = ไอคอนหมุนคว่ำลง 180° พร้อมพื้นปุ่มค่อย ๆ เปลี่ยนจากขาวเป็นเขียวเข้ม และรายการค่อย ๆ ปรากฏ; ปิด = ย้อนกลับทั้งหมด */
 .v2-view-tools { position: absolute; right: 0; top: 0; z-index: 21; display: flex; flex-direction: column; align-items: center;
   border: 1px solid transparent; border-radius: 28px; background: transparent; box-shadow: none;
-  transition: background .2s ease, box-shadow .2s ease, border-color .2s ease, top .2s ease, right .2s ease, padding .2s ease; }
+  transition: background .4s ease, box-shadow .4s ease, border-color .4s ease, top .3s ease, right .3s ease, padding .3s ease; }
 .v2-view-tools.open { top: -4px; right: -4px; padding: 4px; border-color: var(--border); background: var(--v2-paper); box-shadow: var(--v2-shadow); }
-.editor-v2 .v2-view-tools-toggle { width: 48px; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #b4c4c9; border-radius: 24px; background: var(--v2-paper); box-shadow: none; cursor: pointer;
-  transition: background .25s ease, border-color .25s ease, border-radius .3s ease; }
-.v2-view-tools-toggle img { transform: rotate(90deg); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
-.v2-view-tools:not(.open) .v2-view-tools-toggle:hover { background: #cdeeea; border-color: #5f8a8f; animation: v2-tools-wobble 1s ease-in-out infinite alternate; }
-.v2-view-tools:not(.open) .v2-view-tools-toggle:hover img { transform: rotate(62deg); }
-.v2-view-tools.open .v2-view-tools-toggle { border-color: var(--accent); border-radius: 50%; background: var(--accent); }
+.editor-v2 .v2-view-tools-toggle { width: 48px; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #b4c4c9; border-radius: 50%; background: var(--v2-paper); box-shadow: none; cursor: pointer;
+  transition: background .5s ease, border-color .5s ease; }
+.editor-v2 .v2-view-tools-toggle:hover { background: var(--v2-paper); }
+.v2-view-tools-toggle img { transform: rotate(90deg); transition: transform .5s cubic-bezier(.65, 0, .35, 1); }
+.editor-v2 .v2-view-tools.open .v2-view-tools-toggle { border-color: var(--accent); background: var(--accent); }
+.v2-view-tools.open .v2-view-tools-toggle img { transform: rotate(270deg); }
 .v2-view-tools-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@keyframes v2-tools-wobble {
-  0% { border-radius: 58% 42% 46% 54% / 44% 58% 42% 56%; }
-  33% { border-radius: 42% 58% 56% 44% / 58% 42% 56% 44%; }
-  66% { border-radius: 55% 45% 42% 58% / 42% 55% 47% 58%; }
-  100% { border-radius: 45% 55% 58% 42% / 56% 44% 58% 42%; }
-}
-/* รายการ: ปิด = จางหาย (ไม่รับคลิก ไม่บังผ้าใบ), ชี้ปุ่มตอนปิด = เงารายการจาง ๆ, เปิด = เต็ม */
+/* รายการ: ปิด = จางหาย (ไม่รับคลิก ไม่บังผ้าใบ), เปิด = ค่อย ๆ ปรากฏพร้อมสีปุ่ม */
 .v2-view-tools-list { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 6px;
   opacity: 0; transform: translateY(-6px); pointer-events: none; visibility: hidden;
-  transition: opacity .18s ease, transform .22s ease, visibility 0s linear .22s; }
-.v2-view-tools:not(.open):has(.v2-view-tools-toggle:hover) .v2-view-tools-list { opacity: .3; transform: none; visibility: visible; transition: opacity .18s ease, transform .22s ease; }
-.v2-view-tools.open .v2-view-tools-list { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity .18s ease, transform .22s ease; }
+  transition: opacity .35s ease, transform .4s ease, visibility 0s linear .4s; }
+.v2-view-tools.open .v2-view-tools-list { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity .45s ease, transform .45s ease; }
 @media (prefers-reduced-motion: reduce) {
   .v2-view-tools, .v2-view-tools-list, .editor-v2 .v2-view-tools-toggle, .v2-view-tools-toggle img { transition: none; }
-  .v2-view-tools:not(.open) .v2-view-tools-toggle:hover { animation: none; }
 }
 .editor-v2 .v2-view-tools-list button { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: none; color: var(--v2-ink); box-shadow: none; cursor: pointer; }
 .editor-v2 .v2-view-tools-list button svg { width: 20px; height: 20px; stroke-width: 1.75; }
