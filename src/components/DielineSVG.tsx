@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { faceLabel } from '../core/faceLabel'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
@@ -15,6 +15,7 @@ import type { ResizeAnchor } from '../core/resizeAnchor'
 import { convertLabelNumbers, type LengthUnit } from '../core/units'
 
 const DIM_COLOR = '#1b6ea8'
+const DIM_GLOW_COLOR = '#00a896' // เขียว teal ของ V2 (--model-teal)
 const SEL_COLOR = '#1b6ea8'
 const HANDLE_FILL = '#c2c8d0' // พื้นมือจับ — สีเทา ไม่กลืนกับ blueprint พื้นขาว
 const SAFE_COLOR = '#1b6ea8'
@@ -47,7 +48,7 @@ const EDGE_MIN_GAP_PX = 2 // ที่ว่าง (ครึ่งหนึ่�
 const NARROW_FACE_MM = 16 // ช่วงแคบกว่านี้ ป้ายด้านตั้งตามแนวแถบ
 const EDGE_MIN_VISIBLE_PX = 3 // ครึ่งความยาวแถบกลางขอบอย่างน้อยเท่านี้ (มองเห็นได้แม้กล่องเตี้ย)
 
-function Dim({ d, lengthUnit = 'mm', fs = 6 }: { d: DimMark; lengthUnit?: LengthUnit; fs?: number }) {
+function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter }: { d: DimMark; lengthUnit?: LengthUnit; fs?: number; textFilter?: string }) {
   // ตัวเลขบน dieline เป็นระยะ score (มม.) ทั้งหมด — แปลงตามหน่วยที่เลือกตอนแสดง
   const label = convertLabelNumbers(d.label, lengthUnit)
   const tick = fs * 0.42 // ขีดปลาย/ระยะห่างข้อความ ย่อตามขนาดตัวอักษร
@@ -71,6 +72,7 @@ function Dim({ d, lengthUnit = 'mm', fs = 6 }: { d: DimMark; lengthUnit?: Length
             stroke="none"
             fill={DIM_COLOR}
             fontSize={fs}
+            filter={textFilter}
           >
             {label}
           </text>
@@ -79,7 +81,7 @@ function Dim({ d, lengthUnit = 'mm', fs = 6 }: { d: DimMark; lengthUnit?: Length
         <>
           <line x1={d.a.x} y1={d.a.y - tick} x2={d.a.x} y2={d.a.y + tick} vectorEffect="non-scaling-stroke" />
           <line x1={d.b.x} y1={d.b.y - tick} x2={d.b.x} y2={d.b.y + tick} vectorEffect="non-scaling-stroke" />
-          <text x={mx} y={my - gap} textAnchor="middle" stroke="none" fill={DIM_COLOR} fontSize={fs}>
+          <text x={mx} y={my - gap} textAnchor="middle" stroke="none" fill={DIM_COLOR} fontSize={fs} filter={textFilter}>
             {label}
           </text>
         </>
@@ -1257,11 +1259,14 @@ export const DielineSVG = memo(function DielineSVG({
   })()
   // ตัวเลขระยะของเส้นไกด์: ขนาดคงที่บนจอเมื่อซูมเข้า และดันเข้าขอบจอให้เห็นเสมอ (ปกติอยู่แถวไม้บรรทัด)
   const guideFs = Math.min(6, hpx(16))
-  // ป้ายเส้นบอกขนาดบน blueprint = 14px บนจอทุกระดับซูม (ไฟล์ SVG/PDF ยังใช้ dimTextSize ตามขนาดแผ่น)
-  const DIM_TEXT_PX = 14
+  // ป้ายเส้นบอกขนาดบน blueprint = 16px บนจอทุกระดับซูม + เงาเขียวบาง ๆ รอบตัวอักษร (ผู้ใช้ขอ 1 ธ.ค. 2026)
+  // (ไฟล์ SVG/PDF ยังใช้ dimTextSize ตามขนาดแผ่น ไม่มีเงา)
+  const DIM_TEXT_PX = 16
   const dimFs = pxPerMm > 0 ? hpx(DIM_TEXT_PX) : dimTextSize(dieline.width, dieline.height)
-  // ไม้บรรทัด: ตัวเลข 14px บนจอเท่าป้ายขนาด; มีเส้นบอกขนาด → อยู่นอกเส้นบอกขนาด (ขอบ pad); ไม่มี → ชิดแผ่น
-  const rulerFs = pxPerMm > 0 ? hpx(DIM_TEXT_PX) : 6
+  const dimGlowId = `dim-glow-${useId().replace(/:/g, '')}`
+  // ไม้บรรทัด: ตัวเลข 14px บนจอ; มีเส้นบอกขนาด → อยู่นอกเส้นบอกขนาด (ขอบ pad); ไม่มี → ชิดแผ่น
+  const RULER_TEXT_PX = 14
+  const rulerFs = pxPerMm > 0 ? hpx(RULER_TEXT_PX) : 6
   const rulerY = dimsShown ? dieline.height + pad - 2 : dieline.height + hpx(4) + rulerFs * 0.8
   const rulerX = dimsShown ? -pad + 3 : -hpx(6)
   const rulerAnchor = dimsShown ? 'start' : 'end'
@@ -2090,11 +2095,26 @@ export const DielineSVG = memo(function DielineSVG({
         ),
       )}
 
-      {showDims &&
-        sheetMarks &&
-        dieline.dims.map((d, i) => (
-          <Dim key={i} d={d} lengthUnit={lengthUnit} fs={dimFs} />
-        ))}
+      {showDims && sheetMarks && dieline.dims.length > 0 && (
+        <>
+          {/* เงาเขียวบาง ๆ รอบตัวเลขบอกระยะ: ขยายรูปตัวอักษร 0.5px แล้วเบลอ 1px (หน่วย viewBox แปลงจากพิกเซลจอ) */}
+          <defs>
+            <filter id={dimGlowId} x="-10%" y="-30%" width="120%" height="160%" colorInterpolationFilters="sRGB">
+              <feMorphology in="SourceAlpha" operator="dilate" radius={hpx(0.5)} result="grow" />
+              <feGaussianBlur in="grow" stdDeviation={hpx(1)} result="soft" />
+              <feFlood floodColor={DIM_GLOW_COLOR} floodOpacity={0.45} />
+              <feComposite in2="soft" operator="in" result="glow" />
+              <feMerge>
+                <feMergeNode in="glow" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          {dieline.dims.map((d, i) => (
+            <Dim key={i} d={d} lengthUnit={lengthUnit} fs={dimFs} textFilter={`url(#${dimGlowId})`} />
+          ))}
+        </>
+      )}
 
       {/* ภาพอ้างอิง (เช่น ฝา/ไหล่หลอด ลอนซีล) — พรีวิวเท่านั้น ไม่รับคลิก ไม่เข้าไฟล์ผลิต */}
       {dieline.refs && (
