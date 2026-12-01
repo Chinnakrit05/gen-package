@@ -15,14 +15,14 @@ export const isPouch = (m: Material) => !m.foldable && m.form === 'pouch'
 // รูปแบบถุง: stand = ถุงตั้งได้ (doypack), flat = ซองแบน 3 ด้าน, gusset = ซองข้างจีบ (brick),
 // box = ถุงก้นแบนตั้งเหลี่ยม (quad-seal), pillow = ซองหลังกลาง (fin seal), spout = ถุงมีจุก
 export type PouchStyle = 'stand' | 'kseal' | 'flat' | 'gusset' | 'box' | 'pillow' | 'spout'
-export const POUCH_STYLES: { id: PouchStyle; nameTh: string; detail: string }[] = [
-  { id: 'stand', nameTh: 'ถุงตั้งได้ (doypack)', detail: 'ก้นตั้งได้ จุเยอะ — กาแฟ ขนม ผงชง' },
-  { id: 'kseal', nameTh: 'ถุงตั้งก้น K (stand up pouch)', detail: 'ก้นตรงมุมเหลี่ยม ซีลมุมก้นทแยงรูป K — ขนม ของแห้ง ผงชง' },
-  { id: 'flat', nameTh: 'ซองแบน 3 ด้าน', detail: 'แบนราบ ไม่มีก้น — ของเล็ก ตัวอย่าง มาส์ก ซองซอส' },
-  { id: 'gusset', nameTh: 'ซองข้างจีบ (brick)', detail: 'ถุงกาแฟคลาสสิก ทรงแท่ง มีจีบพับสองข้าง' },
-  { id: 'box', nameTh: 'ถุงก้นแบนตั้งเหลี่ยม', detail: 'quad-seal ตั้งเป็นทรงกล่อง — กาแฟพรีเมียม' },
-  { id: 'pillow', nameTh: 'ซองหลังกลาง (pillow)', detail: 'ถุงขนม/ชิป พองนุ่ม ซีลหลังกลาง' },
-  { id: 'spout', nameTh: 'ถุงมีจุก (spout)', detail: 'ของเหลว/เครื่องดื่ม มีจุก+ฝาเกลียว' },
+export const POUCH_STYLES: { id: PouchStyle; nameTh: string; nameEn: string; detail: string; detailEn: string }[] = [
+  { id: 'stand', nameTh: 'ถุงตั้งได้ (doypack)', nameEn: 'Stand-up pouch (doypack)', detail: 'ก้นตั้งได้ จุเยอะ — กาแฟ ขนม ผงชง', detailEn: 'Stands on its base, holds a lot — coffee, snacks, drink powders' },
+  { id: 'kseal', nameTh: 'ถุงตั้งก้น K (stand up pouch)', nameEn: 'K-seal stand-up pouch', detail: 'ก้นตรงมุมเหลี่ยม ซีลมุมก้นทแยงรูป K — ขนม ของแห้ง ผงชง', detailEn: 'Straight square-cornered base with diagonal K corner seals — snacks, dry goods, powders' },
+  { id: 'flat', nameTh: 'ซองแบน 3 ด้าน', nameEn: '3-side seal flat pouch', detail: 'แบนราบ ไม่มีก้น — ของเล็ก ตัวอย่าง มาส์ก ซองซอส', detailEn: 'Flat, no base — small items, samples, face masks, sauce sachets' },
+  { id: 'gusset', nameTh: 'ซองข้างจีบ (brick)', nameEn: 'Side gusset pouch (brick)', detail: 'ถุงกาแฟคลาสสิก ทรงแท่ง มีจีบพับสองข้าง', detailEn: 'Classic brick coffee bag with folded gussets on both sides' },
+  { id: 'box', nameTh: 'ถุงก้นแบนตั้งเหลี่ยม', nameEn: 'Flat-bottom box pouch', detail: 'quad-seal ตั้งเป็นทรงกล่อง — กาแฟพรีเมียม', detailEn: 'Quad-seal that stands like a box — premium coffee' },
+  { id: 'pillow', nameTh: 'ซองหลังกลาง (pillow)', nameEn: 'Pillow pouch (back seal)', detail: 'ถุงขนม/ชิป พองนุ่ม ซีลหลังกลาง', detailEn: 'Puffy snack/chip bag with a centre back seal' },
+  { id: 'spout', nameTh: 'ถุงมีจุก (spout)', nameEn: 'Spout pouch', detail: 'ของเหลว/เครื่องดื่ม มีจุก+ฝาเกลียว', detailEn: 'Liquids/drinks with a spout and screw cap' },
 ]
 
 export const POUCH_SIDE_SEAL = 6 // ริมซีล/ลิ้นทากาวข้าง (มม.)

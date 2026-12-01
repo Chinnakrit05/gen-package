@@ -8,19 +8,20 @@
 export interface Sheet {
   id: string
   nameTh: string
+  nameEn: string
   w: number // มม.
   h: number // มม.
 }
 
 // แผ่นมาตรฐานที่ใช้บ่อยในงานบรรจุภัณฑ์/พิมพ์ไทย (มม.)
 export const SHEET_PRESETS: Sheet[] = [
-  { id: '31x43in', nameTh: '31×43 นิ้ว (อาร์ตการ์ด/กล่องแป้ง)', w: 787, h: 1092 },
-  { id: '25x36in', nameTh: '25×36 นิ้ว', w: 635, h: 914 },
-  { id: '24x35in', nameTh: '24×35 นิ้ว', w: 610, h: 889 },
-  { id: '65x90cm', nameTh: '65×90 ซม.', w: 650, h: 900 },
-  { id: '70x100cm', nameTh: '70×100 ซม.', w: 700, h: 1000 },
-  { id: '79x109cm', nameTh: '79×109 ซม. (B1)', w: 790, h: 1090 },
-  { id: 'a1', nameTh: 'A1 (59.4×84.1 ซม.)', w: 594, h: 841 },
+  { id: '31x43in', nameTh: '31×43 นิ้ว (อาร์ตการ์ด/กล่องแป้ง)', nameEn: '31×43 in (art card/boxboard)', w: 787, h: 1092 },
+  { id: '25x36in', nameTh: '25×36 นิ้ว', nameEn: '25×36 in', w: 635, h: 914 },
+  { id: '24x35in', nameTh: '24×35 นิ้ว', nameEn: '24×35 in', w: 610, h: 889 },
+  { id: '65x90cm', nameTh: '65×90 ซม.', nameEn: '65×90 cm', w: 650, h: 900 },
+  { id: '70x100cm', nameTh: '70×100 ซม.', nameEn: '70×100 cm', w: 700, h: 1000 },
+  { id: '79x109cm', nameTh: '79×109 ซม. (B1)', nameEn: '79×109 cm (B1)', w: 790, h: 1090 },
+  { id: 'a1', nameTh: 'A1 (59.4×84.1 ซม.)', nameEn: 'A1 (59.4×84.1 cm)', w: 594, h: 841 },
 ]
 
 export interface ImpositionOpt {

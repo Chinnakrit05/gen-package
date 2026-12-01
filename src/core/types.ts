@@ -64,7 +64,9 @@ export interface DielineRef {
 export interface Material {
   id: string
   nameTh: string
+  nameEn: string
   detail: string
+  detailEn: string
   thickness: number
   foldable: boolean
   // ชนิดการขึ้นรูปสำหรับวัสดุที่ foldable=false: 'revolve' = ภาชนะหมุนขึ้นรูป (ค่าเริ่มต้นเมื่อไม่ระบุ),
@@ -72,6 +74,7 @@ export interface Material {
   // — ใช้แยก path 3D/dieline; วัสดุพับได้ (foldable) ไม่ใช้ฟิลด์นี้
   form?: 'revolve' | 'pouch' | 'tube'
   process: string
+  processEn: string
   color: string
   opacity?: number
   roughness?: number
@@ -88,6 +91,7 @@ export interface Material {
   // ไม่มีหมึกขาว บนกระดาษสี (ดำ/คราฟท์): หมึก CMYK ทับสีกระดาษแบบ multiply — สีขาว/สีอ่อนในงานแทบไม่ขึ้น
   inkMultiply?: boolean
   note?: string
+  noteEn?: string
 }
 
 export type PaperSurface = 'felt' | 'linen' | 'kraft' | 'holo' | 'pearl'

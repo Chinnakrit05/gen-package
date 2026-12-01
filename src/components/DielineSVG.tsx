@@ -2033,7 +2033,7 @@ export const DielineSVG = memo(function DielineSVG({
             onPointerEnter={() => setGuideHover(g.id)}
             onPointerLeave={() => setGuideHover(null)}
           >
-            <title>ลากไปทางถังขยะขวา หรือคลิกถังขยะเพื่อลบเส้นไกด์</title>
+            <title>{t('ลากไปทางถังขยะขวา หรือคลิกถังขยะเพื่อลบเส้นไกด์', 'Drag to the bin on the right, or click the bin, to delete the guide')}</title>
             <line x1={g.pos} y1={-pad} x2={g.pos} y2={dieline.height + pad} stroke={GUIDE_COLOR} strokeWidth={0.7} vectorEffect="non-scaling-stroke" />
             <line x1={g.pos} y1={-pad} x2={g.pos} y2={dieline.height + pad} stroke="transparent" strokeWidth={10} vectorEffect="non-scaling-stroke" style={{ cursor: 'ew-resize' }} />
             {guideDrag.current?.id === g.id && (
@@ -2056,7 +2056,7 @@ export const DielineSVG = memo(function DielineSVG({
             onPointerEnter={() => setGuideHover(g.id)}
             onPointerLeave={() => setGuideHover(null)}
           >
-            <title>ลากไปทางถังขยะล่าง หรือคลิกถังขยะเพื่อลบเส้นไกด์</title>
+            <title>{t('ลากไปทางถังขยะล่าง หรือคลิกถังขยะเพื่อลบเส้นไกด์', 'Drag to the bin at the bottom, or click the bin, to delete the guide')}</title>
             <line x1={-pad} y1={g.pos} x2={dieline.width + pad} y2={g.pos} stroke={GUIDE_COLOR} strokeWidth={0.7} vectorEffect="non-scaling-stroke" />
             <line x1={-pad} y1={g.pos} x2={dieline.width + pad} y2={g.pos} stroke="transparent" strokeWidth={10} vectorEffect="non-scaling-stroke" style={{ cursor: 'ns-resize' }} />
             {guideDrag.current?.id === g.id && (
@@ -2173,8 +2173,8 @@ export const DielineSVG = memo(function DielineSVG({
       <button
         type="button"
         className={`guide-del ${activeGuide.axis === 'x' ? 'guide-del-v' : 'guide-del-h'}`}
-        title="ลบเส้นไกด์นี้ (หรือลากเส้นมาทางนี้)"
-        aria-label="ลบเส้นไกด์"
+        title={t('ลบเส้นไกด์นี้ (หรือลากเส้นมาทางนี้)', 'Delete this guide (or drag it here)')}
+        aria-label={t('ลบเส้นไกด์', 'Delete guide')}
         onPointerEnter={() => setGuideHover(activeGuide.id)}
         onPointerLeave={() => setGuideHover(null)}
         onClick={() => deleteGuide(activeGuide.id)}

@@ -39,10 +39,14 @@ export function formatStorageBytes(bytes: number): string {
 }
 
 // คำอธิบายใต้ป้าย "พื้นที่เก็บงานเต็ม": ใช้ไปเท่าไรจากเท่าไร + ทางออก (ลบงาน/รูป, Freemium สมัคร Pro ได้)
-export function storageQuotaHint(details: StorageQuotaDetails | null): string {
-  if (!details) return 'พื้นที่เก็บงานเต็ม — ลบงานหรือรูปที่ไม่ใช้แล้วเพื่อบันทึกต่อ'
-  const usage = `ใช้ไป ${formatStorageBytes(details.usedBytes)} จาก ${formatStorageBytes(details.limitBytes)}`
-  return details.plan === 'pro'
-    ? `${usage} — ลบงานหรือรูปที่ไม่ใช้แล้วเพื่อบันทึกต่อ`
+export function storageQuotaHint(details: StorageQuotaDetails | null, lang: 'th' | 'en' = 'th'): string {
+  const en = lang === 'en'
+  if (!details) return en ? 'Storage full — delete unused projects or images to keep saving' : 'พื้นที่เก็บงานเต็ม — ลบงานหรือรูปที่ไม่ใช้แล้วเพื่อบันทึกต่อ'
+  const used = formatStorageBytes(details.usedBytes)
+  const limit = formatStorageBytes(details.limitBytes)
+  const usage = en ? `${used} of ${limit} used` : `ใช้ไป ${used} จาก ${limit}`
+  if (details.plan === 'pro') return en ? `${usage} — delete unused projects or images to keep saving` : `${usage} — ลบงานหรือรูปที่ไม่ใช้แล้วเพื่อบันทึกต่อ`
+  return en
+    ? `${usage} — delete unused projects or images, or go Pro for more space`
     : `${usage} — ลบงานหรือรูปที่ไม่ใช้แล้ว หรือสมัคร Pro เพื่อพื้นที่มากขึ้น`
 }

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useT } from '../i18n'
 import type { LengthUnit } from '../core/units'
 import * as THREE from 'three'
 import { useArtTexture } from './useArtTexture'
@@ -480,6 +481,7 @@ export function VesselViewer3D({
   transparentBackground?: boolean
   extra?: ReactNode // ของเสริมใน <Canvas> (เช่นตัวถ่ายภาพย่อแกลเลอรี)
 }) {
+  const t = useT()
   // ตำแหน่งแรกจาก Canvas; สลับขวด↔หลอด/ขนาดต่างมากโดยไม่ถอดหน้า 3D → FitViewerCamera จัดกล้องใหม่
   // (เดิมค้างระยะ/มุมของภาชนะเดิมจนกดไปแท็บอื่นแล้วกลับมา)
   const fit = vesselCameraFit(vessel)
@@ -488,7 +490,7 @@ export function VesselViewer3D({
       events={safeCanvasEvents}
       camera={{ position: cameraPosition(fit), fov: 36, near: 1, far: 8000 }}
       role="img"
-      aria-label="มุมมอง 3 มิติของภาชนะพร้อมฉลาก"
+      aria-label={t('มุมมอง 3 มิติของภาชนะพร้อมฉลาก', '3D view of the container with its label')}
     >
       {!transparentBackground && <color attach="background" args={['#ffffff']} />}
       <SceneLighting mode={lightMode ?? 'soft'} />

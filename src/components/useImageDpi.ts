@@ -12,7 +12,7 @@ export interface LowResImage {
 
 // ขนาดพิกเซลจริงของรูปที่นำเข้า (decode ครั้งเดียวต่อ src แล้วแคช) → dpi ตามขนาดที่วางบนแผ่น
 // dpiById: ทุกรูปที่ตรวจได้ (ใช้โชว์ค่าในแผงปรับแต่ง); low: เฉพาะที่ต่ำกว่า LOW_DPI (ป้ายเตือน/ก่อนส่งออก)
-export function useImageDpi(decos: Deco[], fillImage: FillImage | null, dieline: Dieline | null) {
+export function useImageDpi(decos: Deco[], fillImage: FillImage | null, dieline: Dieline | null, lang: 'th' | 'en' = 'th') {
   const sizes = useRef(new Map<string, { w: number; h: number }>())
   const [ready, bump] = useReducer((n: number) => n + 1, 0)
 
@@ -50,7 +50,7 @@ export function useImageDpi(decos: Deco[], fillImage: FillImage | null, dieline:
       const mm = imageDrawMm(d)
       const dpi = Math.round(printDpi(px.w, px.h, mm.w, mm.h))
       dpiById.set(d.id, dpi)
-      if (dpi < LOW_DPI) low.push({ id: d.id, label: decoLabel(d), dpi, wantPx: pixelsNeeded(mm.w) })
+      if (dpi < LOW_DPI) low.push({ id: d.id, label: decoLabel(d, lang), dpi, wantPx: pixelsNeeded(mm.w) })
     }
     let fillDpi: number | null = null
     if (fillImage && dieline && !isVectorSrc(fillImage.src)) {
@@ -58,11 +58,11 @@ export function useImageDpi(decos: Deco[], fillImage: FillImage | null, dieline:
       if (px) {
         const r = fillImageRect(panelsBBox(dieline), fillImage)
         fillDpi = Math.round(printDpi(px.w, px.h, r.w, r.h))
-        if (fillDpi < LOW_DPI) low.push({ id: 'fill', label: 'รูปพื้นแพ็กเกจ', dpi: fillDpi, wantPx: pixelsNeeded(r.w) })
+        if (fillDpi < LOW_DPI) low.push({ id: 'fill', label: lang === 'en' ? 'Package background image' : 'รูปพื้นแพ็กเกจ', dpi: fillDpi, wantPx: pixelsNeeded(r.w) })
       }
     }
     return { dpiById, low, fillDpi }
     // ready = มีรูปเพิ่งรู้ขนาด → คำนวณใหม่
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [decos, fillImage, dieline, ready])
+  }, [decos, fillImage, dieline, ready, lang])
 }

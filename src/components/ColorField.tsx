@@ -1,3 +1,5 @@
+import { useT } from '../i18n'
+
 // ช่องเลือกสีที่ใช้ซ้ำได้ทุกที่ — สวอทช์สี + ดูดสีจากหน้าจอ (EyeDropper) + จานสีบันทึกไว้
 // จานสี (palette) เก็บระดับแอปแล้วส่งลงมา ใช้ร่วมกันทุกช่อง (สีพื้น/ข้อความ/รูปทรง)
 
@@ -22,6 +24,7 @@ export function ColorField({
   disabled?: boolean
   label: string
 }) {
+  const t = useT()
   const canEyedrop = typeof window !== 'undefined' && !!window.EyeDropper
   const pick = async () => {
     if (!window.EyeDropper) return
@@ -43,14 +46,14 @@ export function ColorField({
           onChange={(e) => onChange(e.target.value)}
         />
         {canEyedrop && (
-          <button type="button" className="cf-btn" title="ดูดสีจากหน้าจอ" aria-label="ดูดสีจากหน้าจอ" disabled={disabled} onClick={pick}>
+          <button type="button" className="cf-btn" title={t('ดูดสีจากหน้าจอ', 'Pick a colour from the screen')} aria-label={t('ดูดสีจากหน้าจอ', 'Pick a colour from the screen')} disabled={disabled} onClick={pick}>
             <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
               <path d="M13 2l5 5-9 9H4v-5z" />
               <path d="M11.5 6.5l2 2" />
             </svg>
           </button>
         )}
-        <button type="button" className="cf-btn" title="บันทึกสีลงจาน" aria-label="บันทึกสีลงจาน" disabled={disabled} onClick={() => onSave(value)}>
+        <button type="button" className="cf-btn" title={t('บันทึกสีลงจาน', 'Save colour to palette')} aria-label={t('บันทึกสีลงจาน', 'Save colour to palette')} disabled={disabled} onClick={() => onSave(value)}>
           ＋
         </button>
       </div>
@@ -63,7 +66,7 @@ export function ColorField({
               className={`cf-swatch${c.toLowerCase() === value.toLowerCase() ? ' on' : ''}`}
               style={{ background: c }}
               title={c}
-              aria-label={`ใช้สี ${c}`}
+              aria-label={t(`ใช้สี ${c}`, `Use colour ${c}`)}
               disabled={disabled}
               onClick={() => onChange(c)}
             />

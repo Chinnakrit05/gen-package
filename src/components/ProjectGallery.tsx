@@ -5,7 +5,7 @@ import type { Project } from '../core/project'
 import type { ProjectSummary, ProjectThumbnailMeta } from '../../shared/contracts/projects'
 import { getMaterial, packKind } from '../core/materials'
 import { TEMPLATES } from '../core/templates'
-import { useT } from '../i18n'
+import { useLang, useT } from '../i18n'
 import * as studioAssets from './editor-v2/assets'
 import { IconBottle, IconBox, IconCard, IconPouch } from './icons'
 
@@ -70,11 +70,16 @@ export function projectKind(project?: Project): 'box' | 'vessel' | 'pouch' | 'ca
   return packKind(getMaterial(project.live.materialId))
 }
 
-export function projectTypeLabel(project: Project): string {
+export function projectTypeLabel(project: Project, lang: 'th' | 'en' = 'th'): string {
+  const en = lang === 'en'
   const kind = projectKind(project)
-  if (kind === 'card') return 'นามบัตร'
-  if (kind === 'vessel' || kind === 'pouch') return getMaterial(project.live.materialId).nameTh
-  return TEMPLATES.find((template) => template.id === project.live.template)?.nameTh ?? 'กล่องพับ'
+  if (kind === 'card') return en ? 'Business card' : 'นามบัตร'
+  if (kind === 'vessel' || kind === 'pouch') {
+    const mat = getMaterial(project.live.materialId)
+    return en ? mat.nameEn : mat.nameTh
+  }
+  const tp = TEMPLATES.find((template) => template.id === project.live.template)
+  return tp ? (en ? tp.nameEn : tp.nameTh) : en ? 'Folding box' : 'กล่องพับ'
 }
 
 function ProjectThumb({ project, shot, metaKind }: { project?: Project; shot?: string; metaKind?: ProjectThumbnailMeta['kind'] }) {
@@ -103,6 +108,7 @@ export function ProjectGallery({
   onCreate, onSwitch, onRename, onDelete, licensedIds, thumbUrl, onNeedThumbs,
 }: ProjectGalleryProps) {
   const t = useT()
+  const lang = useLang()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
@@ -176,14 +182,14 @@ export function ProjectGallery({
   }
 
   return (
-    <nav className={`projects${variant === 'studio' ? ' v2-projects' : ''}`} aria-label="งานที่บันทึกไว้">
+    <nav className={`projects${variant === 'studio' ? ' v2-projects' : ''}`} aria-label={t('งานที่บันทึกไว้', 'Saved projects')}>
       <button
         ref={triggerRef}
         className="project-gallery-trigger"
-        aria-label={`เลือกงาน ปัจจุบัน ${current?.name ?? 'งาน'} มีทั้งหมด ${allItems.length} งาน`}
+        aria-label={t(`เลือกงาน ปัจจุบัน ${current?.name ?? 'งาน'} มีทั้งหมด ${allItems.length} งาน`, `Choose a project — current: ${current?.name ?? 'Project'}, ${allItems.length} in total`)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title="เลือกงาน"
+        title={t('เลือกงาน', 'Choose project')}
         onClick={() => {
           if (open) close()
           else {
@@ -196,17 +202,17 @@ export function ProjectGallery({
       >
         <span className="project-gallery-trigger-icon">{variant === 'studio' ? <img src={studioAssets.imgIconButton8} alt="" /> : <LayoutGrid size={18} aria-hidden="true" />}</span>
         <span className="project-gallery-trigger-copy">
-          <strong>{current?.name ?? 'งาน'}</strong>
+          <strong>{current?.name ?? t('งาน', 'Project')}</strong>
           {current && licensedIds?.has(current.id) && licensedTag}
         </span>
-        <span className="project-gallery-count">{allItems.length} งาน</span>
+        <span className="project-gallery-count">{t(`${allItems.length} งาน`, `${allItems.length} projects`)}</span>
         <ChevronDown className="project-gallery-chevron" size={17} aria-hidden="true" />
       </button>
       {variant === 'studio' && (readOnly
         ? <span className="v2-project-name">{current?.name ?? t('ชื่อชิ้นงาน', 'Project name')}</span>
         : <button type="button" className="v2-project-name" onClick={onRename} disabled={busy} title={t('ตั้งชื่องาน', 'Rename project')}>{current?.name ?? t('ชื่อชิ้นงาน', 'Project name')}</button>)}
-      {!readOnly && <button className="proj-new" disabled={createDisabled} onClick={onCreate} title="สร้างงานใหม่">
-        {variant === 'studio' ? <img src={studioAssets.imgIconButton9} alt="" /> : <Plus size={17} aria-hidden="true" />}<span>{variant === 'studio' ? t('สร้างงานใหม่', 'New project') : 'สร้างงาน'}</span>
+      {!readOnly && <button className="proj-new" disabled={createDisabled} onClick={onCreate} title={t('สร้างงานใหม่', 'New project')}>
+        {variant === 'studio' ? <img src={studioAssets.imgIconButton9} alt="" /> : <Plus size={17} aria-hidden="true" />}<span>{variant === 'studio' ? t('สร้างงานใหม่', 'New project') : t('สร้างงาน', 'New')}</span>
       </button>}
       {open && createPortal(
         <div className="project-gallery-backdrop" onMouseDown={(event) => {
@@ -218,14 +224,14 @@ export function ProjectGallery({
             data-single={allItems.length === 1 || undefined}
             role="dialog"
             aria-modal="true"
-            aria-label="งานทั้งหมด"
+            aria-label={t('งานทั้งหมด', 'All projects')}
             style={{ top: panelTop, maxHeight: `calc(100dvh - ${panelTop + 12}px)`, width: `min(${galleryWidth}px, calc(100vw - 24px))` }}
             onKeyDown={trapFocus}
           >
             <div className="project-gallery-toolbar">
               <div className="project-gallery-heading">
-                <div><strong>งานทั้งหมด</strong><span>{allItems.length} งาน</span></div>
-                <button className="project-gallery-close" title="ปิดรายการงาน" aria-label="ปิดรายการงาน" onClick={close}><X size={18} /></button>
+                <div><strong>{t('งานทั้งหมด', 'All projects')}</strong><span>{t(`${allItems.length} งาน`, `${allItems.length} projects`)}</span></div>
+                <button className="project-gallery-close" title={t('ปิดรายการงาน', 'Close project list')} aria-label={t('ปิดรายการงาน', 'Close project list')} onClick={close}><X size={18} /></button>
               </div>
               <div className="project-gallery-controls">
                 <label className="project-gallery-search">
@@ -233,55 +239,55 @@ export function ProjectGallery({
                   <input
                     ref={inputRef}
                     type="search"
-                    placeholder="ค้นหาชื่องาน"
-                    aria-label="ค้นหาชื่องาน"
+                    placeholder={t('ค้นหาชื่องาน', 'Search projects')}
+                    aria-label={t('ค้นหาชื่องาน', 'Search projects')}
                     value={query}
                     onChange={(event) => { setQuery(event.target.value); setVisibleCount(PAGE_SIZE) }}
                   />
                 </label>
                 {!readOnly && <button className="project-gallery-create" disabled={createDisabled} onClick={() => { close(); onCreate() }}>
-                  <Plus size={16} aria-hidden="true" /> งานใหม่
+                  <Plus size={16} aria-hidden="true" /> {t('งานใหม่', 'New project')}
                 </button>}
               </div>
             </div>
             <div className="project-gallery-results" aria-live="polite">
-              <span>{query ? `พบ ${filtered.length} งาน` : 'แก้ไขล่าสุด'}</span>
+              <span>{query ? t(`พบ ${filtered.length} งาน`, `${filtered.length} found`) : t('แก้ไขล่าสุด', 'Recently edited')}</span>
             </div>
             {filtered.length ? (
               <div className="project-gallery-grid">
                 {filtered.slice(0, visibleCount).map((item) => {
                   const active = item.id === activeId
-                  const typeLabel = item.detail ? projectTypeLabel(item.detail) : item.thumbnail?.label
+                  const typeLabel = item.detail ? projectTypeLabel(item.detail, lang) : item.thumbnail?.label
                   return (
                     <article key={item.id} className={`project-gallery-card${active ? ' active' : ''}`}>
                       <button
                         className="project-gallery-open"
                         aria-current={active ? 'true' : undefined}
-                        aria-label={`${active ? 'งานปัจจุบัน ' : 'เปิดงาน '}${item.name}`}
+                        aria-label={active ? t(`งานปัจจุบัน ${item.name}`, `Current project ${item.name}`) : t(`เปิดงาน ${item.name}`, `Open project ${item.name}`)}
                         disabled={busy}
                         onClick={() => { close(); onSwitch(item.id) }}
                       >
                         <ProjectThumb project={item.detail} shot={thumbUrl?.(item.id)} metaKind={item.thumbnail?.kind} />
-                        {active && <span className="project-gallery-active-tag" aria-hidden="true">เปิดอยู่</span>}
+                        {active && <span className="project-gallery-active-tag" aria-hidden="true">{t('เปิดอยู่', 'Open')}</span>}
                         {licensedIds?.has(item.id) && licensedTag}
                         <span className="project-gallery-card-body">
                           <span className="project-gallery-card-name">{item.name}</span>
-                          <span className="project-gallery-card-meta">{typeLabel ?? 'โปรเจกต์'}</span>
+                          <span className="project-gallery-card-meta">{typeLabel ?? t('โปรเจกต์', 'Project')}</span>
                         </span>
                       </button>
                       <div className="project-gallery-card-actions">
-                        <time dateTime={new Date(item.updatedAt).toISOString()}>{new Date(item.updatedAt).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}</time>
-                        {!readOnly && active && <button title="ตั้งชื่องาน" aria-label={`ตั้งชื่องาน ${item.name}`} disabled={busy} onClick={() => { close(); onRename() }}><Pencil size={16} /></button>}
-                        {!readOnly && <button title="ลบงาน" aria-label={`ลบงาน ${item.name}`} disabled={deleteDisabled} onClick={() => { close(); onDelete(item.id) }}><Trash2 size={16} /></button>}
+                        <time dateTime={new Date(item.updatedAt).toISOString()}>{new Date(item.updatedAt).toLocaleDateString(t('th-TH', 'en-GB'), { day: 'numeric', month: 'short', year: 'numeric' })}</time>
+                        {!readOnly && active && <button title={t('ตั้งชื่องาน', 'Rename project')} aria-label={t(`ตั้งชื่องาน ${item.name}`, `Rename ${item.name}`)} disabled={busy} onClick={() => { close(); onRename() }}><Pencil size={16} /></button>}
+                        {!readOnly && <button title={t('ลบงาน', 'Delete project')} aria-label={t(`ลบงาน ${item.name}`, `Delete ${item.name}`)} disabled={deleteDisabled} onClick={() => { close(); onDelete(item.id) }}><Trash2 size={16} /></button>}
                       </div>
                     </article>
                   )
                 })}
               </div>
-            ) : <p className="project-gallery-empty">ไม่พบงานที่ตรงกับคำค้นหา</p>}
+            ) : <p className="project-gallery-empty">{t('ไม่พบงานที่ตรงกับคำค้นหา', 'No projects match your search')}</p>}
             {filtered.length > visibleCount && (
               <button className="project-gallery-more" onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}>
-                แสดงเพิ่ม ({filtered.length - visibleCount} งาน)
+                {t(`แสดงเพิ่ม (${filtered.length - visibleCount} งาน)`, `Show more (${filtered.length - visibleCount})`)}
               </button>
             )}
           </div>

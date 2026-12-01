@@ -36,6 +36,7 @@ import {
 } from './core/artworkResize'
 import type { AiBoxSpec, ArtworkRequestInput, ArtworkResponse, CurrentSpec } from './core/ai'
 import { dielineDXFString } from './core/dxf'
+import { localizeDieline } from './core/dimLabelI18n'
 import { dimTextSize } from './core/templates/shared'
 import { dielinePDFBytes, type PdfSpotPlate } from './core/pdf'
 import { renderDimTextMasks } from './core/pdfDimText'
@@ -459,12 +460,14 @@ function StickerIssues({ issues, okText }: { issues: IssueItem[]; okText?: [stri
   )
 }
 
-function DimField({ label, value, min, max, disabled, unit = 'มม.', step = 0.5, onChange, onEditBoundary, pop: popProp, icon, lengthUnit = 'mm', compact = false }: DimFieldProps) {
+function DimField({ label, value, min, max, disabled, unit: unitProp, step = 0.5, onChange, onEditBoundary, pop: popProp, icon, lengthUnit = 'mm', compact = false }: DimFieldProps) {
   // ค่า state จริงเป็น มม. เสมอ (เรขาคณิตใช้ มม.) — ซม./นิ้วแค่แปลงตอนแสดง/ป้อน
+  const tr = useT()
+  const unit = unitProp ?? tr('มม.', 'mm')
   const converted = lengthUnit !== 'mm'
   const toDisp = (v: number) => (converted ? dimValue(v, lengthUnit) : v)
   const toMm = (n: number) => (converted ? unitToMm(n, lengthUnit) : n)
-  const unitLabel = converted ? unitLabelOf(lengthUnit) : unit
+  const unitLabel = converted ? tr(unitLabelOf(lengthUnit), unitLabelOf(lengthUnit, 'en')) : unit
   const dMin = toDisp(min)
   const dMax = toDisp(max)
   const dStep = unitStep(lengthUnit, step)
@@ -1129,6 +1132,7 @@ function QtyField({
   disabled?: boolean
   onChange: (v: number) => void
 }) {
+  const t = useT()
   const [draft, setDraft] = useState(String(value))
   useEffect(() => setDraft(String(value)), [value])
 
@@ -1156,7 +1160,7 @@ function QtyField({
       step={50}
       value={draft}
       disabled={disabled}
-      aria-label="จำนวนที่จะสั่ง"
+      aria-label={t('จำนวนที่จะสั่ง', 'Order quantity')}
       onChange={(e) => type(e.target.value)}
       onBlur={settle}
     />
@@ -1325,16 +1329,16 @@ export interface CloudProjectBridge {
 // หยุดแก้นานเท่านี้ก่อนถ่ายภาพย่อแกลเลอรี (mount viewer ซ่อน ~0.1–0.3 วิของ main thread — ไม่ถ่ายระหว่างลาก/พิมพ์)
 const THUMB_IDLE_MS = 4000
 
-function cloudSaveLabel(state: ProjectSaveState, error?: Error | null): string {
+function cloudSaveLabel(state: ProjectSaveState, error: Error | null | undefined, t: (th: string, en: string) => string): string {
   switch (state) {
-    case 'loading': return 'กำลังโหลด…'
-    case 'clean': return 'บันทึกแล้ว'
-    case 'dirty': return 'มีการแก้ไข'
-    case 'saving': return 'กำลังบันทึก…'
-    case 'offline': return 'ออฟไลน์ · เก็บ draft แล้ว'
-    case 'conflict': return 'มีการแก้ไขจากอีกแท็บ'
+    case 'loading': return t('กำลังโหลด…', 'Loading…')
+    case 'clean': return t('บันทึกแล้ว', 'Saved')
+    case 'dirty': return t('มีการแก้ไข', 'Unsaved changes')
+    case 'saving': return t('กำลังบันทึก…', 'Saving…')
+    case 'offline': return t('ออฟไลน์ · เก็บ draft แล้ว', 'Offline · draft kept')
+    case 'conflict': return t('มีการแก้ไขจากอีกแท็บ', 'Changed in another tab')
     // โควตาพื้นที่เก็บงาน (ยังไม่เปิดใช้ — src/core/storageQuota.ts): draft ยังอยู่ในเครื่อง ลบงาน/รูปแล้วกดลองอีกครั้งได้
-    case 'error': return isStorageQuotaError(error) ? 'พื้นที่เก็บงานเต็ม' : 'บันทึกไม่สำเร็จ'
+    case 'error': return isStorageQuotaError(error) ? t('พื้นที่เก็บงานเต็ม', 'Storage full') : t('บันทึกไม่สำเร็จ', 'Save failed')
   }
 }
 
@@ -1350,6 +1354,7 @@ function NameModal({
   onOk: (name: string) => void
   onCancel: () => void
 }) {
+  const t = useT()
   const [value, setValue] = useState(initial)
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -1373,9 +1378,9 @@ function NameModal({
           }}
         />
         <div className="modal-actions">
-          <button onClick={onCancel}>ยกเลิก</button>
+          <button onClick={onCancel}>{t('ยกเลิก', 'Cancel')}</button>
           <button className="primary" onClick={() => onOk(value.trim())}>
-            ตกลง
+            {t('ตกลง', 'OK')}
           </button>
         </div>
       </div>
@@ -1415,7 +1420,7 @@ function loadStore(storageKey: string, migrateLegacy: boolean): ProjectStoreSnap
           const history = parseHistory(d.history)
           const p: Project = {
             id: crypto.randomUUID(),
-            name: 'งาน 1',
+            name: loadLang() === 'en' ? 'Project 1' : 'งาน 1',
             updatedAt: Date.now(),
             live,
             qty: DEFAULT_QTY,
@@ -1432,7 +1437,7 @@ function loadStore(storageKey: string, migrateLegacy: boolean): ProjectStoreSnap
     }
   }
 
-  const p = freshProject(1)
+  const p = freshProject(1, loadLang() === 'en' ? 'Project' : 'งาน')
   return { projects: [p], activeId: p.id, showDims: true }
 }
 
@@ -1452,6 +1457,7 @@ function ImpositionDiagram({
   margin: number
   gutter: number
 }) {
+  const t = useT()
   const s = Math.min(200 / sheet.w, 260 / sheet.h)
   const W = sheet.w * s
   const H = sheet.h * s
@@ -1466,7 +1472,7 @@ function ImpositionDiagram({
     }
   }
   return (
-    <svg className="imp-diagram" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="แผนภาพการวางบนแผ่น">
+    <svg className="imp-diagram" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={t('แผนภาพการวางบนแผ่น', 'Sheet layout diagram')}>
       <rect x={0} y={0} width={W} height={H} fill="#f4f2ec" stroke="#c9bda2" strokeWidth={1} />
       {cells.map((c, i) => (
         <rect key={i} x={c.x} y={c.y} width={pw} height={ph} fill="#dbeef1" stroke="#2f8a99" strokeWidth={0.7} />
@@ -1518,15 +1524,15 @@ export default function App({
     return () => window.clearTimeout(timer)
   }, [projectOperation])
 
-  const projectOperationLabel = projectOperation && projectOperation === visibleProjectOperation ? {
-    create: 'กำลังสร้างงานใหม่…',
-    delete: 'กำลังลบงาน…',
-    switch: 'กำลังเปิดงาน…',
-    import: 'กำลังนำเข้างาน…',
-    reload: 'กำลังโหลดงานล่าสุด…',
-    copy: 'กำลังเก็บสำเนา…',
-    logout: 'กำลังออกจากระบบ…',
-  }[projectOperation] : null
+  const projectOperationPair: [string, string] | null = projectOperation && projectOperation === visibleProjectOperation ? ({
+    create: ['กำลังสร้างงานใหม่…', 'Creating project…'],
+    delete: ['กำลังลบงาน…', 'Deleting project…'],
+    switch: ['กำลังเปิดงาน…', 'Opening project…'],
+    import: ['กำลังนำเข้างาน…', 'Importing project…'],
+    reload: ['กำลังโหลดงานล่าสุด…', 'Loading latest version…'],
+    copy: ['กำลังเก็บสำเนา…', 'Saving a copy…'],
+    logout: ['กำลังออกจากระบบ…', 'Signing out…'],
+  } as Record<string, [string, string]>)[projectOperation] : null
   const [templateId, setTemplateId] = useState(initialActive.live.template)
   const [materialId, setMaterialId] = useState(initialActive.live.materialId)
   const [W, setW] = useState(initialActive.live.W)
@@ -1577,6 +1583,7 @@ export default function App({
     }
   }, [lang])
   const t = (th: string, en: string) => (lang === 'en' ? en : th)
+  const projectOperationLabel = projectOperationPair ? t(...projectOperationPair) : null
   // --- ด่านสิทธิ์แพ็กเกจ (cloud เท่านั้น; local-demo ไม่มี paywall/ลายน้ำ) — server ตัดสินสิทธิ์จริงทุกครั้ง
   // entitlements null (โหลดไม่ได้) = ปฏิบัติเหมือน Freemium ยกเว้นลายน้ำ (ดูด้านล่าง)
   const entitlements = cloud?.entitlements ?? null
@@ -1746,7 +1753,7 @@ export default function App({
     setFillImage(nextFillImage)
     const id = `art-${Date.now().toString(36)}`
     setArtSnapshots((s) => [...s, {
-      id, label: `แบบ ${s.length + 1}`, decos: nextDecos, fillColor: nextFill, fillImage: nextFillImage, explanation: r.explanation, at: Date.now(),
+      id, label: t(`แบบ ${s.length + 1}`, `Design ${s.length + 1}`), decos: nextDecos, fillColor: nextFill, fillImage: nextFillImage, explanation: r.explanation, at: Date.now(),
       model: r.model, usage: r.usage, seconds: r.seconds,
     }])
     setArtCurrentId(id)
@@ -2111,10 +2118,12 @@ export default function App({
     [sheetLayout, dieline],
   )
   // dieline ที่ใช้ส่งออก (ทั้งแผ่นเมื่อเลือกแผ่นหลายดวง)
+  // ป้ายบอกขนาด/ป้ายกำกับตามภาษาที่เลือก (พรีวิวและไฟล์ส่งออก)
   const exportDieline = useMemo(
-    () => (sheetOut ? sheetDieline(sheetOut.piece, sheetOut.layout) : dieline),
-    [sheetOut, dieline],
+    () => localizeDieline(sheetOut ? sheetDieline(sheetOut.piece, sheetOut.layout) : dieline, lang),
+    [sheetOut, dieline, lang],
   )
+  const shownDieline = useMemo(() => localizeDieline(dieline, lang), [dieline, lang])
   // หมึกขาวรองสำหรับไฟล์ส่งออก (สติกเกอร์ฟิล์มใสรองขาว): สีพื้น/รูปพื้นพิมพ์เต็มดวง → ขาวเต็มรูปทรงดวง,
   // ไม่มีพื้น → ตามรูปทรงลาย (เว้นรูในตัวอักษร) — แผ่นหลายดวงวางซ้ำตามตำแหน่งแต่ละดวง
   const whiteInkForExport = async (): Promise<Vec2[][] | null> => {
@@ -2221,7 +2230,7 @@ export default function App({
   // imposition: กล่องแผ่นคลี่วางบนแผ่นใหญ่ได้กี่ชิ้น (ประเมินต้นทุน/สั่งวัสดุ)
   const sheet: Sheet =
     sheetId === 'custom'
-      ? { id: 'custom', nameTh: 'กำหนดเอง', w: customSheet.w, h: customSheet.h }
+      ? { id: 'custom', nameTh: 'กำหนดเอง', nameEn: 'Custom', w: customSheet.w, h: customSheet.h }
       : SHEET_PRESETS.find((s) => s.id === sheetId) ?? SHEET_PRESETS[0]
   const imposition = useMemo(
     () => (dieline ? computeImposition(dieline.width, dieline.height, sheet, { ...DEFAULT_OPT, gutter }) : null),
@@ -2570,8 +2579,8 @@ export default function App({
     // เก็บเวอร์ชัน: ตัด redo tail, เก็บสถานะก่อนหน้า (ตั้งต้น/ปรับเอง) ถ้ายังไม่ถูกเก็บ
     const live = liveSpec()
     const h = history.slice(0, histIdx + 1)
-    if (h.length === 0) h.push({ label: 'แบบตั้งต้น', spec: live })
-    else if (!sameSpec(h[h.length - 1].spec, live)) h.push({ label: 'ปรับเองด้วยมือ', spec: live })
+    if (h.length === 0) h.push({ label: t('แบบตั้งต้น', 'Original'), spec: live })
+    else if (!sameSpec(h[h.length - 1].spec, live)) h.push({ label: t('ปรับเองด้วยมือ', 'Manual edits'), spec: live })
     h.push({
       label,
       spec: applied,
@@ -2588,7 +2597,7 @@ export default function App({
     // งานที่ยังใช้ชื่ออัตโนมัติ ("งาน N") ตั้งชื่อตาม prompt แรกให้เลย
     setProjects((prev) =>
       prev.map((p) =>
-        p.id === activeId && /^งาน \d+$/.test(p.name) && label
+        p.id === activeId && /^(งาน|Project) \d+$/.test(p.name) && label
           ? { ...p, name: label.slice(0, 40) }
           : p,
       ),
@@ -2610,7 +2619,7 @@ export default function App({
 
   const clearHistory = () => {
     if (aiBusy) return
-    if (!window.confirm('ลบประวัติเวอร์ชันทั้งหมด? (แบบปัจจุบันยังอยู่)')) return
+    if (!window.confirm(t('ลบประวัติเวอร์ชันทั้งหมด? (แบบปัจจุบันยังอยู่)', 'Clear all version history? (The current design stays.)'))) return
     setHistory([])
     setHistIdx(-1)
   }
@@ -2713,7 +2722,7 @@ export default function App({
         setProjects([target])
         openProject(target)
       } catch (error) {
-        window.alert(error instanceof Error ? error.message : 'เปิดงานไม่สำเร็จ')
+        window.alert(error instanceof Error ? error.message : t('เปิดงานไม่สำเร็จ', 'Could not open the project'))
       } finally {
         setProjectOperation(null)
       }
@@ -2728,8 +2737,8 @@ export default function App({
   const promptNewProject = () => {
     if (aiBusy || projectBusy || (cloud && !cloud.online)) return
     setNameModal({
-      title: 'ตั้งชื่องานใหม่',
-      value: `งาน ${(cloud?.items.length ?? projects.length) + 1}`,
+      title: t('ตั้งชื่องานใหม่', 'Name the new project'),
+      value: `${t('งาน', 'Project')} ${(cloud?.items.length ?? projects.length) + 1}`,
       onOk: (name) => {
         // งานใหม่เริ่มมุมมอง 3D แบบเบา: ปิดป้ายขนาดและแสงสด
         setShowDims3d(false)
@@ -2742,11 +2751,11 @@ export default function App({
             setProjects([created])
             openProject(created)
           }).catch((error: unknown) => {
-            window.alert(error instanceof Error ? error.message : 'สร้างงานไม่สำเร็จ')
+            window.alert(error instanceof Error ? error.message : t('สร้างงานไม่สำเร็จ', 'Could not create the project'))
           }).finally(() => setProjectOperation(null))
           return
         }
-        const p = freshProject(projects.length + 1)
+        const p = freshProject(projects.length + 1, t('งาน', 'Project'))
         p.name = name.slice(0, 60) || p.name
         setProjects((prev) => [...flushInto(prev), p])
         openProject(p)
@@ -2778,12 +2787,12 @@ export default function App({
         setProjects([next])
         if (next.id !== activeId) openProject(next)
       }).catch((error: unknown) => {
-        window.alert(error instanceof Error ? error.message : 'ลบงานไม่สำเร็จ')
+        window.alert(error instanceof Error ? error.message : t('ลบงานไม่สำเร็จ', 'Could not delete the project'))
       }).finally(() => setProjectOperation(null))
       return
     }
     let rest = projects.filter((p) => p.id !== id)
-    if (rest.length === 0) rest = [freshProject(1)]
+    if (rest.length === 0) rest = [freshProject(1, t('งาน', 'Project'))]
     setProjects(rest)
     if (id === activeId) openProject(rest[rest.length - 1])
   }
@@ -2792,7 +2801,7 @@ export default function App({
     if (aiBusy) return
     const cur = projects.find((p) => p.id === activeId)
     setNameModal({
-      title: 'ตั้งชื่องาน',
+      title: t('ตั้งชื่องาน', 'Rename project'),
       value: cur?.name ?? '',
       onOk: (name) => {
         const n = name.slice(0, 60)
@@ -2823,13 +2832,13 @@ export default function App({
     if (!file || aiBusy || projectBusy || (cloud && !cloud.online)) return
     let res
     try {
-      res = parseProjectFile(await file.text())
+      res = parseProjectFile(await file.text(), lang)
     } catch {
-      window.alert('อ่านไฟล์ไม่สำเร็จ')
+      window.alert(t('อ่านไฟล์ไม่สำเร็จ', 'Could not read the file'))
       return
     }
     if (!res.ok) {
-      window.alert(`นำเข้าไม่สำเร็จ: ${res.error}`)
+      window.alert(t(`นำเข้าไม่สำเร็จ: ${res.error}`, `Import failed: ${res.error}`))
       return
     }
     if (cloud) {
@@ -2841,13 +2850,13 @@ export default function App({
         setProjects([imported])
         openProject(imported)
       } catch (error) {
-        window.alert(error instanceof Error ? error.message : 'นำเข้างานขึ้น cloud ไม่สำเร็จ')
+        window.alert(error instanceof Error ? error.message : t('นำเข้างานขึ้น cloud ไม่สำเร็จ', 'Could not import the project to the cloud'))
         return
       } finally {
         setProjectOperation(null)
       }
       if (res.warnings.length) {
-        window.alert(`นำเข้าสำเร็จ แต่มีการปรับข้อมูลบางส่วน:\n• ${res.warnings.join('\n• ')}`)
+        window.alert(t(`นำเข้าสำเร็จ แต่มีการปรับข้อมูลบางส่วน:\n• ${res.warnings.join('\n• ')}`, `Imported, but some data was adjusted:\n• ${res.warnings.join('\n• ')}`))
       }
       return
     }
@@ -2855,7 +2864,7 @@ export default function App({
     setProjects((prev) => [...flushInto(prev), res.project])
     openProject(res.project)
     if (res.warnings.length) {
-      window.alert(`นำเข้าสำเร็จ แต่มีการปรับข้อมูลบางส่วน:\n• ${res.warnings.join('\n• ')}`)
+      window.alert(t(`นำเข้าสำเร็จ แต่มีการปรับข้อมูลบางส่วน:\n• ${res.warnings.join('\n• ')}`, `Imported, but some data was adjusted:\n• ${res.warnings.join('\n• ')}`))
     }
   }
 
@@ -2927,7 +2936,7 @@ export default function App({
     setVivid3d(false)
     setArtSnapshots([])
     setArtCurrentId(null)
-    const seed = freshProjectFor((cloud?.items.length ?? projects.length) + 1, target)
+    const seed = freshProjectFor((cloud?.items.length ?? projects.length) + 1, target, t('งาน', 'Project'))
     if (cloud) {
       const current = flushInto(projects).find((project) => project.id === activeId)
       if (!current) return
@@ -2936,7 +2945,7 @@ export default function App({
         setProjects([created])
         openProject(created)
       }).catch((error: unknown) => {
-        window.alert(error instanceof Error ? error.message : 'สร้างงานไม่สำเร็จ')
+        window.alert(error instanceof Error ? error.message : t('สร้างงานไม่สำเร็จ', 'Could not create the project'))
       }).finally(() => setProjectOperation(null))
       return
     }
@@ -2949,7 +2958,7 @@ export default function App({
     const current = flushInto(projects).find((project) => project.id === activeId)
     if (!current) return
     const previousEdit = snapshotWithProjectHistory()
-    const replacement = { ...freshProjectFor(1, target), id: current.id, name: current.name }
+    const replacement = { ...freshProjectFor(1, target, t('งาน', 'Project')), id: current.id, name: current.name }
     setSwitchGuard(null)
     setShowDims3d(false)
     setVivid3d(false)
@@ -3080,20 +3089,24 @@ export default function App({
   const isSelected = (id: string) => selectedIds.includes(id)
   const currentAi = histIdx >= 0 ? history[histIdx]?.ai : undefined
 
-  const activeName = projects.find((p) => p.id === activeId)?.name ?? 'งาน'
+  const activeName = projects.find((p) => p.id === activeId)?.name ?? t('งาน', 'Project')
 
   // ใบสรุปสเปกสำหรับส่งโรงงานขอราคา — รวมจำนวน + สิ่งที่ AI สันนิษฐาน + หน้าตารางรหัสสีที่ใช้ในงาน (ทุกชนิดงาน)
   const downloadSpecSheet = async () => {
     if (!dieline) return
     const bytes = await specSheetPDFBytes({
+      lang,
       projectName: activeName,
       templateNameTh:
         kind === 'box'
-          ? template.nameTh
+          ? t(template.nameTh, template.nameEn)
           : kind === 'pouch'
-            ? `${POUCH_STYLES.find((s) => s.id === pouchStyle)?.nameTh ?? 'ถุงฟิล์ม'} — ${mat.nameTh}`
-            : `ภาชนะ ${mat.nameTh} + ฉลากพันรอบ`,
-      materialNameTh: mat.nameTh,
+            ? (() => {
+                const st = POUCH_STYLES.find((s) => s.id === pouchStyle)
+                return `${st ? t(st.nameTh, st.nameEn) : t('ถุงฟิล์ม', 'Film pouch')} — ${t(mat.nameTh, mat.nameEn)}`
+              })()
+            : t(`ภาชนะ ${t(mat.nameTh, mat.nameEn)} + ฉลากพันรอบ`, `${mat.nameEn} container + wrap label`),
+      materialNameTh: t(mat.nameTh, mat.nameEn),
       materialThickness: mat.thickness,
       W,
       D,
@@ -3108,7 +3121,7 @@ export default function App({
       decos,
       fillColor,
       fillImage,
-      finishes: finishGroups(decos).map((g) => `${g.def.nameTh} (${g.items.length} ชิ้น) · เพลต ${g.def.spot}`),
+      finishes: finishGroups(decos).map((g) => t(`${g.def.nameTh} (${g.items.length} ชิ้น) · เพลต ${g.def.spot}`, `${g.def.nameEn} (${g.items.length} item(s)) · plate ${g.def.spot}`)),
       palette: designPalette({
         decos,
         fillColor,
@@ -3166,11 +3179,11 @@ export default function App({
   const addImage = async (file: File | undefined) => {
     if (!file || !dieline) return
     if (cloud && !cloud.online) {
-      window.alert('ต้องออนไลน์ก่อนเพิ่มรูปใหม่ งานแก้ไขอื่นยังเก็บเป็น draft ได้')
+      window.alert(t('ต้องออนไลน์ก่อนเพิ่มรูปใหม่ งานแก้ไขอื่นยังเก็บเป็น draft ได้', 'Go online to add new images. Other edits are still kept as a draft.'))
       return
     }
     if (cloud && file.type === 'image/svg+xml') {
-      window.alert('Cloud ยังไม่รองรับ SVG ที่นำเข้า กรุณาแปลงเป็น PNG หรือ JPG ก่อน')
+      window.alert(t('Cloud ยังไม่รองรับ SVG ที่นำเข้า กรุณาแปลงเป็น PNG หรือ JPG ก่อน', 'Cloud does not support imported SVG yet — please convert it to PNG or JPG first'))
       return
     }
     try {
@@ -3179,13 +3192,13 @@ export default function App({
       setDecos((ds) => [...ds, el])
       setSelectedIds([el.id])
     } catch {
-      window.alert('เปิดไฟล์รูปนี้ไม่ได้ ลองไฟล์ PNG, JPG หรือ SVG อีกครั้ง')
+      window.alert(t('เปิดไฟล์รูปนี้ไม่ได้ ลองไฟล์ PNG, JPG หรือ SVG อีกครั้ง', 'Could not open this image. Try a PNG, JPG or SVG file.'))
     }
   }
 
   const addText = () => {
     if (!dieline) return
-    const el = makeTextEl(dieline, 'ข้อความ')
+    const el = makeTextEl(dieline, t('ข้อความ', 'Text'))
     setDecos((ds) => [...ds, el])
     setSelectedIds([el.id])
   }
@@ -3194,7 +3207,7 @@ export default function App({
   const addPreset = async (p: Preset) => {
     if (!dieline) return
     if (cloud && !cloud.online) {
-      window.alert('ต้องออนไลน์ก่อนเพิ่มลาย preset ใหม่')
+      window.alert(t('ต้องออนไลน์ก่อนเพิ่มลาย preset ใหม่', 'Go online to add a new preset graphic.'))
       return
     }
     try {
@@ -3205,7 +3218,7 @@ export default function App({
       setDecos((ds) => [...ds, el])
       setSelectedIds([el.id])
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'แปลงลาย preset ไม่สำเร็จ')
+      window.alert(error instanceof Error ? error.message : t('แปลงลาย preset ไม่สำเร็จ', 'Could not convert the preset graphic'))
     }
   }
 
@@ -3213,7 +3226,7 @@ export default function App({
     const preset = presetById(presetId)
     if (!preset) return
     if (cloud && !cloud.online) {
-      window.alert('ต้องออนไลน์ก่อนเปลี่ยนสีลาย preset')
+      window.alert(t('ต้องออนไลน์ก่อนเปลี่ยนสีลาย preset', 'Go online to change the preset colour.'))
       return
     }
     try {
@@ -3226,7 +3239,7 @@ export default function App({
           : deco
       )))
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'เปลี่ยนสีลาย preset ไม่สำเร็จ')
+      window.alert(error instanceof Error ? error.message : t('เปลี่ยนสีลาย preset ไม่สำเร็จ', 'Could not change the preset colour'))
     }
   }
 
@@ -3234,18 +3247,18 @@ export default function App({
   const addFillImage = async (file: File | undefined) => {
     if (!file) return
     if (cloud && !cloud.online) {
-      window.alert('ต้องออนไลน์ก่อนเพิ่มรูปพื้นใหม่ งานแก้ไขอื่นยังเก็บเป็น draft ได้')
+      window.alert(t('ต้องออนไลน์ก่อนเพิ่มรูปพื้นใหม่ งานแก้ไขอื่นยังเก็บเป็น draft ได้', 'Go online to add a new background image. Other edits are still kept as a draft.'))
       return
     }
     if (cloud && file.type === 'image/svg+xml') {
-      window.alert('Cloud ยังไม่รองรับ SVG ที่นำเข้า กรุณาแปลงเป็น PNG หรือ JPG ก่อน')
+      window.alert(t('Cloud ยังไม่รองรับ SVG ที่นำเข้า กรุณาแปลงเป็น PNG หรือ JPG ก่อน', 'Cloud does not support imported SVG yet — please convert it to PNG or JPG first'))
       return
     }
     try {
       const { src, aspect } = await loadImageFile(file)
       setFillImage({ src, aspect, fit: 'cover' })
     } catch {
-      window.alert('เปิดไฟล์รูปนี้ไม่ได้ ลองไฟล์ PNG หรือ JPG อีกครั้ง')
+      window.alert(t('เปิดไฟล์รูปนี้ไม่ได้ ลองไฟล์ PNG หรือ JPG อีกครั้ง', 'Could not open this image. Try a PNG or JPG file.'))
     }
   }
   const patchFillImage = (patch: Partial<FillImage>) =>
@@ -3324,7 +3337,7 @@ export default function App({
   const addNutriRow = (key: 'rows' | 'vitamins') =>
     patchSelected((d) =>
       d.type === 'nutrition'
-        ? { ...d, [key]: [...d[key], key === 'rows' ? { label: 'สารอาหาร', value: '0 ก.' } : { label: 'วิตามิน', value: '', rdi: '0' }] }
+        ? { ...d, [key]: [...d[key], key === 'rows' ? { label: t('สารอาหาร', 'Nutrient'), value: t('0 ก.', '0 g') } : { label: t('วิตามิน', 'Vitamin'), value: '', rdi: '0' }] }
         : d,
     )
 
@@ -3570,9 +3583,9 @@ export default function App({
   const foldBar = mat.foldable && (!v2Model || (!isCard && !isSticker)) ? (
     <div className={v2Model ? 'fold-bar v2-model-fold' : 'fold-bar'}>
       <button type="button" className="fold-play" onClick={play}>
-        {v2Model ? <><img src={modelViewerAssets.play} alt="" />{t('เริ่มการพับ', 'Play folding')}</> : '▶ พับให้ดู'}
+        {v2Model ? <><img src={modelViewerAssets.play} alt="" />{t('เริ่มการพับ', 'Play folding')}</> : t('▶ พับให้ดู', '▶ Play fold')}
       </button>
-      <span className="fold-label">{v2Model ? t('กาง', 'Flat') : 'กาง'}</span>
+      <span className="fold-label">{t('กาง', 'Flat')}</span>
       <input
         type="range"
         className="fold-range"
@@ -3581,21 +3594,21 @@ export default function App({
         max={1}
         step={0.01}
         value={fold}
-        aria-label="กาง-พับ"
+        aria-label={t('กาง-พับ', 'Unfold–fold')}
         aria-valuetext={`${Math.round(fold * 100)}%`}
         onChange={(e) => {
           cancelAnimationFrame(raf.current)
           setFold(Number(e.target.value))
         }}
       />
-      <span className="fold-label">{v2Model ? t('พับ', 'Folded') : 'พับ'}</span>
+      <span className="fold-label">{t('พับ', 'Folded')}</span>
     </div>
   ) : null
 
   // สำเนาลาย/สีพื้นที่จำลองสีพิมพ์ CMYK ส่งให้ blueprint (ปิดอยู่ = ค่าเดิม)
   const proofed = useSoftProof(softProof, decos, fillColor, fillImage)
   // ความละเอียดรูปตามขนาดที่วางจริง — ป้ายเตือนบน blueprint, ค่าในแผงปรับแต่ง, และสรุปก่อนส่งออก
-  const imgDpi = useImageDpi(decos, fillImage, dieline)
+  const imgDpi = useImageDpi(decos, fillImage, dieline, lang)
   const lowResMap = useMemo(
     () => new Map(imgDpi.low.filter((l) => l.id !== 'fill').map((l) => [l.id, l.dpi] as const)),
     [imgDpi],
@@ -3610,8 +3623,8 @@ export default function App({
         aria-pressed={softProof}
         title={
           softProof
-            ? `กำลังจำลองสีงานพิมพ์ CMYK (${CMYK_PROOF_PROFILE}) — สีที่หม่นลงคือสีที่หมึกพิมพ์ทำไม่ได้ · ไฟล์ส่งออกไม่เปลี่ยน`
-            : 'จำลองสีเมื่อพิมพ์จริงด้วยหมึก CMYK — ดูว่าสีไหนจะหม่นลง (เฉพาะการแสดงผล)'
+            ? t(`กำลังจำลองสีงานพิมพ์ CMYK (${CMYK_PROOF_PROFILE}) — สีที่หม่นลงคือสีที่หมึกพิมพ์ทำไม่ได้ · ไฟล์ส่งออกไม่เปลี่ยน`, `Simulating CMYK print colour (${CMYK_PROOF_PROFILE}) — dulled colours are ones ink can't reach · exports are unchanged`)
+            : t('จำลองสีเมื่อพิมพ์จริงด้วยหมึก CMYK — ดูว่าสีไหนจะหม่นลง (เฉพาะการแสดงผล)', 'Simulate how CMYK ink will print — see which colours dull (display only)')
         }
         onClick={() => setSoftProof((v) => !v)}
       >
@@ -3621,10 +3634,11 @@ export default function App({
           <i style={{ background: '#f5e100' }} />
           <i style={{ background: '#222' }} />
         </span>
-        {softProof ? 'พรีวิวสีพิมพ์ CMYK' : 'ดูสีแบบพิมพ์'}
+        {softProof ? t('พรีวิวสีพิมพ์ CMYK', 'CMYK print preview') : t('ดูสีแบบพิมพ์', 'Print colours')}
       </button>
     ),
-    [softProof],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [softProof, lang],
   )
 
   // มุมมอง 3D (ใช้ซ้ำได้ทั้งจอเล็ก PiP และจอหลักในแท็บออกแบบ)
@@ -3632,14 +3646,14 @@ export default function App({
   const dims3d: Dim3D[] =
     kind === 'vessel'
       ? [
-          { label: vessel?.rect ? 'กว้าง' : '⌀ ตัว', mm: W },
-          { label: showNeck ? '⌀ คอ' : '⌀ ปาก', mm: D },
-          { label: 'สูง', mm: H },
+          { label: vessel?.rect ? t('กว้าง', 'Width') : t('⌀ ตัว', '⌀ Body'), mm: W },
+          { label: showNeck ? t('⌀ คอ', '⌀ Neck') : t('⌀ ปาก', '⌀ Mouth'), mm: D },
+          { label: t('สูง', 'Height'), mm: H },
         ]
       : [
-          { label: 'กว้าง', mm: W },
-          { label: 'ลึก', mm: D },
-          { label: 'สูง', mm: H },
+          { label: t('กว้าง', 'Width'), mm: W },
+          { label: t('ลึก', 'Depth'), mm: D },
+          { label: t('สูง', 'Height'), mm: H },
         ]
   // จอ 3D เล็กมุมจอ (PiP ในแท็บตกแต่ง/ส่งออก ที่ยังไม่ได้ขยาย): ซ่อนปุ่มและเส้นบอกขนาดให้เห็นโมเดลเต็ม ๆ
   // — กดขยายเป็นหน้าต่างใหญ่หรืออยู่แท็บออกแบบ (จอหลัก) ค่อยแสดง; โหมดแสงที่ตั้งไว้ยังมีผลเหมือนเดิม
@@ -3751,7 +3765,7 @@ export default function App({
 
   const viewer3D = (
     <>
-      <Suspense fallback={<div className="viewer-loading">กำลังโหลดมุมมอง 3 มิติ…</div>}>
+      <Suspense fallback={<div className="viewer-loading">{t('กำลังโหลดมุมมอง 3 มิติ…', 'Loading 3D view…')}</div>}>
         {kind === 'box' ? (
           <Viewer3D
             dieline={dieline}
@@ -3811,32 +3825,32 @@ export default function App({
           type="button"
           className={`dim3d-toggle${showDims3d ? ' on' : ''}`}
           aria-pressed={showDims3d}
-          title={showDims3d ? 'ซ่อนขนาดบนโมเดล' : 'แสดงขนาดบนโมเดล'}
+          title={showDims3d ? t('ซ่อนขนาดบนโมเดล', 'Hide model dimensions') : t('แสดงขนาดบนโมเดล', 'Show model dimensions')}
           onClick={() => setShowDims3d((v) => !v)}
         >
           <span className="dim3d-toggle-ic" aria-hidden>
             ⟺
           </span>
-          ขนาด
+          {t('ขนาด', 'Size')}
         </button>
         <button
           type="button"
           className={`light3d-toggle${vivid3d ? ' on' : ''}`}
           aria-pressed={vivid3d}
-          title={vivid3d ? 'ปิดแสงสด (โทนฟิล์มนุ่ม)' : 'เปิดแสงสด (สีสด/สว่างขึ้น)'}
+          title={vivid3d ? t('ปิดแสงสด (โทนฟิล์มนุ่ม)', 'Turn off vivid light (soft film tone)') : t('เปิดแสงสด (สีสด/สว่างขึ้น)', 'Turn on vivid light (brighter, richer colour)')}
           onClick={() => setVivid3d((v) => !v)}
         >
           <span className="light3d-toggle-ic" aria-hidden>
             ☀
           </span>
-          แสงสด
+          {t('แสงสด', 'Vivid light')}
         </button>
         {vivid3d && (
-          <div className="light-rig" role="group" aria-label="รูปแบบแสง">
+          <div className="light-rig" role="group" aria-label={t('รูปแบบแสง', 'Lighting')}>
             {(
               [
-                ['studio', 'สตูดิโอ', 'แสงฟุ้งรอบด้าน เงาน้อย — เช็กลาย/สีได้ทุกด้าน'],
-                ['threePoint', '3 จุด', 'ไฟหลัก + ไฟเติม + ไฟส่องขอบ — มีมิติแบบภาพโฆษณาสินค้า'],
+                ['studio', t('สตูดิโอ', 'Studio'), t('แสงฟุ้งรอบด้าน เงาน้อย — เช็กลาย/สีได้ทุกด้าน', 'Soft light all round, few shadows — check art/colour on every side')],
+                ['threePoint', t('3 จุด', '3-point'), t('ไฟหลัก + ไฟเติม + ไฟส่องขอบ — มีมิติแบบภาพโฆษณาสินค้า', 'Key + fill + rim light — dimensional, like a product ad')],
               ] as const
             ).map(([id, label, tip]) => (
               <button
@@ -3926,11 +3940,11 @@ export default function App({
     const icon = tp.id === 'card' ? <img src={modelTypeAssets.card} alt="" />
       : tp.id === 'sticker' ? <img src={modelTypeAssets.sticker} alt="" /> : <IconBox size={40} />
     const title = tp.id === 'tuck-end' ? t('กล่องพับ', 'Folding box')
-      : tp.id === 'mailer' ? t('กล่องไปรษณีย์', 'Mailer box') : tp.nameTh
+      : tp.id === 'mailer' ? t('กล่องไปรษณีย์', 'Mailer box') : t(tp.nameTh, tp.nameEn)
     const detail = tp.id === 'tuck-end' ? t('เครื่องสำอางและขนม', 'Cosmetics and snacks')
-      : tp.id === 'mailer' ? t('ส่งของและชุดของฝาก', 'Shipping and gift sets') : tp.detail
+      : tp.id === 'mailer' ? t('ส่งของและชุดของฝาก', 'Shipping and gift sets') : t(tp.detail, tp.detailEn)
     return {
-      id: tp.id, title, detail, searchText: `${tp.nameTh} ${tp.detail}`, selected, image, icon,
+      id: tp.id, title, detail, searchText: `${t(tp.nameTh, tp.nameEn)} ${t(tp.detail, tp.detailEn)}`, selected, image, icon,
       category: tp.id === 'card' || tp.id === 'sticker' ? 'other' : 'box',
       onSelect: () => selectModelOption({
         template: tp.id,
@@ -3956,7 +3970,7 @@ export default function App({
     ...POUCH_STYLES.filter((option) => option.id !== 'box' || pouchStyle === 'box').map((option): ModelOption => {
       const selected = kind === 'pouch' && pouchStyle === option.id
       return {
-        id: `pouch-${option.id}`, title: option.nameTh, detail: option.detail, category: 'flexible', selected,
+        id: `pouch-${option.id}`, title: t(option.nameTh, option.nameEn), detail: t(option.detail, option.detailEn), category: 'flexible', selected,
         icon: <IconPouch size={40} />,
         onSelect: () => selectModelOption({
           template: 'tuck-end', materialId: kind === 'pouch' ? materialId : 'pouch-foil', pouchStyle: option.id,
@@ -3985,9 +3999,9 @@ export default function App({
                 onClick={() => changeMaterial(material.id)}>
                 {image ? <img src={image} alt="" /> : <span className="v2-model-material-swatch" style={{ backgroundColor: material.color }} />}
                 <span>
-                  <strong>{grammage ? t('กระดาษกล่องแป้ง', 'Paperboard') : material.nameTh}</strong>
+                  <strong>{grammage ? t('กระดาษกล่องแป้ง', 'Paperboard') : t(material.nameTh, material.nameEn)}</strong>
                   <small>{grammage ? t(`หนา ${grammage} แกรม`, `${grammage} gsm`)
-                    : material.foldable ? t(`หนา ${material.thickness} มม.`, `${material.thickness} mm thick`) : material.process}</small>
+                    : material.foldable ? t(`หนา ${material.thickness} มม.`, `${material.thickness} mm thick`) : t(material.process, material.processEn)}</small>
                 </span>
               </button>
             )
@@ -4420,9 +4434,9 @@ export default function App({
         <details className="v2-model-more">
           <summary>{t('รูปแบบฉลากเพิ่มเติม', 'More label styles')}</summary>
           <div className="unit-toggle">
-            {LABEL_STYLES.filter(({ id }) => id === 'full' || id === 'neck').map(({ id, nameTh }) => (
+            {LABEL_STYLES.filter(({ id }) => id === 'full' || id === 'neck').map(({ id, nameTh, nameEn }) => (
               <button key={id} type="button" aria-pressed={labelStyle === id} className={labelStyle === id ? 'active' : ''}
-                disabled={modelBusy} onClick={() => selectLabel(id)}>{nameTh}</button>
+                disabled={modelBusy} onClick={() => selectLabel(id)}>{t(nameTh, nameEn)}</button>
             ))}
           </div>
           {!short && showNeck && <>
@@ -4456,7 +4470,7 @@ export default function App({
       {showNeck && vessel ? (
         <>
           {capacityMl != null && <div className="v2-model-capacity">
-            {t('ความจุโดยประมาณ', 'Est. capacity')} <strong>{formatCapacity(capacityMl, imperial)}</strong>
+            {t('ความจุโดยประมาณ', 'Est. capacity')} <strong>{formatCapacity(capacityMl, imperial, lang)}</strong>
           </div>}
           {canRectBottle(mat.id) && <section className="v2-model-section">
             <h2>{t('ทรงขวด', 'Bottle shape')}</h2>
@@ -4573,12 +4587,12 @@ export default function App({
             <span
               className={`cloud-save-state ${projectOperationLabel ? 'saving' : cloud.saveState}`}
               title={projectOperationLabel || (cloud.saveState === 'error' && isStorageQuotaError(cloud.saveError)
-                ? storageQuotaHint(storageQuotaDetails(cloud.saveError))
-                : 'สถานะบันทึก cloud')}
+                ? storageQuotaHint(storageQuotaDetails(cloud.saveError), lang)
+                : t('สถานะบันทึก cloud', 'Cloud save status'))}
               role={projectOperationLabel ? 'status' : undefined}
               aria-live={projectOperationLabel ? 'polite' : undefined}
             >
-              {projectOperationLabel || cloudSaveLabel(cloud.saveState, cloud.saveError)}
+              {projectOperationLabel || cloudSaveLabel(cloud.saveState, cloud.saveError, t)}
             </span>
             {cloud.saveState === 'conflict' && (
               <>
@@ -4593,7 +4607,7 @@ export default function App({
                       setProjects([resolved])
                       openProject(resolved)
                     }).catch((error: unknown) => {
-                      window.alert(error instanceof Error ? error.message : 'โหลด cloud ล่าสุดไม่สำเร็จ')
+                      window.alert(error instanceof Error ? error.message : t('โหลด cloud ล่าสุดไม่สำเร็จ', 'Could not load the latest cloud version'))
                     }).finally(() => setProjectOperation(null))
                   }}
                 >{t('โหลดล่าสุด', 'Reload latest')}</button>
@@ -4611,7 +4625,7 @@ export default function App({
                       setProjects([resolved])
                       openProject(resolved)
                     }).catch((error: unknown) => {
-                      window.alert(error instanceof Error ? error.message : 'บันทึกเป็นสำเนาไม่สำเร็จ')
+                      window.alert(error instanceof Error ? error.message : t('บันทึกเป็นสำเนาไม่สำเร็จ', 'Could not save as a copy'))
                     }).finally(() => setProjectOperation(null))
                   }}
                 >{t('เก็บเป็นสำเนา', 'Save as copy')}</button>
@@ -4711,7 +4725,7 @@ export default function App({
                 if (cloud && current) await cloud.beforeLogout(current)
                 await onLogout()
               })().catch((error: unknown) => {
-                window.alert(error instanceof Error ? error.message : 'ออกจากระบบไม่สำเร็จ')
+                window.alert(error instanceof Error ? error.message : t('ออกจากระบบไม่สำเร็จ', 'Could not sign out'))
               }).finally(() => setProjectOperation(null))
             }}
           >
@@ -4795,7 +4809,7 @@ export default function App({
               onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}
               onEdit={editDecos} onPatch={patchSelected} onAlign={alignSelected} onRestack={restackSelected}
               onAdvanced={() => setV2Advanced(true)} />}
-            {v2Tool === 'account' && <div className="v2-insertion-panel"><h2>{t('พื้นที่ทำงาน', 'Workspace')}</h2><p>{cloud ? t('พื้นที่ทำงานบนคลาวด์', 'Cloud workspace') : t('ทำงานบนเครื่องนี้', 'On this device')}</p><p className="hint">{cloud ? cloudSaveLabel(cloud.saveState, cloud.saveError) : t('งานบันทึกอัตโนมัติในเบราว์เซอร์นี้ สำรองงานได้ในเมนูส่งออก', 'Projects are saved in this browser. Back up your work from Export & files.')}</p>{cloud && <button type="button" onClick={() => setPricingOpen(true)}>{t('แพ็กเกจและเครดิต', 'Plan & credits')}</button>}<button type="button" onClick={() => chooseV2Tool('export')}>{t('สำรองและส่งออกงาน', 'Back up & export')}</button></div>}
+            {v2Tool === 'account' && <div className="v2-insertion-panel"><h2>{t('พื้นที่ทำงาน', 'Workspace')}</h2><p>{cloud ? t('พื้นที่ทำงานบนคลาวด์', 'Cloud workspace') : t('ทำงานบนเครื่องนี้', 'On this device')}</p><p className="hint">{cloud ? cloudSaveLabel(cloud.saveState, cloud.saveError, t) : t('งานบันทึกอัตโนมัติในเบราว์เซอร์นี้ สำรองงานได้ในเมนูส่งออก', 'Projects are saved in this browser. Back up your work from Export & files.')}</p>{cloud && <button type="button" onClick={() => setPricingOpen(true)}>{t('แพ็กเกจและเครดิต', 'Plan & credits')}</button>}<button type="button" onClick={() => chooseV2Tool('export')}>{t('สำรองและส่งออกงาน', 'Back up & export')}</button></div>}
           </>}
 
           {!readOnly && sideTab === 'design' && (
@@ -4946,8 +4960,8 @@ export default function App({
                       guardedSwitch({ template: tp.id, materialId: 'carton-300' }, () => changeTemplate(tp.id))
                     }}
                   >
-                    <span className="pick-name">{tp.nameTh}</span>
-                    <span className="pick-detail">{tp.detail}</span>
+                    <span className="pick-name">{t(tp.nameTh, tp.nameEn)}</span>
+                    <span className="pick-detail">{t(tp.detail, tp.detailEn)}</span>
                   </button>
                 ))}
               </div>
@@ -4968,25 +4982,25 @@ export default function App({
                       guardedSwitch({ template: 'tuck-end', materialId: 'pouch-foil', pouchStyle: s.id }, () => changePouchStyle(s.id))
                     }}
                   >
-                    <span className="pick-name">{s.nameTh}</span>
-                    <span className="pick-detail">{s.detail}</span>
+                    <span className="pick-name">{t(s.nameTh, s.nameEn)}</span>
+                    <span className="pick-detail">{t(s.detail, s.detailEn)}</span>
                   </button>
                 ))}
               </div>
               <p className="hint">
                 {pouchStyle === 'flat'
-                  ? 'ซองแบน 3 ด้าน — ไม่มีก้น ไม่ใช้ค่า D'
+                  ? t('ซองแบน 3 ด้าน — ไม่มีก้น ไม่ใช้ค่า D', '3-side seal flat pouch — no base, D is not used')
                   : pouchStyle === 'pillow'
-                    ? 'ซองหลังกลาง — พองนุ่ม ซีลหลังกลาง ไม่ใช้ค่า D'
+                    ? t('ซองหลังกลาง — พองนุ่ม ซีลหลังกลาง ไม่ใช้ค่า D', 'Pillow pouch — puffy with a centre back seal, D is not used')
                     : pouchStyle === 'gusset'
-                      ? 'ซองข้างจีบ — ค่า “จีบข้าง” = ความลึกทรงแท่ง (ถุงกาแฟ)'
+                      ? t('ซองข้างจีบ — ค่า “จีบข้าง” = ความลึกทรงแท่ง (ถุงกาแฟ)', 'Side gusset pouch — “Side gusset” = brick depth (coffee bag)')
                       : pouchStyle === 'box'
-                        ? 'ถุงก้นแบนตั้งเหลี่ยม — ค่า “จีบข้าง” = ความลึกทรงกล่อง (ตั้งได้)'
+                        ? t('ถุงก้นแบนตั้งเหลี่ยม — ค่า “จีบข้าง” = ความลึกทรงกล่อง (ตั้งได้)', 'Flat-bottom box pouch — “Side gusset” = box depth (stands up)')
                         : pouchStyle === 'spout'
-                          ? 'ถุงมีจุก — ก้นตั้งได้ + จุก/ฝาที่ปากบน ค่า “ลึกก้น” = ความจุ'
+                          ? t('ถุงมีจุก — ก้นตั้งได้ + จุก/ฝาที่ปากบน ค่า “ลึกก้น” = ความจุ', 'Spout pouch — stands up + spout/cap on top; “Base depth” sets the capacity')
                           : pouchStyle === 'kseal'
-                            ? 'ถุงตั้งก้น K — ก้นตรงมุมเหลี่ยม ซีลมุมก้นทแยง ค่า “ลึกก้น” ยิ่งมากยิ่งตั้งมั่น/จุมาก'
-                            : 'ถุงตั้งได้ — ค่า “ลึกก้น” ยิ่งมากยิ่งตั้งมั่น/จุมาก'}
+                            ? t('ถุงตั้งก้น K — ก้นตรงมุมเหลี่ยม ซีลมุมก้นทแยง ค่า “ลึกก้น” ยิ่งมากยิ่งตั้งมั่น/จุมาก', 'K-seal stand-up pouch — straight square base with diagonal corner seals; a deeper “Base depth” stands steadier and holds more')
+                            : t('ถุงตั้งได้ — ค่า “ลึกก้น” ยิ่งมากยิ่งตั้งมั่น/จุมาก', 'Stand-up pouch — a deeper “Base depth” stands steadier and holds more')}
               </p>
             </Group>
           )}
@@ -5019,20 +5033,20 @@ export default function App({
                 >
                   <span className="mat-sw" style={{ background: m.color }} />
                   <span className="pick-body">
-                    <span className="pick-name">{m.nameTh}</span>
+                    <span className="pick-name">{t(m.nameTh, m.nameEn)}</span>
                     <span className="pick-detail">
-                      {m.foldable ? `หนา ${m.thickness} มม. · พับได้` : m.process}
+                      {m.foldable ? t(`หนา ${m.thickness} มม. · พับได้`, `${m.thickness} mm thick · foldable`) : t(m.process, m.processEn)}
                     </span>
                   </span>
                 </button>
               ))}
             </div>
             <div className="mat-info">
-              <div>{mat.detail}</div>
+              <div>{t(mat.detail, mat.detailEn)}</div>
               {mat.foldable ? (
-                <div className="ok">พับได้ — dieline เผื่อระยะตามความหนาให้อัตโนมัติ</div>
+                <div className="ok">{t('พับได้ — dieline เผื่อระยะตามความหนาให้อัตโนมัติ', 'Foldable — the dieline adds thickness allowances automatically')}</div>
               ) : (
-                <div className="warn">{mat.note}</div>
+                <div className="warn">{mat.note && t(mat.note, mat.noteEn ?? mat.note)}</div>
               )}
             </div>
           </Group>
@@ -5051,13 +5065,13 @@ export default function App({
                       changeLabel(labelBox?.w !== undefined ? { w: labelBox.w } : undefined, s.id, true)
                     }}
                   >
-                    <span className="pick-name">{s.nameTh}</span>
-                    <span className="pick-detail">{s.detail}</span>
+                    <span className="pick-name">{t(s.nameTh, s.nameEn)}</span>
+                    <span className="pick-detail">{t(s.detail, s.detailEn)}</span>
                   </button>
                 ))}
               </div>
               <p className="hint">
-                ฉลากพันรอบตัว — เลือกว่าคลุมช่วงความสูงแค่ไหน ความสูงฉลากในไฟล์ปรับตามนี้
+                {t('ฉลากพันรอบตัว — เลือกว่าคลุมช่วงความสูงแค่ไหน ความสูงฉลากในไฟล์ปรับตามนี้', 'Wrap-around label — choose how much of the height it covers; the label height in the file follows this')}
               </p>
               {showNeck && vessel && (
                 <>
@@ -5148,7 +5162,7 @@ export default function App({
                     onClick={() => setCapStyle(c.id)}
                   >
                     <span className="pick-name">{t(c.nameTh, c.nameEn)}</span>
-                    <span className="pick-detail">{c.detail}</span>
+                    <span className="pick-detail">{t(c.detail, c.detailEn)}</span>
                   </button>
                 ))}
               </div>
@@ -5183,7 +5197,7 @@ export default function App({
                       onClick={() => setCapStyle(c.id)}
                     >
                       <span className="pick-name">{t(c.nameTh, c.nameEn)}</span>
-                      <span className="pick-detail">{c.detail}</span>
+                      <span className="pick-detail">{t(c.detail, c.detailEn)}</span>
                     </button>
                   )
                 })}
@@ -5399,7 +5413,7 @@ export default function App({
             {capacityMl != null && (
               <div className="capacity">
                 <span className="capacity-label">{t('ความจุโดยประมาณ', 'Est. capacity')}</span>
-                <span className="capacity-value">{formatCapacity(capacityMl, imperial)}</span>
+                <span className="capacity-value">{formatCapacity(capacityMl, imperial, lang)}</span>
               </div>
             )}
             {mat.foldable && template.supportsHandle && (
@@ -5715,7 +5729,7 @@ export default function App({
                     label={t('สีพื้นแพ็กเกจ', 'Package base color')}
                   />
                   <button className="fill-none-btn" disabled={aiBusy || !fillColor} onClick={() => setFillColor(null)}>
-                    ไม่มีสี
+                    {t('ไม่มีสี', 'No colour')}
                   </button>
                 </div>
 
@@ -5732,12 +5746,12 @@ export default function App({
                       }}
                     />
                     <span className="ico-btn">
-                      <IconImage /> {fillImage ? 'เปลี่ยนรูปพื้น' : 'ใส่รูปพื้น'}
+                      <IconImage /> {fillImage ? t('เปลี่ยนรูปพื้น', 'Change background image') : t('ใส่รูปพื้น', 'Add background image')}
                     </span>
                   </label>
                   {fillImage && (
                     <button className="fill-none-btn" disabled={aiBusy} onClick={() => setFillImage(null)}>
-                      ลบรูป
+                      {t('ลบรูป', 'Remove image')}
                     </button>
                   )}
                 </div>
@@ -5745,19 +5759,19 @@ export default function App({
                 {fillImage && (
                   <div className="fill-crop">
                     <label className="crop-fit">
-                      การครอป
+                      {t('การครอป', 'Crop')}
                       <select
                         value={fillImage.fit ?? 'cover'}
                         disabled={aiBusy}
                         onChange={(e) => patchFillImage({ fit: e.target.value as FillImage['fit'] })}
                       >
-                        <option value="cover">พอดี–เต็ม (ครอป)</option>
-                        <option value="contain">เห็นทั้งรูป</option>
-                        <option value="stretch">ยืดเต็มกรอบ</option>
+                        <option value="cover">{t('พอดี–เต็ม (ครอป)', 'Fill (crop)')}</option>
+                        <option value="contain">{t('เห็นทั้งรูป', 'Fit whole image')}</option>
+                        <option value="stretch">{t('ยืดเต็มกรอบ', 'Stretch to fill')}</option>
                       </select>
                     </label>
                     <label className="crop-slider">
-                      <span>ซูม</span>
+                      <span>{t('ซูม', 'Zoom')}</span>
                       <input
                         type="range"
                         min={100}
@@ -5770,7 +5784,7 @@ export default function App({
                       <span className="crop-val">{Math.round((fillImage.zoom ?? 1) * 100)}%</span>
                     </label>
                     <label className="crop-slider">
-                      <span>เลื่อน ↔</span>
+                      <span>{t('เลื่อน ↔', 'Move ↔')}</span>
                       <input
                         type="range"
                         min={-100}
@@ -5782,7 +5796,7 @@ export default function App({
                       />
                     </label>
                     <label className="crop-slider">
-                      <span>เลื่อน ↕</span>
+                      <span>{t('เลื่อน ↕', 'Move ↕')}</span>
                       <input
                         type="range"
                         min={-100}
@@ -5794,7 +5808,7 @@ export default function App({
                       />
                     </label>
                     <label className="crop-slider">
-                      <span>หมุน</span>
+                      <span>{t('หมุน', 'Rotate')}</span>
                       <input
                         type="range"
                         min={-180}
@@ -5807,7 +5821,7 @@ export default function App({
                       <span className="crop-val">{Math.round(fillImage.rot ?? 0)}°</span>
                     </label>
                     <label className="crop-slider">
-                      <span>ความทึบ</span>
+                      <span>{t('ความทึบ', 'Opacity')}</span>
                       <input
                         type="range"
                         min={0}
@@ -5824,19 +5838,19 @@ export default function App({
                       disabled={aiBusy}
                       onClick={() => patchFillImage({ zoom: 1, ox: 0, oy: 0, rot: 0 })}
                     >
-                      รีเซ็ตการครอป
+                      {t('รีเซ็ตการครอป', 'Reset crop')}
                     </button>
                   </div>
                 )}
 
                 <p className="hint">
                   {fillImage
-                    ? 'รูปพื้นคลุมทั้งแพ็กเกจแล้วครอปตามรูปทรง blueprint — เข้าไฟล์ .svg/.pdf จริง (ไม่ใส่ .dxf); ปรับซูม/เลื่อนให้รูปเข้ากรอบพอดี'
+                    ? t('รูปพื้นคลุมทั้งแพ็กเกจแล้วครอปตามรูปทรง blueprint — เข้าไฟล์ .svg/.pdf จริง (ไม่ใส่ .dxf); ปรับซูม/เลื่อนให้รูปเข้ากรอบพอดี', 'The background image covers the whole package, cropped to the blueprint shape — included in .svg/.pdf (not .dxf); adjust zoom/position to fit')
                     : kind === 'box'
-                      ? 'ถมสีทั้งแผ่น (flood) เข้าไฟล์ .svg/.pdf จริง — ไม่ใส่ใน .dxf; “ไม่มีสี” = โชว์สีวัสดุ · หรือใส่รูปเป็นพื้นก็ได้'
+                      ? t('ถมสีทั้งแผ่น (flood) เข้าไฟล์ .svg/.pdf จริง — ไม่ใส่ใน .dxf; “ไม่มีสี” = โชว์สีวัสดุ · หรือใส่รูปเป็นพื้นก็ได้', 'Flood colour over the whole sheet, included in .svg/.pdf — not in .dxf; “No colour” shows the material · or use an image as the background')
                       : kind === 'pouch'
-                        ? 'ถมสีพื้นถุงทั้งแผ่น เข้าไฟล์ .svg/.pdf จริง; “ไม่มีสี” = ฟิล์มพื้นขาว · หรือใส่รูปเป็นพื้นก็ได้'
-                        : 'ถมสีพื้นฉลากทั้งแผ่น เข้าไฟล์ .svg/.pdf จริง; “ไม่มีสี” = ฉลากพื้นขาว · หรือใส่รูปเป็นพื้นก็ได้'}
+                        ? t('ถมสีพื้นถุงทั้งแผ่น เข้าไฟล์ .svg/.pdf จริง; “ไม่มีสี” = ฟิล์มพื้นขาว · หรือใส่รูปเป็นพื้นก็ได้', 'Flood the pouch colour over the whole sheet, included in .svg/.pdf; “No colour” = white film · or use an image as the background')
+                        : t('ถมสีพื้นฉลากทั้งแผ่น เข้าไฟล์ .svg/.pdf จริง; “ไม่มีสี” = ฉลากพื้นขาว · หรือใส่รูปเป็นพื้นก็ได้', 'Flood the label colour over the whole sheet, included in .svg/.pdf; “No colour” = white label · or use an image as the background')}
                 </p>
                 <div className="bleed-field">
                   <DimField
@@ -5915,11 +5929,11 @@ export default function App({
                     <button
                       className={`ico-btn${penMode ? ' active' : ''}`}
                       disabled={aiBusy}
-                      title="ปากกา (Pen) — คลิกวางจุด/ลากสร้างโค้ง, คลิกจุดแรกเพื่อปิดรูป, Enter จบเส้น, Esc ยกเลิก"
+                      title={t('ปากกา (Pen) — คลิกวางจุด/ลากสร้างโค้ง, คลิกจุดแรกเพื่อปิดรูป, Enter จบเส้น, Esc ยกเลิก', 'Pen — click to place points/drag for curves, click the first point to close, Enter to finish, Esc to cancel')}
                       aria-pressed={penMode}
                       onClick={() => (penMode ? setPenMode(false) : startPen())}
                     >
-                      <IconPen /> ปากกา
+                      <IconPen /> {t('ปากกา', 'Pen')}
                     </button>
                   )}
                 </div>
@@ -5933,30 +5947,30 @@ export default function App({
               {(!isV2 || v2Tool === 'templates') && <Group title={t('ไลบรารีลาย', 'Pattern library')} open={groups.lib} onToggle={() => toggleGroup('lib')}>
                 <div className="preset-lib">
                   <div className="preset-head">
-                    <span className="preset-title">สีลาย</span>
+                    <span className="preset-title">{t('สีลาย', 'Graphic colour')}</span>
                     <ColorField
                       value={presetColor}
                       onChange={setPresetColor}
                       palette={palette}
                       onSave={saveSwatch}
                       disabled={aiBusy}
-                      label="สีลาย"
+                      label={t('สีลาย', 'Graphic colour')}
                     />
                   </div>
                   {PRESET_CATS.map((cat) => (
                     <div key={cat.id} className="preset-cat">
-                      <span className="preset-cat-name">{cat.nameTh}</span>
+                      <span className="preset-cat-name">{t(cat.nameTh, cat.nameEn)}</span>
                       <div className="preset-grid">
                         {PRESETS.filter((p) => p.cat === cat.id).map((p) => (
                           <button
                             key={p.id}
                             className="preset-item"
-                            title={p.nameTh}
-                            aria-label={`เพิ่ม ${p.nameTh}`}
+                            title={t(p.nameTh, p.nameEn)}
+                            aria-label={t(`เพิ่ม ${p.nameTh}`, `Add ${p.nameEn}`)}
                             disabled={aiBusy || (cloud !== undefined && !cloud.online)}
                             onClick={() => void addPreset(p)}
                           >
-                            <img src={presetDataUrl(p.svg(presetColor))} alt={p.nameTh} />
+                            <img src={presetDataUrl(p.svg(presetColor))} alt={t(p.nameTh, p.nameEn)} />
                           </button>
                         ))}
                       </div>
@@ -5966,7 +5980,7 @@ export default function App({
               </Group>}
 
               {!isV2 && <Group title={t('เลเยอร์', 'Layers')} open={groups.layers} onToggle={() => toggleGroup('layers')} badge={decos.length}>
-                {decos.length === 0 && <p className="hint">ยังไม่มีองค์ประกอบ — เพิ่มได้จากกลุ่มด้านบน</p>}
+                {decos.length === 0 && <p className="hint">{t('ยังไม่มีองค์ประกอบ — เพิ่มได้จากกลุ่มด้านบน', 'No elements yet — add some from the groups above')}</p>}
                 {decos.length > 0 && (
                   <ul className="deco-list">
                     {/* บนสุด = หน้าสุด (กลับลำดับ array ที่ท้าย = วาดทับ) */}
@@ -6032,7 +6046,7 @@ export default function App({
                               className="deco-name-edit"
                               defaultValue={d.name ?? ''}
                               maxLength={40}
-                              placeholder={decoLabel(d)}
+                              placeholder={decoLabel(d, lang)}
                               autoFocus
                               onFocus={(e) => e.currentTarget.select()}
                               onKeyDown={(e) => {
@@ -6054,16 +6068,16 @@ export default function App({
                             className={`deco-item${isSelected(d.id) ? ' active' : ''}`}
                             onClick={(e) => selectDeco(d.id, e.shiftKey || e.ctrlKey || e.metaKey)}
                             onDoubleClick={() => setRenamingId(d.id)}
-                            title={`${decoLabel(d)} — คลิกเลือก · ดับเบิลคลิกเพื่อตั้งชื่อ · Shift/Ctrl เลือกหลายชิ้น`}
+                            title={t(`${decoLabel(d, lang)} — คลิกเลือก · ดับเบิลคลิกเพื่อตั้งชื่อ · Shift/Ctrl เลือกหลายชิ้น`, `${decoLabel(d, lang)} — click to select · double-click to rename · Shift/Ctrl to multi-select`)}
                           >
                             {thumb}
-                            <span className="deco-name">{decoLabel(d)}</span>
+                            <span className="deco-name">{decoLabel(d, lang)}</span>
                           </button>
                         )}
                         <button
                           className="deco-toggle"
-                          title={d.hidden ? 'แสดง' : 'ซ่อน'}
-                          aria-label={d.hidden ? 'แสดงชิ้นนี้' : 'ซ่อนชิ้นนี้'}
+                          title={d.hidden ? t('แสดง', 'Show') : t('ซ่อน', 'Hide')}
+                          aria-label={d.hidden ? t('แสดงชิ้นนี้', 'Show this item') : t('ซ่อนชิ้นนี้', 'Hide this item')}
                           aria-pressed={!d.hidden}
                           onClick={() => toggleHidden(d.id)}
                         >
@@ -6071,8 +6085,8 @@ export default function App({
                         </button>
                         <button
                           className="deco-toggle"
-                          title={d.locked ? 'ปลดล็อก' : 'ล็อก'}
-                          aria-label={d.locked ? 'ปลดล็อกชิ้นนี้' : 'ล็อกชิ้นนี้'}
+                          title={d.locked ? t('ปลดล็อก', 'Unlock') : t('ล็อก', 'Lock')}
+                          aria-label={d.locked ? t('ปลดล็อกชิ้นนี้', 'Unlock this item') : t('ล็อกชิ้นนี้', 'Lock this item')}
                           aria-pressed={!!d.locked}
                           onClick={() => toggleLocked(d.id)}
                         >
@@ -6136,7 +6150,7 @@ export default function App({
                       </p>
                     )}
                     <DimField
-                      label="ความทึบ (%)"
+                      label={t('ความทึบ (%)', 'Opacity (%)')}
                       value={Math.round((selected.opacity ?? 1) * 100)}
                       min={0}
                       max={100}
@@ -6149,36 +6163,36 @@ export default function App({
                     {decos.length > 1 && (
                       <div className="layer-row">
                         <span className="layer-label">
-                          เลเยอร์ {selIdx + 1}/{decos.length}
+                          {t('เลเยอร์', 'Layer')} {selIdx + 1}/{decos.length}
                         </span>
                         <div className="layer-btns">
                           <button
-                            title="ไปหลังสุด"
-                            aria-label="ไปหลังสุด"
+                            title={t('ไปหลังสุด', 'Send to back')}
+                            aria-label={t('ไปหลังสุด', 'Send to back')}
                             disabled={aiBusy || selIdx <= 0}
                             onClick={() => restackSelected(-1, true)}
                           >
                             ⤓
                           </button>
                           <button
-                            title="ลงหลังหนึ่งชั้น"
-                            aria-label="ลงหลัง"
+                            title={t('ลงหลังหนึ่งชั้น', 'Send backward')}
+                            aria-label={t('ลงหลัง', 'Send backward')}
                             disabled={aiBusy || selIdx <= 0}
                             onClick={() => restackSelected(-1)}
                           >
                             ▼
                           </button>
                           <button
-                            title="ขึ้นหน้าหนึ่งชั้น"
-                            aria-label="ขึ้นหน้า"
+                            title={t('ขึ้นหน้าหนึ่งชั้น', 'Bring forward')}
+                            aria-label={t('ขึ้นหน้า', 'Bring forward')}
                             disabled={aiBusy || selIdx >= decos.length - 1}
                             onClick={() => restackSelected(1)}
                           >
                             ▲
                           </button>
                           <button
-                            title="ไปหน้าสุด"
-                            aria-label="ไปหน้าสุด"
+                            title={t('ไปหน้าสุด', 'Bring to front')}
+                            aria-label={t('ไปหน้าสุด', 'Bring to front')}
                             disabled={aiBusy || selIdx >= decos.length - 1}
                             onClick={() => restackSelected(1, true)}
                           >
@@ -6193,7 +6207,7 @@ export default function App({
 
               {!isV2 && !selected && !multi && (
                 <Group title={t('ปรับแต่งที่เลือก', 'Selection')} open={groups.props} onToggle={() => toggleGroup('props')}>
-                  <p className="hint">เลือกชิ้นบนเลเยอร์หรือ blueprint เพื่อปรับแต่ง (แถบปรับแต่งจะโผล่ด้านบน)</p>
+                  <p className="hint">{t('เลือกชิ้นบนเลเยอร์หรือ blueprint เพื่อปรับแต่ง (แถบปรับแต่งจะโผล่ด้านบน)', 'Select an item in Layers or on the blueprint to edit it (the edit bar appears above)')}</p>
                 </Group>
               )}
               {(selected || multi) && (!isV2 || v2Advanced) &&
@@ -6205,47 +6219,47 @@ export default function App({
                       type="button"
                       className="deco-more-btn"
                       aria-pressed={decoMore}
-                      title="เครื่องมือเพิ่มเติม (สร้างสำเนาเป็นตาราง ฯลฯ)"
-                      aria-label="เครื่องมือเพิ่มเติม"
+                      title={t('เครื่องมือเพิ่มเติม (สร้างสำเนาเป็นตาราง ฯลฯ)', 'More tools (step & repeat, etc.)')}
+                      aria-label={t('เครื่องมือเพิ่มเติม', 'More tools')}
                       onClick={() => setDecoMore((v) => !v)}
                     >
                       ⋯
                     </button>
                 {multi && (
                   <div className="deco-edit">
-                    <div className="multi-head">เลือก {selectedIds.length} ชิ้น</div>
+                    <div className="multi-head">{t(`เลือก ${selectedIds.length} ชิ้น`, `${selectedIds.length} items selected`)}</div>
                     <div className="align-box">
-                      <span className="align-title">จัดแนวในกลุ่มที่เลือก</span>
+                      <span className="align-title">{t('จัดแนวในกลุ่มที่เลือก', 'Align selection')}</span>
                       <div className="align-grid">
                         <span className="align-axis">↔</span>
-                        <button title="ชิดซ้าย" aria-label="ชิดซ้าย" onClick={() => alignSelected('left')}>⭰</button>
-                        <button title="กึ่งกลางแนวนอน" aria-label="กึ่งกลางแนวนอน" onClick={() => alignSelected('hcenter')}>⭤</button>
-                        <button title="ชิดขวา" aria-label="ชิดขวา" onClick={() => alignSelected('right')}>⭲</button>
+                        <button title={t('ชิดซ้าย', 'Align left')} aria-label={t('ชิดซ้าย', 'Align left')} onClick={() => alignSelected('left')}>⭰</button>
+                        <button title={t('กึ่งกลางแนวนอน', 'Centre horizontally')} aria-label={t('กึ่งกลางแนวนอน', 'Centre horizontally')} onClick={() => alignSelected('hcenter')}>⭤</button>
+                        <button title={t('ชิดขวา', 'Align right')} aria-label={t('ชิดขวา', 'Align right')} onClick={() => alignSelected('right')}>⭲</button>
                         <span className="align-axis">↕</span>
-                        <button title="ชิดบน" aria-label="ชิดบน" onClick={() => alignSelected('top')}>⭱</button>
-                        <button title="กึ่งกลางแนวตั้ง" aria-label="กึ่งกลางแนวตั้ง" onClick={() => alignSelected('vcenter')}>⭥</button>
-                        <button title="ชิดล่าง" aria-label="ชิดล่าง" onClick={() => alignSelected('bottom')}>⭳</button>
+                        <button title={t('ชิดบน', 'Align top')} aria-label={t('ชิดบน', 'Align top')} onClick={() => alignSelected('top')}>⭱</button>
+                        <button title={t('กึ่งกลางแนวตั้ง', 'Centre vertically')} aria-label={t('กึ่งกลางแนวตั้ง', 'Centre vertically')} onClick={() => alignSelected('vcenter')}>⭥</button>
+                        <button title={t('ชิดล่าง', 'Align bottom')} aria-label={t('ชิดล่าง', 'Align bottom')} onClick={() => alignSelected('bottom')}>⭳</button>
                       </div>
                     </div>
                     {selectedIds.length >= 3 && (
                       <div className="art-actions" style={{ marginTop: 8 }}>
-                        <button className="tb-ic" title="กระจายแนวนอนเท่า ๆ กัน" aria-label="กระจายแนวนอน" onClick={() => distributeSelected('h')}>↔</button>
-                        <button className="tb-ic" title="กระจายแนวตั้งเท่า ๆ กัน" aria-label="กระจายแนวตั้ง" onClick={() => distributeSelected('v')}>↕</button>
+                        <button className="tb-ic" title={t('กระจายแนวนอนเท่า ๆ กัน', 'Distribute horizontally')} aria-label={t('กระจายแนวนอน', 'Distribute horizontally')} onClick={() => distributeSelected('h')}>↔</button>
+                        <button className="tb-ic" title={t('กระจายแนวตั้งเท่า ๆ กัน', 'Distribute vertically')} aria-label={t('กระจายแนวตั้ง', 'Distribute vertically')} onClick={() => distributeSelected('v')}>↕</button>
                       </div>
                     )}
                     <span className="tb-sep" />
                     <div className="art-actions" style={{ marginTop: 8 }}>
-                      <button className="tb-ic" title="จัดกลุ่ม (Ctrl+G)" aria-label="จัดกลุ่ม" onClick={groupSelected}>⊞</button>
-                      <button className="tb-ic" title="แยกกลุ่ม" aria-label="แยกกลุ่ม" onClick={ungroupSelected}>⊟</button>
+                      <button className="tb-ic" title={t('จัดกลุ่ม (Ctrl+G)', 'Group (Ctrl+G)')} aria-label={t('จัดกลุ่ม', 'Group')} onClick={groupSelected}>⊞</button>
+                      <button className="tb-ic" title={t('แยกกลุ่ม', 'Ungroup')} aria-label={t('แยกกลุ่ม', 'Ungroup')} onClick={ungroupSelected}>⊟</button>
                     </div>
                     <span className="tb-sep" />
                     <div className="art-actions">
                       <button className="tb-ic" title={t('ทำสำเนา','Duplicate')} aria-label={t('ทำสำเนา','Duplicate')} onClick={duplicateSelected}>⧉</button>
-                      <button className="tb-ic" title="ซ่อน/แสดง" aria-label="ซ่อน/แสดง" onClick={toggleHiddenSelected}>👁</button>
-                      <button className="tb-ic" title="ล็อก/ปลดล็อก" aria-label="ล็อก/ปลดล็อก" onClick={toggleLockedSelected}>🔒</button>
-                      <button className="tb-ic" title="ลบที่เลือก" aria-label="ลบที่เลือก" onClick={removeSelected}>🗑</button>
+                      <button className="tb-ic" title={t('ซ่อน/แสดง', 'Hide/show')} aria-label={t('ซ่อน/แสดง', 'Hide/show')} onClick={toggleHiddenSelected}>👁</button>
+                      <button className="tb-ic" title={t('ล็อก/ปลดล็อก', 'Lock/unlock')} aria-label={t('ล็อก/ปลดล็อก', 'Lock/unlock')} onClick={toggleLockedSelected}>🔒</button>
+                      <button className="tb-ic" title={t('ลบที่เลือก', 'Delete selection')} aria-label={t('ลบที่เลือก', 'Delete selection')} onClick={removeSelected}>🗑</button>
                     </div>
-                    <p className="hint">Shift/Ctrl คลิกเพื่อเพิ่ม-ลดชิ้น · ลากชิ้นใดชิ้นหนึ่งเพื่อย้ายทั้งชุด · Ctrl+G จัดกลุ่ม</p>
+                    <p className="hint">{t('Shift/Ctrl คลิกเพื่อเพิ่ม-ลดชิ้น · ลากชิ้นใดชิ้นหนึ่งเพื่อย้ายทั้งชุด · Ctrl+G จัดกลุ่ม', 'Shift/Ctrl-click to add or remove items · drag any item to move the set · Ctrl+G to group')}</p>
                   </div>
                 )}
 
@@ -6267,12 +6281,12 @@ export default function App({
                     {selected.type === 'text' && (
                       <>
                         {/* แก้ข้อความด้วยการคลิกที่ข้อความบน blueprint แล้วพิมพ์ได้เลย (เลิกใช้กล่องในแถบ) */}
-                        <div className="align-seg" role="group" aria-label="จัดชิดข้อความ">
+                        <div className="align-seg" role="group" aria-label={t('จัดชิดข้อความ', 'Text alignment')}>
                           {(
                             [
-                              ['left', 'ชิดซ้าย', <IconAlignLeft key="l" />],
-                              ['center', 'กึ่งกลาง', <IconAlignCenter key="c" />],
-                              ['right', 'ชิดขวา', <IconAlignRight key="r" />],
+                              ['left', t('ชิดซ้าย', 'Align left'), <IconAlignLeft key="l" />],
+                              ['center', t('กึ่งกลาง', 'Centre'), <IconAlignCenter key="c" />],
+                              ['right', t('ชิดขวา', 'Align right'), <IconAlignRight key="r" />],
                             ] as const
                           ).map(([a, title, icon]) => (
                             <button
@@ -6292,14 +6306,14 @@ export default function App({
                           ))}
                         </div>
                         <div className="deco-color">
-                          <span>สี</span>
+                          <span>{t('สี', 'Colour')}</span>
                           <ColorField
                             value={selected.color}
                             onChange={(hex) => patchSelected((d) => (d.type === 'text' ? { ...d, color: hex } : d))}
                             palette={palette}
                             onSave={saveSwatch}
                             disabled={aiBusy}
-                            label="สีข้อความ"
+                            label={t('สีข้อความ', 'Text colour')}
                           />
                         </div>
                         <div className="font-row">
@@ -6319,7 +6333,7 @@ export default function App({
                           <button
                             className="bold-btn"
                             aria-pressed={selected.weight === 700}
-                            title="ตัวหนา"
+                            title={t('ตัวหนา', 'Bold')}
                             disabled={aiBusy}
                             onClick={() => patchSelected((d) => (d.type === 'text' ? withTextW({ ...d, weight: d.weight === 700 ? 400 : 700 }) : d))}
                           >
@@ -6332,18 +6346,18 @@ export default function App({
                     {selected.type === 'shape' && selected.shape === 'line' && (
                       <>
                         <div className="deco-color">
-                          <span>สีเส้น</span>
+                          <span>{t('สีเส้น', 'Line colour')}</span>
                           <ColorField
                             value={selected.stroke === 'none' ? '#222222' : selected.stroke}
                             onChange={(hex) => patchSelected((d) => (d.type === 'shape' ? { ...d, stroke: hex } : d))}
                             palette={palette}
                             onSave={saveSwatch}
                             disabled={aiBusy}
-                            label="สีเส้น"
+                            label={t('สีเส้น', 'Line colour')}
                           />
                         </div>
                         <DimField
-                          label="ความยาว"
+                          label={t('ความยาว', 'Length')}
                           value={Math.round(selected.w * 10) / 10}
                           min={2}
                           max={Math.round(dieline.width)}
@@ -6351,7 +6365,7 @@ export default function App({
                           onChange={(v) => patchSelected((d) => (d.type === 'shape' ? { ...d, w: v } : d))}
                         />
                         <DimField
-                          label="ความหนา"
+                          label={t('ความหนา', 'Thickness')}
                           value={selected.strokeW}
                           min={0.5}
                           max={30}
@@ -6367,7 +6381,7 @@ export default function App({
                         {(selected.type === 'shape' || (selected.type === 'path' && selected.closed)) && (
                           <>
                         <div className="art-actions">
-                          <div className="deco-color" title="สีพื้น">
+                          <div className="deco-color" title={t('สีพื้น', 'Fill colour')}>
                             <span className="deco-ic" aria-hidden="true"><IconFill /></span>
                             <ColorField
                               value={selected.fill === 'none' ? '#2f8a99' : selected.fill}
@@ -6375,13 +6389,13 @@ export default function App({
                               palette={palette}
                               onSave={saveSwatch}
                               disabled={aiBusy}
-                              label="สีพื้น"
+                              label={t('สีพื้น', 'Fill colour')}
                             />
                           </div>
                           <button
                             className="tb-ic"
-                            title="ไม่มีพื้น (โปร่งใส)"
-                            aria-label="ไม่มีพื้น"
+                            title={t('ไม่มีพื้น (โปร่งใส)', 'No fill (transparent)')}
+                            aria-label={t('ไม่มีพื้น', 'No fill')}
                             disabled={aiBusy || selected.fill === 'none'}
                             onClick={() => patchSelected((d) => (d.type === 'shape' || d.type === 'path' ? { ...d, fill: 'none', strokeW: d.strokeW > 0 ? d.strokeW : 2, stroke: d.stroke === 'none' ? '#222222' : d.stroke } : d))}
                           >
@@ -6390,8 +6404,8 @@ export default function App({
                         </div>
                         <button
                           className="tb-ic"
-                          title="ไล่สี (gradient)"
-                          aria-label="ไล่สี (gradient)"
+                          title={t('ไล่สี (gradient)', 'Gradient')}
+                          aria-label={t('ไล่สี (gradient)', 'Gradient')}
                           aria-pressed={!!selected.grad}
                           disabled={aiBusy}
                           onClick={() =>
@@ -6411,7 +6425,7 @@ export default function App({
                         </button>
                         {selected.grad && (
                           <>
-                            <div className="deco-color" title="สีเริ่มไล่">
+                            <div className="deco-color" title={t('สีเริ่มไล่', 'Gradient start colour')}>
                               <span className="deco-ic" aria-hidden="true"><IconGradStart /></span>
                               <ColorField
                                 value={selected.grad.from}
@@ -6419,10 +6433,10 @@ export default function App({
                                 palette={palette}
                                 onSave={saveSwatch}
                                 disabled={aiBusy}
-                                label="สีเริ่มไล่"
+                                label={t('สีเริ่มไล่', 'Gradient start colour')}
                               />
                             </div>
-                            <div className="deco-color" title="สีปลายไล่">
+                            <div className="deco-color" title={t('สีปลายไล่', 'Gradient end colour')}>
                               <span className="deco-ic" aria-hidden="true"><IconGradEnd /></span>
                               <ColorField
                                 value={selected.grad.to}
@@ -6430,13 +6444,13 @@ export default function App({
                                 palette={palette}
                                 onSave={saveSwatch}
                                 disabled={aiBusy}
-                                label="สีปลายไล่"
+                                label={t('สีปลายไล่', 'Gradient end colour')}
                               />
                             </div>
                             <button
                               className="tb-ic"
-                              title="ไล่สีแบบวงกลม (radial)"
-                              aria-label="ไล่สีแบบวงกลม (radial)"
+                              title={t('ไล่สีแบบวงกลม (radial)', 'Radial gradient')}
+                              aria-label={t('ไล่สีแบบวงกลม (radial)', 'Radial gradient')}
                               aria-pressed={!!selected.grad.radial}
                               disabled={aiBusy}
                               onClick={() => patchSelected((d) => ((d.type === 'shape' || d.type === 'path') && d.grad ? { ...d, grad: { ...d.grad, radial: !d.grad.radial || undefined } } : d))}
@@ -6445,7 +6459,7 @@ export default function App({
                             </button>
                             {!selected.grad.radial && (
                               <DimField
-                                label="มุมไล่สี (องศา)"
+                                label={t('มุมไล่สี (องศา)', 'Gradient angle (°)')}
                                 icon={<IconAngle />}
                                 value={selected.grad.angle}
                                 min={0}
@@ -6458,7 +6472,7 @@ export default function App({
                         )}
                           </>
                         )}
-                        <div className="deco-color" title="สีเส้นขอบ">
+                        <div className="deco-color" title={t('สีเส้นขอบ', 'Outline colour')}>
                           <span className="deco-ic" aria-hidden="true"><IconStroke /></span>
                           <ColorField
                             value={selected.stroke === 'none' ? '#222222' : selected.stroke}
@@ -6466,11 +6480,11 @@ export default function App({
                             palette={palette}
                             onSave={saveSwatch}
                             disabled={aiBusy}
-                            label="สีเส้นขอบ"
+                            label={t('สีเส้นขอบ', 'Outline colour')}
                           />
                         </div>
                         <DimField
-                          label="เส้นขอบหนา (0=ไม่มี)"
+                          label={t('เส้นขอบหนา (0=ไม่มี)', 'Outline width (0 = none)')}
                           icon={<IconStroke />}
                           value={selected.strokeW}
                           min={0}
@@ -6481,8 +6495,8 @@ export default function App({
                         {selected.strokeW > 0 && (
                           <button
                             className="tb-ic"
-                            title="เส้นขอบประ (dashed)"
-                            aria-label="เส้นขอบประ (dashed)"
+                            title={t('เส้นขอบประ (dashed)', 'Dashed outline')}
+                            aria-label={t('เส้นขอบประ (dashed)', 'Dashed outline')}
                             aria-pressed={!!selected.dash}
                             disabled={aiBusy}
                             onClick={() => patchSelected((d) => (d.type === 'shape' || d.type === 'path' ? { ...d, dash: !d.dash || undefined } : d))}
@@ -6492,7 +6506,7 @@ export default function App({
                         )}
                         {selected.type === 'shape' && (selected.shape === 'polygon' || selected.shape === 'star') && (
                           <DimField
-                            label={selected.shape === 'star' ? 'จำนวนแฉก' : 'จำนวนด้าน'}
+                            label={selected.shape === 'star' ? t('จำนวนแฉก', 'Points') : t('จำนวนด้าน', 'Sides')}
                             icon={selected.shape === 'star' ? <IconStar /> : <IconPolygon />}
                             value={selected.sides ?? (selected.shape === 'star' ? 5 : 6)}
                             min={3}
@@ -6502,7 +6516,7 @@ export default function App({
                           />
                         )}
                         <DimField
-                          label="กว้าง"
+                          label={t('กว้าง', 'Width')}
                           icon={<IconWidth />}
                           value={Math.round(selected.w * 10) / 10}
                           min={2}
@@ -6511,7 +6525,7 @@ export default function App({
                           onChange={(v) => patchSelected((d) => (d.type === 'shape' || d.type === 'path' ? { ...d, w: v } : d))}
                         />
                         <DimField
-                          label="สูง"
+                          label={t('สูง', 'Height')}
                           icon={<IconHeight />}
                           value={Math.round(selected.h * 10) / 10}
                           min={2}
@@ -6525,7 +6539,7 @@ export default function App({
                     {selected.type === 'text' && (
                       <>
                         <DimField
-                          label="ขนาดตัวอักษร"
+                          label={t('ขนาดตัวอักษร', 'Font size')}
                           icon={<IconFontSize />}
                           value={selected.size}
                           min={3}
@@ -6533,7 +6547,7 @@ export default function App({
                           disabled={aiBusy}
                           onChange={(v) => patchSelected((d) => (d.type === 'text' ? withTextW({ ...d, size: v }) : d))}
                         />
-                        <ToolPopover icon={<IconEffects />} title="เอฟเฟกต์ข้อความ (เงา/เรืองแสง/ไล่สี/ระยะตัวอักษร/เส้นขอบ/โค้ง)">
+                        <ToolPopover icon={<IconEffects />} title={t('เอฟเฟกต์ข้อความ (เงา/เรืองแสง/ไล่สี/ระยะตัวอักษร/เส้นขอบ/โค้ง)', 'Text effects (shadow/glow/gradient/spacing/outline/curve)')}>
                           {/* ในป็อปโอเวอร์มีที่ → ปิดโหมด pop ให้ DimField เป็นสไลเดอร์เต็ม */}
                           <TopBarCtx.Provider value={false}>
                             <div className="pop-title">{t('เอฟเฟกต์', 'Effect')}</div>
@@ -6544,9 +6558,9 @@ export default function App({
                               onSave={saveSwatch}
                               patch={(fn) => patchSelected((d) => (d.type === 'text' ? fn(d) : d))}
                             />
-                            <div className="pop-title">ระยะบรรทัด</div>
+                            <div className="pop-title">{t('ระยะบรรทัด', 'Line spacing')}</div>
                             <DimField
-                              label="ระยะบรรทัด"
+                              label={t('ระยะบรรทัด', 'Line spacing')}
                               value={Math.round((selected.lh ?? 1.25) * 100) / 100}
                               min={0.8}
                               max={3}
@@ -6635,20 +6649,20 @@ export default function App({
                             {/* กลวง/ซ้อนเหลื่อม/ขอบสองชั้น กำหนดเส้นขอบเอง → ซ่อนเส้นขอบแยก (ไม่ถูกใช้) */}
                             {!['hollow', 'splice', 'double'].includes(resolveTextFx(selected)?.kind ?? '') && (
                               <>
-                              <div className="pop-title">เส้นขอบตัวอักษร</div>
+                              <div className="pop-title">{t('เส้นขอบตัวอักษร', 'Text outline')}</div>
                               <div className="deco-color">
-                                <span>สี</span>
+                                <span>{t('สี', 'Colour')}</span>
                                 <ColorField
                                   value={selected.strokeColor ?? '#ffffff'}
                                   onChange={(hex) => patchSelected((d) => (d.type === 'text' ? { ...d, strokeColor: hex, strokeW: d.strokeW && d.strokeW > 0 ? d.strokeW : 0.8 } : d))}
                                   palette={palette}
                                   onSave={saveSwatch}
                                   disabled={aiBusy}
-                                  label="สีเส้นขอบตัวอักษร"
+                                  label={t('สีเส้นขอบตัวอักษร', 'Text outline colour')}
                                 />
                               </div>
                               <DimField
-                                label="ความหนา (0=ไม่มี)"
+                                label={t('ความหนา (0=ไม่มี)', 'Width (0 = none)')}
                                 value={selected.strokeW ?? 0}
                                 min={0}
                                 max={5}
@@ -6657,9 +6671,9 @@ export default function App({
                               />
                               </>
                             )}
-                            <div className="pop-title">ดัดโค้ง</div>
+                            <div className="pop-title">{t('ดัดโค้ง', 'Curve')}</div>
                             <DimField
-                              label="โค้ง (0=ตรง, +ขึ้น −ลง)"
+                              label={t('โค้ง (0=ตรง, +ขึ้น −ลง)', 'Curve (0 = straight, + up, − down)')}
                               value={selected.curve ?? 0}
                               min={-300}
                               max={300}
@@ -6674,7 +6688,7 @@ export default function App({
                     {selected.type === 'nutrition' && (
                       <>
                         <DimField
-                          label="กว้างตาราง"
+                          label={t('กว้างตาราง', 'Table width')}
                           value={Math.round(selected.w * 10) / 10}
                           min={30}
                           max={Math.round(dieline.width)}
@@ -6682,7 +6696,7 @@ export default function App({
                           onChange={(v) => patchSelected((d) => (d.type === 'nutrition' ? { ...d, w: v } : d))}
                         />
                         <DimField
-                          label="ขนาดตัวอักษร"
+                          label={t('ขนาดตัวอักษร', 'Font size')}
                           icon={<IconFontSize />}
                           value={selected.scale ?? 1}
                           min={0.6}
@@ -6693,14 +6707,14 @@ export default function App({
                           onChange={(v) => patchSelected((d) => (d.type === 'nutrition' ? { ...d, scale: v !== 1 ? v : undefined } : d))}
                         />
                         <div className="deco-color">
-                          <span>สีตัวอักษร</span>
+                          <span>{t('สีตัวอักษร', 'Text colour')}</span>
                           <ColorField
                             value={selected.ink ?? '#111111'}
                             onChange={(hex) => patchSelected((d) => (d.type === 'nutrition' ? { ...d, ink: hex } : d))}
                             palette={palette}
                             onSave={saveSwatch}
                             disabled={aiBusy}
-                            label="สีตัวอักษรตาราง"
+                            label={t('สีตัวอักษรตาราง', 'Table text colour')}
                           />
                         </div>
                         <label className="check">
@@ -6710,10 +6724,10 @@ export default function App({
                             disabled={aiBusy}
                             onChange={(e) => patchSelected((d) => (d.type === 'nutrition' ? { ...d, paper: e.target.checked ? undefined : false } : d))}
                           />
-                          พื้นขาว
+                          {t('พื้นขาว', 'White background')}
                         </label>
                         <label className="fld">
-                          <span>หนึ่งหน่วยบริโภค</span>
+                          <span>{t('หนึ่งหน่วยบริโภค', 'Serving size')}</span>
                           <input
                             className="txt-in"
                             value={selected.serving}
@@ -6722,7 +6736,7 @@ export default function App({
                           />
                         </label>
                         <label className="fld">
-                          <span>จำนวนหน่วยบริโภคต่อภาชนะ</span>
+                          <span>{t('จำนวนหน่วยบริโภคต่อภาชนะ', 'Servings per container')}</span>
                           <input
                             className="txt-in"
                             value={selected.servings}
@@ -6732,7 +6746,7 @@ export default function App({
                         </label>
                         <div className="art-actions">
                           <label className="fld" style={{ flex: 1 }}>
-                            <span>พลังงาน (kcal)</span>
+                            <span>{t('พลังงาน (kcal)', 'Energy (kcal)')}</span>
                             <input
                               className="txt-in"
                               value={selected.energy}
@@ -6741,7 +6755,7 @@ export default function App({
                             />
                           </label>
                           <label className="fld" style={{ flex: 1 }}>
-                            <span>จากไขมัน</span>
+                            <span>{t('จากไขมัน', 'From fat')}</span>
                             <input
                               className="txt-in"
                               value={selected.energyFat ?? ''}
@@ -6751,14 +6765,14 @@ export default function App({
                           </label>
                         </div>
                         <div className="nutri-head">
-                          <span>สารอาหาร</span>
-                          <span className="nutri-cols">ปริมาณ · %</span>
+                          <span>{t('สารอาหาร', 'Nutrient')}</span>
+                          <span className="nutri-cols">{t('ปริมาณ · %', 'Amount · %')}</span>
                         </div>
                         {selected.rows.map((r, i) => (
                           <div className="nrow" key={`r${i}`}>
                             <button
                               className={`nmini${r.indent ? ' on' : ''}`}
-                              title="ย่อหน้า (สารอาหารย่อย)"
+                              title={t('ย่อหน้า (สารอาหารย่อย)', 'Indent (sub-nutrient)')}
                               disabled={aiBusy}
                               onClick={() => patchNutriRow('rows', i, { indent: !r.indent || undefined })}
                             >
@@ -6767,14 +6781,14 @@ export default function App({
                             <input
                               className="txt-in lbl"
                               value={r.label}
-                              placeholder="ชื่อสารอาหาร"
+                              placeholder={t('ชื่อสารอาหาร', 'Nutrient name')}
                               disabled={aiBusy}
                               onChange={(e) => patchNutriRow('rows', i, { label: e.target.value })}
                             />
                             <input
                               className="txt-in val"
                               value={r.value}
-                              placeholder="3 ก."
+                              placeholder={t('3 ก.', '3 g')}
                               disabled={aiBusy}
                               onChange={(e) => patchNutriRow('rows', i, { value: e.target.value })}
                             />
@@ -6785,26 +6799,26 @@ export default function App({
                               disabled={aiBusy}
                               onChange={(e) => patchNutriRow('rows', i, { rdi: e.target.value || undefined })}
                             />
-                            <button className={`nmini${r.bold ? ' on' : ''}`} title="ตัวหนา" disabled={aiBusy} onClick={() => patchNutriRow('rows', i, { bold: !r.bold || undefined })}>
+                            <button className={`nmini${r.bold ? ' on' : ''}`} title={t('ตัวหนา', 'Bold')} disabled={aiBusy} onClick={() => patchNutriRow('rows', i, { bold: !r.bold || undefined })}>
                               <b>B</b>
                             </button>
-                            <button className="nmini" title="เลื่อนขึ้น" disabled={aiBusy || i === 0} onClick={() => moveNutriRow('rows', i, -1)}>
+                            <button className="nmini" title={t('เลื่อนขึ้น', 'Move up')} disabled={aiBusy || i === 0} onClick={() => moveNutriRow('rows', i, -1)}>
                               ▲
                             </button>
-                            <button className="nmini" title="เลื่อนลง" disabled={aiBusy || i === selected.rows.length - 1} onClick={() => moveNutriRow('rows', i, 1)}>
+                            <button className="nmini" title={t('เลื่อนลง', 'Move down')} disabled={aiBusy || i === selected.rows.length - 1} onClick={() => moveNutriRow('rows', i, 1)}>
                               ▼
                             </button>
-                            <button className="nmini del" title="ลบแถว" disabled={aiBusy} onClick={() => removeNutriRow('rows', i)}>
+                            <button className="nmini del" title={t('ลบแถว', 'Delete row')} disabled={aiBusy} onClick={() => removeNutriRow('rows', i)}>
                               ✕
                             </button>
                           </div>
                         ))}
                         <button className="add-row" disabled={aiBusy} onClick={() => addNutriRow('rows')}>
-                          ＋ เพิ่มแถวสารอาหาร
+                          {t('＋ เพิ่มแถวสารอาหาร', '＋ Add nutrient row')}
                         </button>
 
                         <div className="nutri-head">
-                          <span>วิตามิน / แร่ธาตุ</span>
+                          <span>{t('วิตามิน / แร่ธาตุ', 'Vitamins / minerals')}</span>
                           <span className="nutri-cols">%</span>
                         </div>
                         {selected.vitamins.map((v, i) => (
@@ -6812,7 +6826,7 @@ export default function App({
                             <input
                               className="txt-in lbl"
                               value={v.label}
-                              placeholder="ชื่อวิตามิน"
+                              placeholder={t('ชื่อวิตามิน', 'Vitamin name')}
                               disabled={aiBusy}
                               onChange={(e) => patchNutriRow('vitamins', i, { label: e.target.value })}
                             />
@@ -6823,23 +6837,23 @@ export default function App({
                               disabled={aiBusy}
                               onChange={(e) => patchNutriRow('vitamins', i, { rdi: e.target.value || undefined })}
                             />
-                            <button className="nmini" title="เลื่อนขึ้น" disabled={aiBusy || i === 0} onClick={() => moveNutriRow('vitamins', i, -1)}>
+                            <button className="nmini" title={t('เลื่อนขึ้น', 'Move up')} disabled={aiBusy || i === 0} onClick={() => moveNutriRow('vitamins', i, -1)}>
                               ▲
                             </button>
-                            <button className="nmini" title="เลื่อนลง" disabled={aiBusy || i === selected.vitamins.length - 1} onClick={() => moveNutriRow('vitamins', i, 1)}>
+                            <button className="nmini" title={t('เลื่อนลง', 'Move down')} disabled={aiBusy || i === selected.vitamins.length - 1} onClick={() => moveNutriRow('vitamins', i, 1)}>
                               ▼
                             </button>
-                            <button className="nmini del" title="ลบแถว" disabled={aiBusy} onClick={() => removeNutriRow('vitamins', i)}>
+                            <button className="nmini del" title={t('ลบแถว', 'Delete row')} disabled={aiBusy} onClick={() => removeNutriRow('vitamins', i)}>
                               ✕
                             </button>
                           </div>
                         ))}
                         <button className="add-row" disabled={aiBusy} onClick={() => addNutriRow('vitamins')}>
-                          ＋ เพิ่มวิตามิน/แร่ธาตุ
+                          {t('＋ เพิ่มวิตามิน/แร่ธาตุ', '＋ Add vitamin/mineral')}
                         </button>
 
                         <label className="fld" style={{ marginTop: 8 }}>
-                          <span>หมายเหตุท้ายตาราง</span>
+                          <span>{t('หมายเหตุท้ายตาราง', 'Table footnote')}</span>
                           <textarea
                             className="txt-in"
                             rows={2}
@@ -6853,21 +6867,21 @@ export default function App({
                     )}
                     {selected.type === 'image' && selected.preset && (
                       <div className="deco-color">
-                        <span>สีลาย</span>
+                        <span>{t('สีลาย', 'Graphic colour')}</span>
                         <ColorField
                           value={selected.presetColor ?? '#2f8a99'}
                           onChange={(hex) => void changePresetColor(selected.id, selected.preset!, hex)}
                           palette={palette}
                           onSave={saveSwatch}
                           disabled={aiBusy || (cloud !== undefined && !cloud.online)}
-                          label="สีลาย"
+                          label={t('สีลาย', 'Graphic colour')}
                         />
                       </div>
                     )}
                     {selected.type === 'image' && (
                       <>
                         <DimField
-                          label="กรอบ กว้าง"
+                          label={t('กรอบ กว้าง', 'Frame width')}
                           icon={<IconWidth />}
                           value={Math.round(selected.w * 10) / 10}
                           min={5}
@@ -6888,7 +6902,7 @@ export default function App({
                           }
                         />
                         <DimField
-                          label="กรอบ สูง"
+                          label={t('กรอบ สูง', 'Frame height')}
                           icon={<IconHeight />}
                           value={Math.round(selected.h * 10) / 10}
                           min={5}
@@ -6911,8 +6925,8 @@ export default function App({
                         <button
                           className="tb-ic"
                           aria-pressed={lockAspect}
-                          aria-label="ล็อกสัดส่วนรูป"
-                          title={lockAspect ? 'กำลังล็อกสัดส่วน — ปรับกว้าง/สูงพร้อมกัน' : 'ล็อกสัดส่วนรูป'}
+                          aria-label={t('ล็อกสัดส่วนรูป', 'Lock image proportions')}
+                          title={lockAspect ? t('กำลังล็อกสัดส่วน — ปรับกว้าง/สูงพร้อมกัน', 'Proportions locked — width and height change together') : t('ล็อกสัดส่วนรูป', 'Lock image proportions')}
                           disabled={aiBusy}
                           onClick={() => {
                             const next = !lockAspect
@@ -6932,20 +6946,20 @@ export default function App({
                           <select
                             value={selected.fit ?? 'cover'}
                             disabled={aiBusy}
-                            aria-label="วิธีวางรูปในกรอบ"
+                            aria-label={t('วิธีวางรูปในกรอบ', 'How the image fits the frame')}
                             onChange={(e) => patchSelected((d) => (d.type === 'image' ? { ...d, fit: e.target.value as 'cover' | 'contain' | 'stretch' } : d))}
                           >
-                            <option value="cover">เต็มกรอบ (ครอป)</option>
-                            <option value="contain">พอดีทั้งรูป</option>
-                            <option value="stretch">ยืดเต็มกรอบ</option>
+                            <option value="cover">{t('เต็มกรอบ (ครอป)', 'Fill frame (crop)')}</option>
+                            <option value="contain">{t('พอดีทั้งรูป', 'Fit whole image')}</option>
+                            <option value="stretch">{t('ยืดเต็มกรอบ', 'Stretch to fill')}</option>
                           </select>
                           <button
                             className="ratio-btn"
-                            title="คืนสัดส่วนเดิมของรูป"
+                            title={t('คืนสัดส่วนเดิมของรูป', 'Restore original proportions')}
                             disabled={aiBusy}
                             onClick={() => patchSelected((d) => (d.type === 'image' ? { ...d, h: Math.round((d.w / d.aspect) * 10) / 10 } : d))}
                           >
-                            สัดส่วนเดิม
+                            {t('สัดส่วนเดิม', 'Original ratio')}
                           </button>
                         </div>
                         {imgDpi.dpiById.has(selected.id) &&
@@ -6954,17 +6968,18 @@ export default function App({
                             const lvl = dpi < LOW_DPI ? 'low' : dpi < GOOD_DPI ? 'ok' : 'good'
                             return (
                               <div className={`dpi-note ${lvl}`}>
-                                ความละเอียดที่ขนาดนี้ ≈ {dpi} dpi
+                                {t('ความละเอียดที่ขนาดนี้', 'Resolution at this size')} ≈ {dpi} dpi
                                 {lvl === 'good'
-                                  ? ' · คมพอสำหรับพิมพ์'
+                                  ? t(' · คมพอสำหรับพิมพ์', ' · sharp enough to print')
                                   : lvl === 'ok'
-                                    ? ' · พอใช้ (แนะนำ ≥ 300)'
-                                    : ` · ต่ำ อาจแตกเมื่อพิมพ์ — ใช้รูปกว้าง ≥ ${pixelsNeeded(imageDrawMm(selected).w)} px หรือย่อรูปลง`}
+                                    ? t(' · พอใช้ (แนะนำ ≥ 300)', ' · acceptable (≥ 300 recommended)')
+                                    : t(` · ต่ำ อาจแตกเมื่อพิมพ์ — ใช้รูปกว้าง ≥ ${pixelsNeeded(imageDrawMm(selected).w)} px หรือย่อรูปลง`,
+                                      ` · low, may look pixelated — use an image ≥ ${pixelsNeeded(imageDrawMm(selected).w)} px wide or make it smaller`)}
                               </div>
                             )
                           })()}
                         <DimField
-                          label="มุมโค้ง (มม.)"
+                          label={t('มุมโค้ง (มม.)', 'Corner radius (mm)')}
                           icon={<IconCorner />}
                           value={selected.radius ?? 0}
                           min={0}
@@ -7032,7 +7047,7 @@ export default function App({
                       </>
                     )}
                     <DimField
-                      label="หมุน (องศา)"
+                      label={t('หมุน (องศา)', 'Rotation (°)')}
                       icon={
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M20 11a8 8 0 1 0-2.3 5.7" />
@@ -7053,10 +7068,10 @@ export default function App({
                           step={0.5}
                           value={Math.round(selected.x * 10) / 10}
                           disabled={aiBusy}
-                          aria-label="ตำแหน่ง X (มม.)"
+                          aria-label={t('ตำแหน่ง X (มม.)', 'X position (mm)')}
                           onChange={(e) => patchSelected((d) => ({ ...d, x: Number(e.target.value) || 0 }))}
                         />
-                        มม.
+                        {t('มม.', 'mm')}
                       </label>
                       <label>
                         Y
@@ -7065,32 +7080,32 @@ export default function App({
                           step={0.5}
                           value={Math.round(selected.y * 10) / 10}
                           disabled={aiBusy}
-                          aria-label="ตำแหน่ง Y (มม.)"
+                          aria-label={t('ตำแหน่ง Y (มม.)', 'Y position (mm)')}
                           onChange={(e) => patchSelected((d) => ({ ...d, y: Number(e.target.value) || 0 }))}
                         />
-                        มม.
+                        {t('มม.', 'mm')}
                       </label>
                     </div>
                     <span className="tb-sep" />
-                    <ToolPopover icon={<IconPosition />} title="จัดตำแหน่ง / พลิก">
-                      <div className="pop-title">จัดแนวในแผงหน้า</div>
+                    <ToolPopover icon={<IconPosition />} title={t('จัดตำแหน่ง / พลิก', 'Position / flip')}>
+                      <div className="pop-title">{t('จัดแนวในแผงหน้า', 'Align on front panel')}</div>
                       <div className="align-grid">
                         <span className="align-axis">↔</span>
-                        <button title="ชิดซ้าย" aria-label="ชิดซ้าย" onClick={() => alignSelected('left')}>⭰</button>
-                        <button title="กึ่งกลางแนวนอน" aria-label="กึ่งกลางแนวนอน" onClick={() => alignSelected('hcenter')}>⭤</button>
-                        <button title="ชิดขวา" aria-label="ชิดขวา" onClick={() => alignSelected('right')}>⭲</button>
+                        <button title={t('ชิดซ้าย', 'Align left')} aria-label={t('ชิดซ้าย', 'Align left')} onClick={() => alignSelected('left')}>⭰</button>
+                        <button title={t('กึ่งกลางแนวนอน', 'Centre horizontally')} aria-label={t('กึ่งกลางแนวนอน', 'Centre horizontally')} onClick={() => alignSelected('hcenter')}>⭤</button>
+                        <button title={t('ชิดขวา', 'Align right')} aria-label={t('ชิดขวา', 'Align right')} onClick={() => alignSelected('right')}>⭲</button>
                         <span className="align-axis">↕</span>
-                        <button title="ชิดบน" aria-label="ชิดบน" onClick={() => alignSelected('top')}>⭱</button>
-                        <button title="กึ่งกลางแนวตั้ง" aria-label="กึ่งกลางแนวตั้ง" onClick={() => alignSelected('vcenter')}>⭥</button>
-                        <button title="ชิดล่าง" aria-label="ชิดล่าง" onClick={() => alignSelected('bottom')}>⭳</button>
+                        <button title={t('ชิดบน', 'Align top')} aria-label={t('ชิดบน', 'Align top')} onClick={() => alignSelected('top')}>⭱</button>
+                        <button title={t('กึ่งกลางแนวตั้ง', 'Centre vertically')} aria-label={t('กึ่งกลางแนวตั้ง', 'Centre vertically')} onClick={() => alignSelected('vcenter')}>⭥</button>
+                        <button title={t('ชิดล่าง', 'Align bottom')} aria-label={t('ชิดล่าง', 'Align bottom')} onClick={() => alignSelected('bottom')}>⭳</button>
                       </div>
-                      <div className="pop-title">พลิก / จัดกลาง</div>
+                      <div className="pop-title">{t('พลิก / จัดกลาง', 'Flip / centre')}</div>
                       <div className="pop-row">
                         <button
                           className="tb-ic"
                           aria-pressed={!!selected.flipX}
-                          title="พลิกแนวนอน"
-                          aria-label="พลิกแนวนอน"
+                          title={t('พลิกแนวนอน', 'Flip horizontally')}
+                          aria-label={t('พลิกแนวนอน', 'Flip horizontally')}
                           onClick={() => patchSelected((d) => ({ ...d, flipX: !d.flipX }))}
                         >
                           ⇋
@@ -7098,60 +7113,60 @@ export default function App({
                         <button
                           className="tb-ic"
                           aria-pressed={!!selected.flipY}
-                          title="พลิกแนวตั้ง"
-                          aria-label="พลิกแนวตั้ง"
+                          title={t('พลิกแนวตั้ง', 'Flip vertically')}
+                          aria-label={t('พลิกแนวตั้ง', 'Flip vertically')}
                           onClick={() => patchSelected((d) => ({ ...d, flipY: !d.flipY }))}
                         >
                           ⥯
                         </button>
-                        <button className="tb-ic" title="วางกลางแผงหน้า" aria-label="วางกลางแผงหน้า" onClick={recenterSelected}>
+                        <button className="tb-ic" title={t('วางกลางแผงหน้า', 'Centre on front panel')} aria-label={t('วางกลางแผงหน้า', 'Centre on front panel')} onClick={recenterSelected}>
                           ⊕
                         </button>
                       </div>
                     </ToolPopover>
-                    <button className="tb-ic" title="ลบชิ้นนี้" aria-label="ลบชิ้นนี้" onClick={removeSelected}>
+                    <button className="tb-ic" title={t('ลบชิ้นนี้', 'Delete this item')} aria-label={t('ลบชิ้นนี้', 'Delete this item')} onClick={removeSelected}>
                       🗑
                     </button>
-                    <p className="hint">ลาก/หมุนบน blueprint ได้ (จุดวงกลม = หมุน) · เลเยอร์สูง = อยู่หน้า</p>
+                    <p className="hint">{t('ลาก/หมุนบน blueprint ได้ (จุดวงกลม = หมุน) · เลเยอร์สูง = อยู่หน้า', 'Drag/rotate on the blueprint (round handle = rotate) · higher layers sit in front')}</p>
                   </div>
                 )}
 
                 {selectedIds.length >= 1 && (
                   <div className="sr-box">
-                    <span className="align-title">ทำซ้ำเป็นแพตเทิร์น (step &amp; repeat)</span>
+                    <span className="align-title">{t('ทำซ้ำเป็นแพตเทิร์น (step & repeat)', 'Repeat as a pattern (step & repeat)')}</span>
                     <div className="sr-grid">
                       <label>
-                        คอลัมน์
-                        <input type="number" min={1} max={40} value={sr.cols} disabled={aiBusy} aria-label="จำนวนคอลัมน์"
+                        {t('คอลัมน์', 'Columns')}
+                        <input type="number" min={1} max={40} value={sr.cols} disabled={aiBusy} aria-label={t('จำนวนคอลัมน์', 'Number of columns')}
                           onChange={(e) => setSr((s) => ({ ...s, cols: clamp(Math.round(Number(e.target.value)) || 1, 1, 40) }))} />
                       </label>
                       <label>
-                        แถว
-                        <input type="number" min={1} max={40} value={sr.rows} disabled={aiBusy} aria-label="จำนวนแถว"
+                        {t('แถว', 'Rows')}
+                        <input type="number" min={1} max={40} value={sr.rows} disabled={aiBusy} aria-label={t('จำนวนแถว', 'Number of rows')}
                           onChange={(e) => setSr((s) => ({ ...s, rows: clamp(Math.round(Number(e.target.value)) || 1, 1, 40) }))} />
                       </label>
                       <label>
-                        ระยะ X
-                        <input type="number" min={0} value={sr.dx} disabled={aiBusy} aria-label="ระยะห่าง X (มม.)"
+                        {t('ระยะ X', 'Spacing X')}
+                        <input type="number" min={0} value={sr.dx} disabled={aiBusy} aria-label={t('ระยะห่าง X (มม.)', 'Spacing X (mm)')}
                           onChange={(e) => setSr((s) => ({ ...s, dx: Number(e.target.value) || 0 }))} />
                       </label>
                       <label>
-                        ระยะ Y
-                        <input type="number" min={0} value={sr.dy} disabled={aiBusy} aria-label="ระยะห่าง Y (มม.)"
+                        {t('ระยะ Y', 'Spacing Y')}
+                        <input type="number" min={0} value={sr.dy} disabled={aiBusy} aria-label={t('ระยะห่าง Y (มม.)', 'Spacing Y (mm)')}
                           onChange={(e) => setSr((s) => ({ ...s, dy: Number(e.target.value) || 0 }))} />
                       </label>
                     </div>
                     <label className="check">
                       <input type="checkbox" checked={sr.brick} disabled={aiBusy}
                         onChange={(e) => setSr((s) => ({ ...s, brick: e.target.checked }))} />
-                      สลับฟันปลา (แถวคี่เยื้องครึ่งระยะ)
+                      {t('สลับฟันปลา (แถวคี่เยื้องครึ่งระยะ)', 'Stagger (odd rows offset by half)')}
                     </label>
                     <button
                       className="primary"
                       disabled={aiBusy || sr.cols * sr.rows <= 1}
                       onClick={applyStepRepeat}
                     >
-                      สร้าง {(sr.cols * sr.rows - 1) * selectedIds.length} สำเนา
+                      {t(`สร้าง ${(sr.cols * sr.rows - 1) * selectedIds.length} สำเนา`, `Create ${(sr.cols * sr.rows - 1) * selectedIds.length} copies`)}
                     </button>
                   </div>
                 )}
@@ -7162,7 +7177,7 @@ export default function App({
 
               {!isV2 && <>
               <p className="hint">
-                ลายจะถูกใส่ลงไฟล์ .svg (vector) และ .pdf (300 dpi) แล้ว — ไม่ใส่ใน .dxf เพราะเป็นไฟล์มีดตัด
+                {t('ลายจะถูกใส่ลงไฟล์ .svg (vector) และ .pdf (300 dpi) แล้ว — ไม่ใส่ใน .dxf เพราะเป็นไฟล์มีดตัด', 'Artwork goes into the .svg (vector) and .pdf (300 dpi) — not the .dxf, which is the cutting-die file')}
               </p>
 
               <div className="step-nav">
@@ -7184,14 +7199,14 @@ export default function App({
           <>
               <Group title={t('ดาวน์โหลดไฟล์', 'Download files')} open={groups.exp} onToggle={() => toggleGroup('exp')}>
                 <div className="export-opts">
-                  <span className="grp-sub">ใส่ในแบบ</span>
+                  <span className="grp-sub">{t('ใส่ในแบบ', 'Include in file')}</span>
                   <label className="check">
                     <input type="checkbox" checked={showDims} onChange={(e) => setShowDims(e.target.checked)} />
-                    เส้นบอกขนาด (มม.)
+                    {t('เส้นบอกขนาด (มม.)', 'Dimension lines (mm)')}
                   </label>
                   <label className="check">
                     <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} />
-                    เส้นเผื่อตัด / ปลอดภัย
+                    {t('เส้นเผื่อตัด / ปลอดภัย', 'Bleed / safe-area lines')}
                   </label>
                 </div>
                 {isSticker && <StickerIssues issues={stickerIssues} />}
@@ -7245,7 +7260,7 @@ export default function App({
                           `⚠ ${finishSmallText(decos).length} text item(s) too small for their finish: `,
                         )}
                         {finishSmallText(decos)
-                          .map((d) => `${decoLabel(d)} (${Math.round((d as TextEl).size * 10) / 10} / ≥${FINISH_MIN_TEXT_MM[d.finish as FinishKind]} มม.)`)
+                          .map((d) => `${decoLabel(d, lang)} (${Math.round((d as TextEl).size * 10) / 10} / ≥${FINISH_MIN_TEXT_MM[d.finish as FinishKind]} ${t('มม.', 'mm')})`)
                           .join(', ')}
                       </span>
                     )}
@@ -7253,11 +7268,11 @@ export default function App({
                 )}
                 {imgDpi.low.length > 0 && (
                   <div className="lowres-warn" role="alert">
-                    <b>⚠ รูปความละเอียดต่ำ {imgDpi.low.length} ชิ้น</b> — พิมพ์ออกมาอาจแตก/เบลอ (แนะนำ ≥ {GOOD_DPI} dpi)
+                    <b>{t(`⚠ รูปความละเอียดต่ำ ${imgDpi.low.length} ชิ้น`, `⚠ ${imgDpi.low.length} low-resolution image(s)`)}</b> {t(`— พิมพ์ออกมาอาจแตก/เบลอ (แนะนำ ≥ ${GOOD_DPI} dpi)`, `— may print pixelated/blurry (≥ ${GOOD_DPI} dpi recommended)`)}
                     <ul>
                       {imgDpi.low.map((l) => (
                         <li key={l.id}>
-                          {l.label}: {l.dpi} dpi → ใช้รูปกว้าง ≥ {l.wantPx} px หรือย่อรูปลง
+                          {l.label}: {l.dpi} dpi → {t(`ใช้รูปกว้าง ≥ ${l.wantPx} px หรือย่อรูปลง`, `use an image ≥ ${l.wantPx} px wide or make it smaller`)}
                         </li>
                       ))}
                     </ul>
@@ -7272,24 +7287,24 @@ export default function App({
                   <button className="export-item primary" disabled={exportOffline} onClick={() => void gatedDownload(downloadSpecSheet)}>
                     <span className="export-badge">PDF</span>
                     <span className="export-body">
-                      <span className="export-name">ใบสเปกขอราคา</span>
-                      <span className="export-desc">สรุปขนาด/วัสดุ/จำนวน/ข้อสันนิษฐาน + แบบย่อ — ส่งโรงงานขอราคาได้เลย</span>
+                      <span className="export-name">{t('ใบสเปกขอราคา', 'Quote spec sheet')}</span>
+                      <span className="export-desc">{t('สรุปขนาด/วัสดุ/จำนวน/ข้อสันนิษฐาน + แบบย่อ — ส่งโรงงานขอราคาได้เลย', 'Summary of size/material/quantity/assumptions + thumbnail — ready to send for a quote')}</span>
                     </span>
                     {exportLock}
                   </button>
                   <button className="export-item" disabled={exportOffline} onClick={() => void gatedDownload(downloadDXF)}>
                     <span className="export-badge">DXF</span>
                     <span className="export-body">
-                      <span className="export-name">ไฟล์ผลิต · ส่งโรงไดคัท</span>
-                      <span className="export-desc">เลเยอร์ CUT/CREASE แยก · หน่วย มม. · ไม่มีเส้นบอกขนาด</span>
+                      <span className="export-name">{t('ไฟล์ผลิต · ส่งโรงไดคัท', 'Production file · for the die-cutter')}</span>
+                      <span className="export-desc">{t('เลเยอร์ CUT/CREASE แยก · หน่วย มม. · ไม่มีเส้นบอกขนาด', 'Separate CUT/CREASE layers · mm units · no dimension lines')}</span>
                     </span>
                     {exportLock}
                   </button>
                   <button className="export-item" disabled={exportOffline} onClick={() => void gatedDownload(downloadPDF)}>
                     <span className="export-badge">PDF</span>
                     <span className="export-body">
-                      <span className="export-name">แบบพิมพ์ 1:1</span>
-                      <span className="export-desc">ลายพิมพ์ฝัง 300 dpi · เลเยอร์ artwork/cut/crease/dims ปิด-เปิดได้ใน Acrobat</span>
+                      <span className="export-name">{t('แบบพิมพ์ 1:1', 'Print-ready 1:1')}</span>
+                      <span className="export-desc">{t('ลายพิมพ์ฝัง 300 dpi · เลเยอร์ artwork/cut/crease/dims ปิด-เปิดได้ใน Acrobat', 'Artwork embedded at 300 dpi · artwork/cut/crease/dims layers toggle in Acrobat')}</span>
                     </span>
                     {exportLock}
                   </button>
@@ -7297,88 +7312,90 @@ export default function App({
                   <button className="export-item" disabled={exportOffline} onClick={() => void gatedDownload(downloadSVG, 'svg')}>
                     <span className="export-badge">SVG</span>
                     <span className="export-body">
-                      <span className="export-name">dieline เวกเตอร์</span>
-                      <span className="export-desc">เปิด/แก้ต่อใน Illustrator, CorelDRAW, Inkscape</span>
+                      <span className="export-name">{t('dieline เวกเตอร์', 'Vector dieline')}</span>
+                      <span className="export-desc">{t('เปิด/แก้ต่อใน Illustrator, CorelDRAW, Inkscape', 'Open/edit in Illustrator, CorelDRAW, Inkscape')}</span>
                     </span>
                     {proLock}
                   </button>
                   <button className="export-item" disabled={exportOffline} onClick={() => void gatedDownload(downloadAI, 'ai')}>
                     <span className="export-badge">AI</span>
                     <span className="export-body">
-                      <span className="export-name">ไฟล์ Adobe Illustrator</span>
-                      <span className="export-desc">เปิดใน Illustrator ได้ทันที · เลเยอร์ artwork/cut/crease แยก · สเกล 1:1</span>
+                      <span className="export-name">{t('ไฟล์ Adobe Illustrator', 'Adobe Illustrator file')}</span>
+                      <span className="export-desc">{t('เปิดใน Illustrator ได้ทันที · เลเยอร์ artwork/cut/crease แยก · สเกล 1:1', 'Opens directly in Illustrator · separate artwork/cut/crease layers · 1:1 scale')}</span>
                     </span>
                     {proLock}
                   </button>
                 </div>
                 <p className="hint">
-                  ขนาดแผ่น {Math.ceil(dieline.width)} × {Math.ceil(dieline.height)} มม. · สเกลจริง 1:1 ·
-                  ตัวเลขบนแบบรวมเผื่อความหนา {mat.thickness} มม.แล้ว จึงใหญ่กว่าขนาดด้านในเล็กน้อย
+                  {t(
+                    `ขนาดแผ่น ${Math.ceil(dieline.width)} × ${Math.ceil(dieline.height)} มม. · สเกลจริง 1:1 · ตัวเลขบนแบบรวมเผื่อความหนา ${mat.thickness} มม.แล้ว จึงใหญ่กว่าขนาดด้านในเล็กน้อย`,
+                    `Sheet ${Math.ceil(dieline.width)} × ${Math.ceil(dieline.height)} mm · true 1:1 scale · numbers on the drawing include the ${mat.thickness} mm material allowance, so they are slightly larger than the inside size`,
+                  )}
                 </p>
               </Group>
 
               {!readOnly && <Group title={t('จำนวน & จำนวนต่อแผ่น', 'Quantity & yield')} open={groups.qty} onToggle={() => toggleGroup('qty')}>
                 <div className="field">
                   <span className="field-head">
-                    จำนวนที่จะสั่ง
+                    {t('จำนวนที่จะสั่ง', 'Order quantity')}
                     <span className="field-num">
                       <QtyField value={qty} disabled={aiBusy} onChange={setQty} />
-                      ใบ
+                      {t('ใบ', 'pcs')}
                     </span>
                   </span>
                 </div>
-                <p className="hint">ใช้ตอนขอราคาจากโรงงาน — ไม่มีผลกับรูปกล่องหรือไฟล์ไดคัท</p>
-                <div className="grp-sub">จำนวนต่อแผ่น (imposition)</div>
+                <p className="hint">{t('ใช้ตอนขอราคาจากโรงงาน — ไม่มีผลกับรูปกล่องหรือไฟล์ไดคัท', 'Used for factory quotes — does not affect the box or the die-cut file')}</p>
+                <div className="grp-sub">{t('จำนวนต่อแผ่น (imposition)', 'Pieces per sheet (imposition)')}</div>
                 <select
                   value={sheetId}
                   disabled={aiBusy}
-                  aria-label="ขนาดแผ่นใหญ่"
+                  aria-label={t('ขนาดแผ่นใหญ่', 'Press sheet size')}
                   onChange={(e) => setSheetId(e.target.value)}
                 >
                   {SHEET_PRESETS.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.nameTh}
+                      {t(s.nameTh, s.nameEn)}
                     </option>
                   ))}
-                  <option value="custom">กำหนดขนาดเอง…</option>
+                  <option value="custom">{t('กำหนดขนาดเอง…', 'Custom size…')}</option>
                 </select>
 
                 {sheetId === 'custom' && (
                   <div className="imp-custom">
                     <label>
-                      กว้าง
+                      {t('กว้าง', 'Width')}
                       <input
                         type="number"
                         min={50}
                         max={2000}
                         value={customSheet.w}
-                        aria-label="ความกว้างแผ่น (มม.)"
+                        aria-label={t('ความกว้างแผ่น (มม.)', 'Sheet width (mm)')}
                         onChange={(e) =>
                           setCustomSheet((s) => ({ ...s, w: clamp(Number(e.target.value) || 0, 50, 2000) }))
                         }
                       />
-                      มม.
+                      {t('มม.', 'mm')}
                     </label>
                     <label>
-                      ยาว
+                      {t('ยาว', 'Length')}
                       <input
                         type="number"
                         min={50}
                         max={2000}
                         value={customSheet.h}
-                        aria-label="ความยาวแผ่น (มม.)"
+                        aria-label={t('ความยาวแผ่น (มม.)', 'Sheet length (mm)')}
                         onChange={(e) =>
                           setCustomSheet((s) => ({ ...s, h: clamp(Number(e.target.value) || 0, 50, 2000) }))
                         }
                       />
-                      มม.
+                      {t('มม.', 'mm')}
                     </label>
                   </div>
                 )}
 
                 <div className="field">
                   <span className="field-head">
-                    ร่องระหว่างชิ้น
+                    {t('ร่องระหว่างชิ้น', 'Gap between pieces')}
                     <span className="field-num">
                       <input
                         type="number"
@@ -7387,10 +7404,10 @@ export default function App({
                         step={0.5}
                         value={gutter}
                         disabled={aiBusy}
-                        aria-label="ร่องระหว่างชิ้น (มม.)"
+                        aria-label={t('ร่องระหว่างชิ้น (มม.)', 'Gap between pieces (mm)')}
                         onChange={(e) => setGutter(clamp(Number(e.target.value) || 0, 0, 30))}
                       />
-                      มม.
+                      {t('มม.', 'mm')}
                     </span>
                   </span>
                 </div>
@@ -7408,35 +7425,39 @@ export default function App({
                       />
                       <div className="imp-result">
                         <div>
-                          <b>{imposition.count}</b> ชิ้น/แผ่น ({imposition.cols}×{imposition.rows}
-                          {imposition.rotated ? ' · หมุน 90°' : ''})
+                          <b>{imposition.count}</b> {t('ชิ้น/แผ่น', 'per sheet')} ({imposition.cols}×{imposition.rows}
+                          {imposition.rotated ? t(' · หมุน 90°', ' · rotated 90°') : ''})
                         </div>
                         <div>
-                          ใช้พื้นที่ {Math.round(imposition.usedFrac * 100)}% · เศษเหลือ{' '}
-                          {Math.round((1 - imposition.usedFrac) * 100)}%
+                          {t(`ใช้พื้นที่ ${Math.round(imposition.usedFrac * 100)}% · เศษเหลือ ${Math.round((1 - imposition.usedFrac) * 100)}%`,
+                            `${Math.round(imposition.usedFrac * 100)}% used · ${Math.round((1 - imposition.usedFrac) * 100)}% waste`)}
                         </div>
                         <div className="imp-need">
-                          ผลิต {qty.toLocaleString('th-TH')} ใบ → ใช้ประมาณ{' '}
-                          <b>{sheetsNeeded(qty, imposition.count).toLocaleString('th-TH')}</b> แผ่น
+                          {t(`ผลิต ${qty.toLocaleString('th-TH')} ใบ → ใช้ประมาณ`, `${qty.toLocaleString('en-US')} pcs → about`)}{' '}
+                          <b>{sheetsNeeded(qty, imposition.count).toLocaleString(t('th-TH', 'en-US'))}</b> {t('แผ่น', 'sheets')}
                         </div>
                       </div>
                     </>
                   ) : (
                     <p className="hint warn">
-                      กล่องแผ่นคลี่ ({Math.ceil(dieline.width)}×{Math.ceil(dieline.height)} มม.)
-                      ใหญ่กว่าพื้นที่วางบนแผ่นนี้ — ลองแผ่นใหญ่ขึ้น ลดร่อง หรือลดขนาดกล่อง
+                      {t(
+                        `กล่องแผ่นคลี่ (${Math.ceil(dieline.width)}×${Math.ceil(dieline.height)} มม.) ใหญ่กว่าพื้นที่วางบนแผ่นนี้ — ลองแผ่นใหญ่ขึ้น ลดร่อง หรือลดขนาดกล่อง`,
+                        `The flat dieline (${Math.ceil(dieline.width)}×${Math.ceil(dieline.height)} mm) is bigger than the usable area of this sheet — try a larger sheet, a smaller gap or a smaller box`,
+                      )}
                     </p>
                   ))}
                 <p className="hint">
-                  ขอบแผ่น {DEFAULT_OPT.margin} มม.รอบด้าน · เทียบวางตั้ง/หมุน 90° เลือกที่ได้มากสุด —
-                  ประมาณการเบื้องต้น ยังไม่รวมการวางสลับทิศในแผ่นเดียว
+                  {t(
+                    `ขอบแผ่น ${DEFAULT_OPT.margin} มม.รอบด้าน · เทียบวางตั้ง/หมุน 90° เลือกที่ได้มากสุด — ประมาณการเบื้องต้น ยังไม่รวมการวางสลับทิศในแผ่นเดียว`,
+                    `${DEFAULT_OPT.margin} mm sheet margin all round · compares upright vs 90° and keeps the higher count — a rough estimate that doesn’t mix orientations on one sheet`,
+                  )}
                 </p>
               </Group>}
 
               <Group title={t('สำรอง / ย้ายงาน', 'Backup / transfer')} open={groups.backup} onToggle={() => toggleGroup('backup')}>
                 <div className="art-actions">
                   <button disabled={aiBusy} onClick={exportProject}>
-                    ⬇ ส่งออกงานนี้
+                    {t('⬇ ส่งออกงานนี้', '⬇ Export this project')}
                   </button>
                   {!readOnly && <label className="file-pick inline">
                     <input
@@ -7448,18 +7469,19 @@ export default function App({
                         e.target.value = ''
                       }}
                     />
-                    <span>⬆ นำเข้างาน</span>
+                    <span>{t('⬆ นำเข้างาน', '⬆ Import project')}</span>
                   </label>}
                 </div>
                 {!readOnly && <p className="hint">
-                  เก็บทั้งงาน (รูปแบบ/วัสดุ/ขนาด/สี/โลโก้-ข้อความ/ประวัติเวอร์ชัน) เป็นไฟล์เดียว —
-                  สำรองไว้ ย้ายไปเครื่องอื่น หรือส่งให้ลูกค้า/โรงงานเปิดต่อได้ นำเข้าแล้วเพิ่มเป็นงานใหม่
-                  ไม่ทับงานเดิม
+                  {t(
+                    'เก็บทั้งงาน (รูปแบบ/วัสดุ/ขนาด/สี/โลโก้-ข้อความ/ประวัติเวอร์ชัน) เป็นไฟล์เดียว — สำรองไว้ ย้ายไปเครื่องอื่น หรือส่งให้ลูกค้า/โรงงานเปิดต่อได้ นำเข้าแล้วเพิ่มเป็นงานใหม่ ไม่ทับงานเดิม',
+                    'Saves the whole project (style/material/size/colour/logo & text/version history) as one file — keep a backup, move it to another computer or send it to a client/factory. Importing adds it as a new project without overwriting anything.',
+                  )}
                 </p>}
               </Group>
 
               {!readOnly && <div className="step-nav">
-                <span className="step-saved">{t('✓ บันทึกงานอัตโนมัติ', '✓ Auto-saved')} · ครบทุกขั้นตอนแล้ว</span>
+                <span className="step-saved">{t('✓ บันทึกงานอัตโนมัติ', '✓ Auto-saved')} · {t('ครบทุกขั้นตอนแล้ว', 'all steps done')}</span>
                 <div className="step-btns">
                   <button className="step-back" onClick={() => goStep('artwork')}>
                     {t('← ตกแต่ง','← Decorate')}
@@ -7472,22 +7494,22 @@ export default function App({
 
         <main>
           {!readOnly && !isV2 && history.length > 0 && (
-            <div className="versions card" aria-label="ประวัติเวอร์ชัน">
+            <div className="versions card" aria-label={t('ประวัติเวอร์ชัน', 'Version history')}>
               <button
                 className="ver-nav"
-                aria-label="ย้อนเวอร์ชัน"
+                aria-label={t('ย้อนเวอร์ชัน', 'Previous version')}
                 aria-disabled={histIdx <= 0 || aiBusy}
                 onClick={() => restoreVersion(histIdx - 1)}
               >
-                ↶ ย้อน
+                {t('↶ ย้อน', '↶ Back')}
               </button>
               <button
                 className="ver-nav"
-                aria-label="ไปเวอร์ชันถัดไป"
+                aria-label={t('ไปเวอร์ชันถัดไป', 'Next version')}
                 aria-disabled={histIdx >= history.length - 1 || aiBusy}
                 onClick={() => restoreVersion(histIdx + 1)}
               >
-                ไปหน้า ↷
+                {t('ไปหน้า ↷', 'Forward ↷')}
               </button>
               <div className="ver-list">
                 {history.map((v, i) => (
@@ -7503,15 +7525,15 @@ export default function App({
                   </button>
                 ))}
               </div>
-              <span className="ver-saved hint">บันทึกอัตโนมัติ</span>
+              <span className="ver-saved hint">{t('บันทึกอัตโนมัติ', 'Auto-saved')}</span>
               <button className="ver-nav" aria-disabled={aiBusy} onClick={clearHistory}>
-                ล้างประวัติ
+                {t('ล้างประวัติ', 'Clear history')}
               </button>
             </div>
           )}
           {!isV2 && currentAi && (
-            <div className="assume card" aria-label="สิ่งที่ AI สันนิษฐาน">
-              <span className="hint">สิ่งที่ AI สันนิษฐานในเวอร์ชันนี้ (ตรวจ/แก้ก่อนส่งโรงงาน):</span>
+            <div className="assume card" aria-label={t('สิ่งที่ AI สันนิษฐาน', 'AI assumptions')}>
+              <span className="hint">{t('สิ่งที่ AI สันนิษฐานในเวอร์ชันนี้ (ตรวจ/แก้ก่อนส่งโรงงาน):', 'What the AI assumed in this version (check/fix before sending to the factory):')}</span>
               <ul>
                 {currentAi.assumptions.map((a, i) => (
                   <li
@@ -7524,7 +7546,7 @@ export default function App({
                   </li>
                 ))}
                 {currentAi.layoutNote && currentAi.layoutNote !== '-' && (
-                  <li className="layout">การจัดวาง: {currentAi.layoutNote}</li>
+                  <li className="layout">{t('การจัดวาง', 'Layout')}: {currentAi.layoutNote}</li>
                 )}
               </ul>
               {currentAi.reasoning && <p className="assume-reason">{currentAi.reasoning}</p>}
@@ -7549,7 +7571,7 @@ export default function App({
             <div className="blueprint card">
               <DielineSVG
                 studio={isV2}
-                dieline={dieline}
+                dieline={shownDieline}
                 showDims={showDims}
                 decos={proofed.decos}
                 guides={guides}
@@ -7590,13 +7612,13 @@ export default function App({
                 watermark={watermark}
               />
               <span className="bp-legend">
-                <i className="sw-cut" /> เส้นตัด
+                <i className="sw-cut" /> {t('เส้นตัด', 'Cut line')}
                 <i className="sw-crease" />{' '}
-                {kind === 'box' ? 'เส้นพับ' : kind === 'pouch' ? 'รอยพับ/ซีล' : isTube ? 'เขตห้ามพิมพ์/สันพับ' : 'แนวทับกาว'}
+                {kind === 'box' ? t('เส้นพับ', 'Fold line') : kind === 'pouch' ? t('รอยพับ/ซีล', 'Fold/seal') : isTube ? t('เขตห้ามพิมพ์/สันพับ', 'No-print zone/fold') : t('แนวทับกาว', 'Glue overlap')}
                 {/* ตัวเลขบนแบบ = ระยะเส้นพับจริง (ด้านใน + เผื่อความหนา) จึงมากกว่าขนาดที่ตั้ง/ที่ 3D แสดงเล็กน้อย */}
                 {kind === 'box' && showDims && (
                   <span className="bp-legend-note">
-                    · ตัวเลข = ระยะเส้นพับ (ด้านใน + ความหนา)
+                    {t('· ตัวเลข = ระยะเส้นพับ (ด้านใน + ความหนา)', '· numbers = fold-line distances (inside + thickness)')}
                   </span>
                 )}
               </span>
@@ -7604,7 +7626,7 @@ export default function App({
             {expand3d && <div className="viewer-backdrop" onClick={() => setExpand3d(false)} />}
             {/* ย่อเหลือปุ่มกลม — กดเพื่อโชว์จอเล็กกลับมา */}
             {pip3dMin && !expand3d && (
-              <button className="pip-restore card" title="แสดงมุมมอง 3D" aria-label="แสดงมุมมอง 3D" onClick={() => setPip3dMin(false)}>
+              <button className="pip-restore card" title={t('แสดงมุมมอง 3D', 'Show 3D view')} aria-label={t('แสดงมุมมอง 3D', 'Show 3D view')} onClick={() => setPip3dMin(false)}>
                 3D
               </button>
             )}
@@ -7612,17 +7634,17 @@ export default function App({
             {!(pip3dMin && !expand3d) && (
             <div className={`viewer-pip card${expand3d ? ' expanded' : ''}`}>
               <div className="pip-bar">
-                <span className="pip-title">{isV2 ? t('มุมมอง 3 มิติ', '3D preview') : 'มุมมอง 3D'}</span>
+                <span className="pip-title">{isV2 ? t('มุมมอง 3 มิติ', '3D preview') : t('มุมมอง 3D', '3D view')}</span>
                 <span className="pip-actions">
                   {!expand3d && (
-                    <button className="pip-expand" title="ซ่อนมุมมอง" aria-label="ซ่อนมุมมอง 3D" onClick={() => setPip3dMin(true)}>
+                    <button className="pip-expand" title={t('ซ่อนมุมมอง', 'Hide view')} aria-label={t('ซ่อนมุมมอง 3D', 'Hide 3D view')} onClick={() => setPip3dMin(true)}>
                       {isV2 ? <img src={studioAssets.imgIconButton19} alt="" /> : '–'}
                     </button>
                   )}
                   <button
                     className="pip-expand"
-                    title={expand3d ? 'ย่อมุมมอง' : 'ขยายมุมมอง'}
-                    aria-label={expand3d ? 'ย่อมุมมอง 3D' : 'ขยายมุมมอง 3D'}
+                    title={expand3d ? t('ย่อมุมมอง', 'Shrink view') : t('ขยายมุมมอง', 'Expand view')}
+                    aria-label={expand3d ? t('ย่อมุมมอง 3D', 'Shrink 3D view') : t('ขยายมุมมอง 3D', 'Expand 3D view')}
                     onClick={() => setExpand3d((v) => !v)}
                   >
                     {expand3d ? '✕' : isV2 ? <img src={studioAssets.imgIconButton20} alt="" /> : '⤢'}

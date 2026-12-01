@@ -36,8 +36,8 @@ export function unitLabel(unit: LengthUnit, lang: 'th' | 'en' = 'th'): string {
 }
 
 // ข้อความค่าขนาด เช่น "80 มม.", "8 ซม." หรือ "3.15 นิ้ว"
-export function fmtDim(mm: number, unit: LengthUnit): string {
-  return `${dimValue(mm, unit)} ${unitLabel(unit)}`
+export function fmtDim(mm: number, unit: LengthUnit, lang: 'th' | 'en' = 'th'): string {
+  return `${dimValue(mm, unit)} ${unitLabel(unit, lang)}`
 }
 
 // แปลงตัวเลข (มม.) ทุกตัวในป้ายข้อความ เช่น "W 80.8" → "W 8.08" (ซม.)

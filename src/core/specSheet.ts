@@ -34,7 +34,11 @@ export interface SpecSheetInput {
   fillImage?: FillImage | null
   // ชุดสีที่ใช้ในงาน (designPalette) — มีสี/ฟอยล์/รูป = เพิ่มหน้าตารางรหัสสีต่อท้าย
   palette?: DesignPalette
+  // ภาษาของข้อความในใบสเปก (ตามภาษา UI) — ไม่ใส่ = ไทย
+  lang?: 'th' | 'en'
 }
+
+const tr = (input: SpecSheetInput, th: string, en: string) => (input.lang === 'en' ? en : th)
 
 // A4 150dpi (210×297 มม.)
 const CW = 1240
@@ -153,11 +157,13 @@ function renderCanvas(input: SpecSheetInput, imgs: Map<string, HTMLImageElement>
   // --- หัวเอกสาร ---
   ctx.fillStyle = ACCENT
   ctx.font = font(26, '700')
-  ctx.fillText('ใบสรุปสเปกบรรจุภัณฑ์', M, y + 26)
+  const L = (th: string, en: string) => tr(input, th, en)
+  const mm = L('มม.', 'mm')
+  ctx.fillText(L('ใบสรุปสเปกบรรจุภัณฑ์', 'Packaging spec sheet'), M, y + 26)
   ctx.textAlign = 'right'
   ctx.fillStyle = SUB
   ctx.font = font(18)
-  ctx.fillText(new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' }), CW - M, y + 24)
+  ctx.fillText(new Date().toLocaleDateString(L('th-TH', 'en-GB'), { year: 'numeric', month: 'long', day: 'numeric' }), CW - M, y + 24)
   ctx.textAlign = 'left'
   y += 46
 
@@ -179,29 +185,29 @@ function renderCanvas(input: SpecSheetInput, imgs: Map<string, HTMLImageElement>
 
   // --- ตารางสเปก ---
   const rows: [string, string][] = [
-    ['รูปแบบกล่อง', input.templateNameTh],
-    ['วัสดุ', `${input.materialNameTh} (หนา ${fmt(input.materialThickness)} มม.)`],
-    ['ขนาดภายใน (ก×ล×ส)', `${fmt(input.W)} × ${fmt(input.D)} × ${fmt(input.H)} มม.`],
-    ['ขนาดแผ่นคลี่', `${Math.ceil(input.dieline.width)} × ${Math.ceil(input.dieline.height)} มม.`],
-    ['รูหิ้ว', input.handle ? 'มี' : 'ไม่มี'],
+    [L('รูปแบบกล่อง', 'Style'), input.templateNameTh],
+    [L('วัสดุ', 'Material'), L(`${input.materialNameTh} (หนา ${fmt(input.materialThickness)} มม.)`, `${input.materialNameTh} (${fmt(input.materialThickness)} mm thick)`)],
+    [L('ขนาดภายใน (ก×ล×ส)', 'Inside size (W×D×H)'), `${fmt(input.W)} × ${fmt(input.D)} × ${fmt(input.H)} ${mm}`],
+    [L('ขนาดแผ่นคลี่', 'Flat sheet size'), `${Math.ceil(input.dieline.width)} × ${Math.ceil(input.dieline.height)} ${mm}`],
+    [L('รูหิ้ว', 'Handle hole'), input.handle ? L('มี', 'Yes') : L('ไม่มี', 'No')],
     ...(input.vents && input.vents.on
       ? ([
           [
-            'รูระบายอากาศ',
-            `⌀${fmt(input.vents.dia)} มม. ${input.vents.rows}×${input.vents.cols} · ${
+            L('รูระบายอากาศ', 'Vent holes'),
+            `⌀${fmt(input.vents.dia)} ${mm} ${input.vents.rows}×${input.vents.cols} · ${
               input.vents.walls === 'ends'
-                ? 'หัวท้าย'
+                ? L('หัวท้าย', 'end walls')
                 : input.vents.walls === 'all'
-                  ? 'ทุกด้าน'
-                  : 'ด้านกว้าง'
+                  ? L('ทุกด้าน', 'all walls')
+                  : L('ด้านกว้าง', 'long walls')
             }`,
           ],
         ] as [string, string][])
       : []),
-    ...(input.finishes?.length ? ([['งานพิมพ์พิเศษ', input.finishes.join(' · ')]] as [string, string][]) : []),
-    ['จำนวนสั่งผลิต', `${input.qty.toLocaleString('th-TH')} ใบ`],
+    ...(input.finishes?.length ? ([[L('งานพิมพ์พิเศษ', 'Special finishes'), input.finishes.join(' · ')]] as [string, string][]) : []),
+    [L('จำนวนสั่งผลิต', 'Order quantity'), L(`${input.qty.toLocaleString('th-TH')} ใบ`, `${input.qty.toLocaleString('en-US')} pcs`)],
     ...(hasPalette(input.palette)
-      ? ([['ชุดสีในงาน', `${input.palette!.colors.length} สี (หน้า 2)`]] as [string, string][])
+      ? ([[L('ชุดสีในงาน', 'Colours used'), L(`${input.palette!.colors.length} สี (หน้า 2)`, `${input.palette!.colors.length} colours (page 2)`)]] as [string, string][])
       : []),
   ]
   const labelX = M
@@ -220,15 +226,15 @@ function renderCanvas(input: SpecSheetInput, imgs: Map<string, HTMLImageElement>
   // --- สิ่งที่ระบบสันนิษฐาน ---
   ctx.fillStyle = ACCENT
   ctx.font = font(22, '700')
-  ctx.fillText('สิ่งที่ระบบสันนิษฐาน (โปรดตรวจ/ยืนยันกับโรงงาน)', M, y + 22)
+  ctx.fillText(L('สิ่งที่ระบบสันนิษฐาน (โปรดตรวจ/ยืนยันกับโรงงาน)', 'Assumptions (please check/confirm with the factory)'), M, y + 22)
   y += 44
 
   const items = [...input.assumptions]
-  if (input.layoutNote && input.layoutNote !== '-') items.push(`การจัดวาง: ${input.layoutNote}`)
+  if (input.layoutNote && input.layoutNote !== '-') items.push(`${L('การจัดวาง', 'Layout')}: ${input.layoutNote}`)
   ctx.font = font(19)
   if (items.length === 0) {
     ctx.fillStyle = SUB
-    ctx.fillText('— ไม่มีข้อสันนิษฐานบันทึกไว้ (ตั้งค่าเอง)', M + 8, y + 19)
+    ctx.fillText(L('— ไม่มีข้อสันนิษฐานบันทึกไว้ (ตั้งค่าเอง)', '— No assumptions recorded (set manually)'), M + 8, y + 19)
     y += 34
   } else {
     for (const it of items) {
@@ -260,7 +266,7 @@ function renderCanvas(input: SpecSheetInput, imgs: Map<string, HTMLImageElement>
 
   ctx.fillStyle = ACCENT
   ctx.font = font(22, '700')
-  ctx.fillText('แบบ dieline (ย่อส่วน — ไม่ใช่สเกลจริง)', M, y + 22)
+  ctx.fillText(L('แบบ dieline (ย่อส่วน — ไม่ใช่สเกลจริง)', 'Dieline (reduced — not to scale)'), M, y + 22)
   y += 20
 
   const previewH = CH - M - y - 70
@@ -274,7 +280,7 @@ function renderCanvas(input: SpecSheetInput, imgs: Map<string, HTMLImageElement>
   // --- ท้ายเอกสาร ---
   ctx.fillStyle = SUB
   ctx.font = font(16)
-  const foot = 'เอกสารนี้เป็นใบสรุปสำหรับขอราคา ไม่ใช่ไฟล์ผลิต — ไฟล์ผลิตจริงคือ .dxf / .pdf สเกล 1:1 ที่ดาวน์โหลดแยก'
+  const foot = L('เอกสารนี้เป็นใบสรุปสำหรับขอราคา ไม่ใช่ไฟล์ผลิต — ไฟล์ผลิตจริงคือ .dxf / .pdf สเกล 1:1 ที่ดาวน์โหลดแยก', 'This is a summary for quotes, not a production file — the real production files are the 1:1 .dxf / .pdf downloaded separately')
   wrap(ctx, foot, CW - M * 2).forEach((line, i) => ctx.fillText(line, M, CH - M + 6 + i * 22))
 
   return canvas
@@ -311,7 +317,7 @@ function renderPaletteCanvases(input: SpecSheetInput, p: DesignPalette): HTMLCan
     y = M
     ctx.fillStyle = ACCENT
     ctx.font = font(26, '700')
-    ctx.fillText(pages.length === 1 ? 'ชุดสีที่ใช้ในงานออกแบบ' : 'ชุดสีที่ใช้ในงานออกแบบ (ต่อ)', M, y + 26)
+    ctx.fillText(pages.length === 1 ? tr(input, 'ชุดสีที่ใช้ในงานออกแบบ', 'Colours used in the design') : tr(input, 'ชุดสีที่ใช้ในงานออกแบบ (ต่อ)', 'Colours used in the design (cont.)'), M, y + 26)
     ctx.textAlign = 'right'
     ctx.fillStyle = SUB
     ctx.font = font(18)
@@ -320,7 +326,7 @@ function renderPaletteCanvases(input: SpecSheetInput, p: DesignPalette): HTMLCan
     y += 84
     ctx.fillStyle = SUB
     ctx.font = font(18, '600')
-    ctx.fillText('สี', col.sw, y)
+    ctx.fillText(tr(input, 'สี', 'Colour'), col.sw, y)
     ctx.fillText('HEX', col.hex, y)
     ctx.fillText('RGB', col.rgb, y)
     ctx.fillText('CMYK (%)', col.cmyk, y)
@@ -355,7 +361,7 @@ function renderPaletteCanvases(input: SpecSheetInput, p: DesignPalette): HTMLCan
     c.fillStyle = SUB
     c.font = font(16)
     c.textAlign = 'right'
-    c.fillText(`หน้า ${i + 2} / ${pages.length + 1}`, CW - M, CH - M + 6)
+    c.fillText(tr(input, `หน้า ${i + 2} / ${pages.length + 1}`, `Page ${i + 2} / ${pages.length + 1}`), CW - M, CH - M + 6)
   })
   return pages
 }

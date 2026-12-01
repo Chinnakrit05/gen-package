@@ -262,9 +262,9 @@ export const TUBE_SHOULDER_FRAC = 0.025 // ไหล่มนเหนือฝ�
 // ฝาเหลี่ยม (capStyle 'oval'): ฝาเกลียวหน้าตัดสเตเดียม สูงกว่าฝากลม; ลำตัวโคนเป็นวงรีลึก/กว้าง = TUBE_OVAL_ASPECT
 export const TUBE_OVAL_CAP_FRAC = 0.17
 export const TUBE_OVAL_ASPECT = 0.5
-export const TUBE_CAP_STYLES: { id: 'none' | 'oval'; nameTh: string; nameEn: string; detail: string }[] = [
-  { id: 'none', nameTh: 'ฝาฟลิปท็อปกลม', nameEn: 'Round flip-top', detail: 'ฝากลมเปิดพับได้ — ครีม/โลชั่น/เจล' },
-  { id: 'oval', nameTh: 'ฝาเหลี่ยม (วงรี)', nameEn: 'Oval screw cap', detail: 'ฝาเกลียวหน้าตัดวงรีแบน ลำตัวโคนแบนตาม — กันแดด/โฟมล้างหน้า' },
+export const TUBE_CAP_STYLES: { id: 'none' | 'oval'; nameTh: string; nameEn: string; detail: string; detailEn: string }[] = [
+  { id: 'none', nameTh: 'ฝาฟลิปท็อปกลม', nameEn: 'Round flip-top', detail: 'ฝากลมเปิดพับได้ — ครีม/โลชั่น/เจล', detailEn: 'Round hinged cap — creams/lotions/gels' },
+  { id: 'oval', nameTh: 'ฝาเหลี่ยม (วงรี)', nameEn: 'Oval screw cap', detail: 'ฝาเกลียวหน้าตัดวงรีแบน ลำตัวโคนแบนตาม — กันแดด/โฟมล้างหน้า', detailEn: 'Flat oval screw cap with a matching flattened tube base — sunscreen/face foam' },
 ]
 const tubeCapFrac = (oval: boolean) => (oval ? TUBE_OVAL_CAP_FRAC : TUBE_CAP_FRAC)
 
@@ -277,11 +277,11 @@ export function tubeOvalSection(R: number): { a0: number; b0: number; ca: number
 
 // รูปแบบฉลาก = ฉลากพันรอบตัวคลุมช่วงความสูงแค่ไหน (คำนวณจากช่วงลำตัวตรงของภาชนะ)
 export type LabelStyle = 'body' | 'full' | 'band' | 'neck'
-export const LABEL_STYLES: { id: LabelStyle; nameTh: string; detail: string }[] = [
-  { id: 'body', nameTh: 'คลุมลำตัว (มาตรฐาน)', detail: 'ฉลากคลุมช่วงลำตัวหลักของภาชนะ' },
-  { id: 'full', nameTh: 'สูงเต็มตัว', detail: 'คลุมเกือบทั้งลำตัว คล้ายชริงค์สลีฟ' },
-  { id: 'band', nameTh: 'แถบกลางเตี้ย', detail: 'ฉลากแถบเตี้ยกลางลำตัว' },
-  { id: 'neck', nameTh: 'แถบบน (ใกล้คอ)', detail: 'ฉลากแถบเตี้ยช่วงบนของลำตัว' },
+export const LABEL_STYLES: { id: LabelStyle; nameTh: string; nameEn: string; detail: string; detailEn: string }[] = [
+  { id: 'body', nameTh: 'คลุมลำตัว (มาตรฐาน)', nameEn: 'Body wrap (standard)', detail: 'ฉลากคลุมช่วงลำตัวหลักของภาชนะ', detailEn: 'Label covers the main body of the container' },
+  { id: 'full', nameTh: 'สูงเต็มตัว', nameEn: 'Full height', detail: 'คลุมเกือบทั้งลำตัว คล้ายชริงค์สลีฟ', detailEn: 'Covers almost the whole body, like a shrink sleeve' },
+  { id: 'band', nameTh: 'แถบกลางเตี้ย', nameEn: 'Middle band', detail: 'ฉลากแถบเตี้ยกลางลำตัว', detailEn: 'Short band around the middle of the body' },
+  { id: 'neck', nameTh: 'แถบบน (ใกล้คอ)', nameEn: 'Top band (near neck)', detail: 'ฉลากแถบเตี้ยช่วงบนของลำตัว', detailEn: 'Short band on the upper body' },
 ]
 
 // เก็บจุดบนเส้นโค้งกำลังสอง ใช้ทำบ่า/ไหล่ของภาชนะให้มน
@@ -434,14 +434,14 @@ export interface Mouth {
 // ฝาขวด (เลือกได้ — ภาพ 3D เท่านั้น ไม่อยู่ใน dieline ฉลาก)
 // 'oval' = ฝาเหลี่ยมของหลอดครีมเท่านั้น (ขวดไม่ใช้ — capShape คืน null)
 export type CapStyle = 'none' | 'screw' | 'flip' | 'pump' | 'cork' | 'foil' | 'crown' | 'oval'
-export const CAP_STYLES: { id: CapStyle; nameTh: string; nameEn: string; detail: string }[] = [
-  { id: 'none', nameTh: 'ไม่มีฝา', nameEn: 'No cap', detail: 'แสดงปากขวดเปล่า' },
-  { id: 'screw', nameTh: 'ฝาเกลียว', nameEn: 'Screw cap', detail: 'ฝาเกลียวขอบหยัก — น้ำดื่ม/เครื่องดื่ม/ซอส' },
-  { id: 'flip', nameTh: 'ฝาฟลิปท็อป', nameEn: 'Flip-top cap', detail: 'ฝาเปิดพับได้ — แชมพู/ครีมอาบน้ำ/ซอส' },
-  { id: 'pump', nameTh: 'หัวปั๊ม', nameEn: 'Pump', detail: 'หัวกดปั๊ม — สบู่เหลว/โลชั่น/เจล' },
-  { id: 'cork', nameTh: 'จุกไวน์ (จุกก๊อก)', nameEn: 'Wine cork', detail: 'จุกก๊อกเสียบในคอขวด หัวโผล่พ้นปาก — ไวน์/สุรา/น้ำมันมะกอก' },
-  { id: 'crown', nameTh: 'ฝาจีบ (crown cap)', nameEn: 'Crown cap', detail: 'ฝาโลหะขอบจีบหยัก — เบียร์/โซดา/น้ำอัดลมขวดแก้ว' },
-  { id: 'foil', nameTh: 'จุกไวน์ + แคปซูลฟอยล์', nameEn: 'Cork + foil capsule', detail: 'แคปซูลฟอยล์หุ้มจุกและคอขวด — ไวน์/สปาร์กลิง' },
+export const CAP_STYLES: { id: CapStyle; nameTh: string; nameEn: string; detail: string; detailEn: string }[] = [
+  { id: 'none', nameTh: 'ไม่มีฝา', nameEn: 'No cap', detail: 'แสดงปากขวดเปล่า', detailEn: 'Shows the bare bottle mouth' },
+  { id: 'screw', nameTh: 'ฝาเกลียว', nameEn: 'Screw cap', detail: 'ฝาเกลียวขอบหยัก — น้ำดื่ม/เครื่องดื่ม/ซอส', detailEn: 'Ridged screw cap — water/drinks/sauces' },
+  { id: 'flip', nameTh: 'ฝาฟลิปท็อป', nameEn: 'Flip-top cap', detail: 'ฝาเปิดพับได้ — แชมพู/ครีมอาบน้ำ/ซอส', detailEn: 'Hinged cap — shampoo/shower gel/sauces' },
+  { id: 'pump', nameTh: 'หัวปั๊ม', nameEn: 'Pump', detail: 'หัวกดปั๊ม — สบู่เหลว/โลชั่น/เจล', detailEn: 'Press pump — liquid soap/lotion/gel' },
+  { id: 'cork', nameTh: 'จุกไวน์ (จุกก๊อก)', nameEn: 'Wine cork', detail: 'จุกก๊อกเสียบในคอขวด หัวโผล่พ้นปาก — ไวน์/สุรา/น้ำมันมะกอก', detailEn: 'Cork in the neck with the top showing — wine/spirits/olive oil' },
+  { id: 'crown', nameTh: 'ฝาจีบ (crown cap)', nameEn: 'Crown cap', detail: 'ฝาโลหะขอบจีบหยัก — เบียร์/โซดา/น้ำอัดลมขวดแก้ว', detailEn: 'Crimped metal cap — beer/soda in glass bottles' },
+  { id: 'foil', nameTh: 'จุกไวน์ + แคปซูลฟอยล์', nameEn: 'Cork + foil capsule', detail: 'แคปซูลฟอยล์หุ้มจุกและคอขวด — ไวน์/สปาร์กลิง', detailEn: 'Foil capsule over the cork and neck — wine/sparkling' },
 ]
 export const DEFAULT_CAP_COLOR = '#f4f4f2'
 export const CORK_COLOR = '#c19a6b'

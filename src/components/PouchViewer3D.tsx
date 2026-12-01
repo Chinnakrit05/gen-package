@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useT } from '../i18n'
 import type { LengthUnit } from '../core/units'
 import * as THREE from 'three'
 import { useArtTexture } from './useArtTexture'
@@ -1118,6 +1119,7 @@ export function PouchViewer3D({
   transparentBackground?: boolean
   extra?: ReactNode // ของเสริมใน <Canvas> (เช่นตัวถ่ายภาพย่อแกลเลอรี)
 }) {
+  const t = useT()
   // ตำแหน่งแรกจาก Canvas (ถุงตั้ง/ก้น K หน้าตรง, แบบอื่นมุมเฉียง — ดู pouchCameraFit);
   // สลับรูปแบบถุง/ขนาดต่างมากโดยไม่ถอดหน้า 3D → FitViewerCamera จัดกล้องใหม่ตามมุมของรูปแบบใหม่
   const fit = pouchCameraFit(pouch, pouch.style)
@@ -1126,7 +1128,7 @@ export function PouchViewer3D({
       events={safeCanvasEvents}
       camera={{ position: cameraPosition(fit), fov: 36, near: 1, far: 8000 }}
       role="img"
-      aria-label="มุมมอง 3 มิติของถุงพร้อมลาย"
+      aria-label={t('มุมมอง 3 มิติของถุงพร้อมลาย', '3D view of the pouch with artwork')}
     >
       {!transparentBackground && <color attach="background" args={['#ffffff']} />}
       <SceneLighting mode={lightMode ?? 'soft'} />

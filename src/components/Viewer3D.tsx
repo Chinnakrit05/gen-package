@@ -8,6 +8,7 @@ import { paintHolo } from '../core/paperSurface'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { safeCanvasEvents } from './safeCanvasEvents'
+import { useT } from '../i18n'
 import type { Dieline, Material } from '../core/types'
 import {
   drawFill,
@@ -503,13 +504,14 @@ function CardModel({ dieline, mat, decos, fillColor, fillImage, dims, lengthUnit
 }
 
 export function Viewer3D(props: ModelProps) {
+  const t = useT()
   const card = isCardDieline(props.dieline)
   return (
     <Canvas
       events={safeCanvasEvents}
       camera={{ position: [280, 220, 340], fov: 36, near: 1, far: 8000 }}
       role="img"
-      aria-label={card ? 'มุมมอง 3 มิติของนามบัตร (หมุนดูหน้า-หลังได้)' : 'มุมมอง 3 มิติของกล่องที่กำลังพับ'}
+      aria-label={card ? t('มุมมอง 3 มิติของนามบัตร (หมุนดูหน้า-หลังได้)', '3D view of the business card (rotate to see front and back)') : t('มุมมอง 3 มิติของกล่องที่กำลังพับ', '3D view of the box folding')}
     >
       {!props.transparentBackground && <color attach="background" args={['#ffffff']} />}
       <SceneLighting mode={props.lightMode ?? 'soft'} />

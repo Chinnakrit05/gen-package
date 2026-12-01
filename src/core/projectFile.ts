@@ -85,32 +85,33 @@ export type ImportResult =
   | { ok: true; project: Project; warnings: string[] }
   | { ok: false; error: string }
 
-export function parseProjectFile(text: string): ImportResult {
+export function parseProjectFile(text: string, lang: 'th' | 'en' = 'th'): ImportResult {
+  const M = (th: string, en: string) => (lang === 'en' ? en : th)
   let data: unknown
   try {
     data = JSON.parse(text)
   } catch {
-    return { ok: false, error: 'ไฟล์นี้ไม่ใช่ JSON ที่ถูกต้อง' }
+    return { ok: false, error: M('ไฟล์นี้ไม่ใช่ JSON ที่ถูกต้อง', 'This file is not valid JSON') }
   }
   if (typeof data !== 'object' || data === null) {
-    return { ok: false, error: 'โครงสร้างไฟล์ไม่ถูกต้อง' }
+    return { ok: false, error: M('โครงสร้างไฟล์ไม่ถูกต้อง', 'The file structure is invalid') }
   }
   const o = data as Record<string, unknown>
   if (o.app !== APP_TAG) {
-    return { ok: false, error: 'ไม่ใช่ไฟล์งานของ gen-package' }
+    return { ok: false, error: M('ไม่ใช่ไฟล์งานของ gen-package', 'This is not a gen-package project file') }
   }
   const ver = Number(o.schemaVersion)
   if (!Number.isFinite(ver) || ver > PROJECT_FILE_VERSION) {
     return {
       ok: false,
-      error: `ไฟล์นี้มาจากเวอร์ชันใหม่กว่า (schema ${o.schemaVersion}) — อัปเดตแอปก่อนนำเข้า`,
+      error: M(`ไฟล์นี้มาจากเวอร์ชันใหม่กว่า (schema ${o.schemaVersion}) — อัปเดตแอปก่อนนำเข้า`, `This file comes from a newer version (schema ${o.schemaVersion}) — update the app before importing`),
     }
   }
 
   const src = o.project as Record<string, unknown> | undefined
   const p = parseProject(src, 0)
   if (!p) {
-    return { ok: false, error: 'ข้อมูลงานเสียหายหรืออ้างถึงรูปแบบ/วัสดุที่ระบบไม่รู้จัก' }
+    return { ok: false, error: M('ข้อมูลงานเสียหายหรืออ้างถึงรูปแบบ/วัสดุที่ระบบไม่รู้จัก', 'The project data is damaged or refers to an unknown style/material') }
   }
 
   // parseProject ซ่อมค่าที่ผิดเงียบ ๆ (clamp ขนาดให้อยู่ในช่วง, ตัด history ที่ยาวเกิน)
@@ -122,11 +123,11 @@ export function parseProjectFile(text: string): ImportResult {
     (k) => Number.isFinite(Number(srcSpec[k])) && Number(srcSpec[k]) !== p.live[k],
   )
   if (clamped.length) {
-    warnings.push(`ขนาด ${clamped.join('/')} เกินช่วงที่รองรับ — ปรับให้อยู่ในช่วงแล้ว`)
+    warnings.push(M(`ขนาด ${clamped.join('/')} เกินช่วงที่รองรับ — ปรับให้อยู่ในช่วงแล้ว`, `Size ${clamped.join('/')} was out of range — adjusted to fit`))
   }
   const srcHist = Array.isArray(src?.history) ? src!.history.length : 0
   if (srcHist > p.history.length) {
-    warnings.push(`ประวัติเวอร์ชันยาวเกิน — เก็บ ${p.history.length} เวอร์ชันล่าสุด`)
+    warnings.push(M(`ประวัติเวอร์ชันยาวเกิน — เก็บ ${p.history.length} เวอร์ชันล่าสุด`, `Version history was too long — kept the latest ${p.history.length}`))
   }
 
   // id/updatedAt ใหม่เสมอ แม้ไฟล์จะพก id มา — กันชนกับงานที่เปิดอยู่

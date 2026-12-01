@@ -23,7 +23,9 @@ import { generateRolloverMailer } from './rolloverMailer'
 export interface BoxTemplate {
   id: string
   nameTh: string
+  nameEn: string
   detail: string
+  detailEn: string
   defaults: BoxParams
   tilt: number
   // หมุนแผ่นในระนาบใน 3D (rad, ก่อนเอียง) — ใช้เมื่อ generate หมุนผัง dieline ให้ตรงแบบมาตรฐาน
@@ -39,7 +41,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'tuck-end',
     nameTh: 'กล่องฝาเสียบ (tuck end)',
+    nameEn: 'Straight tuck end box',
     detail: 'เครื่องสำอาง · ยา/อาหารเสริม · ขนม · สินค้าชิ้นเดียวทั่วไป',
+    detailEn: 'Cosmetics · medicine/supplements · snacks · single items',
     defaults: { W: 80, D: 50, H: 120 },
     tilt: 0,
     supportsHandle: true,
@@ -50,7 +54,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'reverse-tuck',
     nameTh: 'กล่องฝาเสียบสลับ (reverse tuck)',
+    nameEn: 'Reverse tuck end box',
     detail: 'ผังมาตรฐานโรงพิมพ์ · ฝาบน-ล่างคนละด้าน · ยา/เครื่องสำอาง/ขนม',
+    detailEn: 'Standard print layout · top and bottom tucks on opposite sides · medicine/cosmetics/snacks',
     defaults: { W: 80, D: 50, H: 120 },
     tilt: 0,
     supportsHandle: true,
@@ -61,7 +67,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'mailer',
     nameTh: 'กล่องไปรษณีย์ฝาพับ (≈FEFCO 0426)',
+    nameEn: 'Mailer box (≈FEFCO 0426)',
     detail: 'ส่งของออนไลน์ · กล่อง subscription · ชุดของฝากหลายชิ้น',
+    detailEn: 'Online shipping · subscription boxes · multi-item gift sets',
     defaults: { W: 200, D: 140, H: 60 }, // กล่องไปรษณีย์ไทยเบอร์ A (14×20×6 ซม.)
     tilt: -Math.PI / 2,
     supportsHandle: true,
@@ -72,7 +80,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'rollover-mailer',
     nameTh: 'กล่องไปรษณีย์ขอบม้วน (rollover mailer)',
+    nameEn: 'Rollover mailer box',
     detail: 'กล่องแบรนด์พรีเมียม · ส่งเสื้อผ้า/เครื่องสำอาง · ของขวัญ',
+    detailEn: 'Premium brand boxes · clothing/cosmetics shipping · gifts',
     defaults: { W: 250, D: 170, H: 90 }, // กล่องไปรษณีย์ไทยเบอร์ B (17×25×9 ซม.)
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -82,7 +92,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'fefco-0427',
     nameTh: 'กล่องไปรษณีย์ฝาล็อก (FEFCO 0427)',
+    nameEn: 'Locking mailer box (FEFCO 0427)',
     detail: 'ส่งหนังสือ/ของหนัก · อีคอมเมิร์ซ · สินค้ากันกระแทก',
+    detailEn: 'Books/heavy items · e-commerce · protective shipping',
     defaults: { W: 200, D: 140, H: 60 }, // กล่องไปรษณีย์ไทยเบอร์ A (14×20×6 ซม.)
     tilt: -Math.PI / 2,
     spin: SPIN_0427,
@@ -94,7 +106,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'fefco-0215',
     nameTh: 'กล่องฝาบนก้นล็อก (FEFCO 0215)',
+    nameEn: 'Tuck top, lock bottom box (FEFCO 0215)',
     detail: 'สินค้ารีเทลวางชั้น · เครื่องสำอาง · ขนม/อาหารแห้ง',
+    detailEn: 'Shelf retail · cosmetics · snacks/dry food',
     defaults: { W: 90, D: 60, H: 150 },
     maxD: 200,
     tilt: 0,
@@ -105,7 +119,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'fefco-0202',
     nameTh: 'กล่องลูกฟูกลิ้นเกย OSC (FEFCO 0202)',
+    nameEn: 'Overlap slotted carton OSC (FEFCO 0202)',
     detail: 'ของหนัก/ทรงสูงแคบ · ขวด · อะไหล่/ชิ้นส่วน',
+    detailEn: 'Heavy/tall narrow items · bottles · spare parts',
     defaults: { W: 120, D: 90, H: 180 },
     tilt: 0,
     supportsHandle: false,
@@ -116,7 +132,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'rsc',
     nameTh: 'กล่องลูกฟูก RSC (FEFCO 0201)',
+    nameEn: 'Regular slotted carton RSC (FEFCO 0201)',
     detail: 'ลังขนส่งทั่วไป · สต็อก/กระจายสินค้า · สินค้าจำนวนมาก',
+    detailEn: 'General shipping cartons · stock/distribution · bulk goods',
     defaults: { W: 300, D: 200, H: 110 }, // กล่องไปรษณีย์ไทยเบอร์ C (20×30×11 ซม.) — ฝาชน RSC
     tilt: 0,
     supportsHandle: false,
@@ -127,7 +145,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'fefco-0217',
     nameTh: 'กล่องหูหิ้วทรงจั่ว (FEFCO 0217)',
+    nameEn: 'Gable carry box (FEFCO 0217)',
     detail: 'เค้ก/เบเกอรี่ · ของฝากถือกลับ · ชุดของขวัญ',
+    detailEn: 'Cakes/bakery · take-home gifts · gift sets',
     defaults: { W: 300, D: 150, H: 180 },
     tilt: 0,
     supportsHandle: false,
@@ -137,7 +157,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'bottle-carrier',
     nameTh: 'กล่องหูหิ้วขวด (bottle carrier)',
+    nameEn: 'Bottle carrier',
     detail: 'ขวดน้ำ/น้ำผลไม้ · เบียร์คราฟท์ · ซอส/เครื่องปรุง (2-6 ขวด)',
+    detailEn: 'Water/juice bottles · craft beer · sauces/condiments (2–6 bottles)',
     defaults: { W: 150, D: 150, H: 230 },
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -147,7 +169,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'sleeve',
     nameTh: 'ปลอกสวม (sleeve)',
+    nameEn: 'Sleeve',
     detail: 'แบนด์รอบกล่องอาหาร · สบู่/เทียนหอม · เซ็ตของขวัญ',
+    detailEn: 'Bands around food boxes · soap/candles · gift sets',
     defaults: { W: 80, D: 50, H: 60 },
     tilt: 0,
     supportsHandle: false,
@@ -157,7 +181,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'lid-box',
     nameTh: 'กล่องฝาครอบ (FEFCO 0300 telescope)',
+    nameEn: 'Telescope lid box (FEFCO 0300)',
     detail: 'ของขวัญพรีเมียม · รองเท้า · เซ็ตเครื่องสำอาง',
+    detailEn: 'Premium gifts · shoes · cosmetic sets',
     defaults: { W: 160, D: 110, H: 70 },
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -167,7 +193,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'slide-box',
     nameTh: 'กล่องฝาสไลด์ (matchbox)',
+    nameEn: 'Slide box (matchbox)',
     detail: 'เครื่องประดับ · ของขวัญชิ้นเล็ก · ช็อกโกแลต/ขนม',
+    detailEn: 'Jewellery · small gifts · chocolate/sweets',
     defaults: { W: 90, D: 120, H: 35 },
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -188,7 +216,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'display-box',
     nameTh: 'กล่องหน้าต่าง (display)',
+    nameEn: 'Window display box',
     detail: 'ของโชว์หน้าร้าน · ฟิกเกอร์/ของสะสม · ของขวัญโชว์สินค้า',
+    detailEn: 'Shop displays · figures/collectibles · show-the-product gifts',
     defaults: { W: 120, D: 60, H: 180 },
     tilt: 0,
     supportsHandle: false,
@@ -198,7 +228,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'hanging-door-box',
     nameTh: 'กล่องแขวนฝาเปิดหน้าแบบบานประตู',
+    nameEn: 'Hanging box with side-opening front lid',
     detail: 'สินค้าหน้าร้าน · มีแผงเจาะรูแขวนด้านบน · เปิดฝาไปด้านข้าง',
+    detailEn: 'Retail · hang-tab panel with a hole on top · lid opens to the side',
     defaults: { W: 84, D: 36, H: 128 },
     tilt: 0,
     supportsHandle: false,
@@ -208,7 +240,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: TAPERED_LID_BOX_ID,
     nameTh: 'กล่องทรงคางหมูฝาพับ',
+    nameEn: 'Tapered box with hinged lid',
     detail: 'กล่องของฝาก · ปากสอบ · ฝาพับติดด้านหลังพร้อมลิ้นเสียบ',
+    detailEn: 'Gift boxes · tapered sides · lid hinged at the back with a tuck flap',
     defaults: { W: 142, D: 54, H: 112 },
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -218,7 +252,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'tray',
     nameTh: 'กล่องถาด (open tray)',
+    nameEn: 'Open tray',
     detail: 'ถาดอาหาร/เบเกอรี่ · ดิสเพลย์หน้าร้าน · ลิ้นชักคู่ปลอกสวม',
+    detailEn: 'Food/bakery trays · shop displays · drawer for a sleeve',
     defaults: { W: 160, D: 110, H: 40 },
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -229,7 +265,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'gable',
     nameTh: 'กล่องหูหิ้วทรงจั่ว (gable)',
+    nameEn: 'Gable carry box',
     detail: 'เบเกอรี่/ขนม · อาหารถือกลับ · ชุดของขวัญ',
+    detailEn: 'Bakery/snacks · takeaway food · gift sets',
     defaults: { W: 200, D: 100, H: 120 },
     tilt: 0,
     supportsHandle: false,
@@ -240,7 +278,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'card',
     nameTh: 'นามบัตร (business card)',
+    nameEn: 'Business card',
     detail: 'นามบัตร · การ์ดสะสม · คูปอง/การ์ดเชิญ',
+    detailEn: 'Business cards · collectible cards · coupons/invitations',
     defaults: { W: 90, D: 55, H: 55 }, // นามบัตรขนาดที่โรงพิมพ์ไทยใช้ 9×5.5 ซม.
     tilt: 0,
     supportsHandle: false,
@@ -250,7 +290,9 @@ export const TEMPLATES: BoxTemplate[] = [
   {
     id: 'sticker',
     nameTh: 'สติกเกอร์ไดคัท (die-cut sticker)',
+    nameEn: 'Die-cut sticker',
     detail: 'ฉลากสินค้า · โลโก้แบรนด์ · สติกเกอร์ตกแต่ง',
+    detailEn: 'Product labels · brand logos · decorative stickers',
     defaults: { W: 60, D: 60, H: 60 },
     tilt: 0,
     supportsHandle: false,

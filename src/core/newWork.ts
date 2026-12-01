@@ -13,8 +13,8 @@ export interface NewWorkTarget {
   pouchStyle?: PouchStyle
 }
 
-export function freshProjectFor(n: number, target: NewWorkTarget): Project {
-  const p = freshProject(n)
+export function freshProjectFor(n: number, target: NewWorkTarget, prefix?: string): Project {
+  const p = freshProject(n, prefix)
   const mat = getMaterial(target.materialId)
   const kind = packKind(mat)
   const tp = getTemplate(target.template)

@@ -6,6 +6,7 @@ export interface Preset {
   id: string
   cat: 'badge' | 'ribbon' | 'icon'
   nameTh: string
+  nameEn: string
   aspect: number // กว้าง/สูง ของดีไซน์
   svg: (color: string) => string
 }
@@ -54,6 +55,7 @@ export const PRESETS: Preset[] = [
     id: 'badge-burst',
     cat: 'badge',
     nameTh: 'ตราแฉก',
+    nameEn: 'Starburst badge',
     aspect: 1,
     svg: (c) =>
       wrap(
@@ -67,6 +69,7 @@ export const PRESETS: Preset[] = [
     id: 'badge-seal',
     cat: 'badge',
     nameTh: 'ตรากลม',
+    nameEn: 'Round badge',
     aspect: 1,
     svg: (c) =>
       wrap(
@@ -81,6 +84,7 @@ export const PRESETS: Preset[] = [
     id: 'badge-shield',
     cat: 'badge',
     nameTh: 'โล่',
+    nameEn: 'Shield',
     aspect: 100 / 112,
     svg: (c) =>
       wrap(
@@ -94,6 +98,7 @@ export const PRESETS: Preset[] = [
     id: 'badge-sale',
     cat: 'badge',
     nameTh: 'ป้ายเซล',
+    nameEn: 'Sale tag',
     aspect: 1,
     svg: (c) =>
       wrap(
@@ -107,6 +112,7 @@ export const PRESETS: Preset[] = [
     id: 'ribbon-banner',
     cat: 'ribbon',
     nameTh: 'แบนเนอร์',
+    nameEn: 'Banner',
     aspect: 200 / 62,
     svg: (c) =>
       wrap(
@@ -123,6 +129,7 @@ export const PRESETS: Preset[] = [
     id: 'ribbon-corner',
     cat: 'ribbon',
     nameTh: 'ริบบิ้นมุม',
+    nameEn: 'Corner ribbon',
     aspect: 1,
     svg: (c) =>
       wrap(
@@ -137,6 +144,7 @@ export const PRESETS: Preset[] = [
     id: 'ribbon-tag',
     cat: 'ribbon',
     nameTh: 'ป้ายห้อย',
+    nameEn: 'Hang tag',
     aspect: 120 / 68,
     svg: (c) =>
       wrap(
@@ -151,6 +159,7 @@ export const PRESETS: Preset[] = [
     id: 'icon-star',
     cat: 'icon',
     nameTh: 'ดาว',
+    nameEn: 'Star',
     aspect: 1,
     svg: (c) => wrap(100, 100, `<path d="${burst(5, 48, 20)}" fill="${c}"/>`),
   },
@@ -158,6 +167,7 @@ export const PRESETS: Preset[] = [
     id: 'icon-leaf',
     cat: 'icon',
     nameTh: 'ใบไม้',
+    nameEn: 'Leaf',
     aspect: 1,
     svg: (c) =>
       wrap(
@@ -171,6 +181,7 @@ export const PRESETS: Preset[] = [
     id: 'icon-heart',
     cat: 'icon',
     nameTh: 'หัวใจ',
+    nameEn: 'Heart',
     aspect: 100 / 90,
     svg: (c) =>
       wrap(100, 90, `<path d="M50 84 C6 52 10 18 34 18 C44 18 50 26 50 30 C50 26 56 18 66 18 C90 18 94 52 50 84 Z" fill="${c}"/>`),
@@ -178,8 +189,8 @@ export const PRESETS: Preset[] = [
 ]
 
 export const presetById = (id: string): Preset | undefined => PRESETS.find((p) => p.id === id)
-export const PRESET_CATS: { id: Preset['cat']; nameTh: string }[] = [
-  { id: 'badge', nameTh: 'ตรา' },
-  { id: 'ribbon', nameTh: 'ริบบิ้น' },
-  { id: 'icon', nameTh: 'ไอคอน' },
+export const PRESET_CATS: { id: Preset['cat']; nameTh: string; nameEn: string }[] = [
+  { id: 'badge', nameTh: 'ตรา', nameEn: 'Badges' },
+  { id: 'ribbon', nameTh: 'ริบบิ้น', nameEn: 'Ribbons' },
+  { id: 'icon', nameTh: 'ไอคอน', nameEn: 'Icons' },
 ]

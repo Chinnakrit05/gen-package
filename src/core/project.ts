@@ -197,10 +197,11 @@ export function parseProject(v: unknown, idx: number): Project | null {
   }
 }
 
-export function freshProject(n: number): Project {
+// prefix = คำนำหน้าชื่องานอัตโนมัติตามภาษา UI ('งาน' / 'Project')
+export function freshProject(n: number, prefix = 'งาน'): Project {
   return {
     id: crypto.randomUUID(),
-    name: `งาน ${n}`,
+    name: `${prefix} ${n}`,
     updatedAt: Date.now(),
     live: { ...DEFAULT_SPEC },
     qty: DEFAULT_QTY,

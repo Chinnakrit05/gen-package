@@ -62,7 +62,7 @@ export const QUICK_ADJUSTS = [
   { label: 'โชว์ของข้างใน', labelEn: 'Show the product', prompt: 'อยากให้มองเห็นสินค้าข้างในกล่อง' },
   { label: 'แข็งแรงส่งไปรษณีย์', labelEn: 'Sturdy for shipping', prompt: 'ต้องส่งไปรษณีย์ ให้ทนแรงกระแทก' },
 ]
-const STYLE_CHIPS = ['อบอุ่น', 'พรีเมียม', 'มินิมอล', 'สดใส', 'ธรรมชาติ']
+const STYLE_CHIPS: [string, string][] = [['อบอุ่น', 'warm'], ['พรีเมียม', 'premium'], ['มินิมอล', 'minimal'], ['สดใส', 'bright'], ['ธรรมชาติ', 'natural']]
 const MAX_REFS = 3
 // ลำดับงานของ AI ออกแบบหน้าตา ตามเวลาที่ผ่านไป (โดยประมาณ — server ไม่ได้สตรีมความคืบหน้า)
 const ART_PHASES: { at: number; th: string; en: string }[] = [
@@ -625,9 +625,10 @@ export function CopilotDrawer({
         )}
         {artworkOn && (
           <div className="cp-chiprow">
-            {STYLE_CHIPS.map((s) => (
-              <button key={s} type="button" disabled={!!busy} onClick={() => setText((v) => (v.includes(s) ? v : `${v.trim()} ${t('สไตล์', 'style')} ${s}`.trim()))}>{s}</button>
-            ))}
+            {STYLE_CHIPS.map(([th, en]) => {
+              const s = t(th, en)
+              return <button key={th} type="button" disabled={!!busy} onClick={() => setText((v) => (v.includes(s) ? v : t(`${v.trim()} สไตล์ ${s}`, `${v.trim()} ${s} style`).trim()))}>{s}</button>
+            })}
             {artwork && artwork.existingCount > 0 && (
               <label className="cp-switch">
                 <input type="checkbox" checked={artMode === 'append'} disabled={!!busy} onChange={(e) => setArtMode(e.target.checked ? 'append' : 'replace')} />

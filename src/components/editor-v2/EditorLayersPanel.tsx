@@ -5,7 +5,7 @@ import {
   layerRows, selectionBounds, transformSelection, withTextW,
   type AlignMode, type Deco,
 } from '../../core/artwork'
-import { useT } from '../../i18n'
+import { useLang, useT } from '../../i18n'
 import gripIcon from '../../assets/editor-v2/layers/6ec36.svg'
 import visibleIcon from '../../assets/editor-v2/layers/6d2bd.svg'
 import unlockedIcon from '../../assets/editor-v2/layers/0ff7c.svg'
@@ -62,6 +62,7 @@ const STACK_ACTIONS = [
 
 export function EditorLayersPanel(props: EditorLayersPanelProps) {
   const t = useT()
+  const lang = useLang()
   const [tab, setTab] = useState<'layers' | 'position' | 'size'>('layers')
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const [dropId, setDropId] = useState<string | null>(null)
@@ -175,7 +176,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
               </button>
             </li>
             const deco = row.d
-            const label = decoLabel(deco)
+            const label = decoLabel(deco, lang)
             const chosen = props.selectedIds.includes(deco.id)
             const groupIds = new Set(expandGroups(props.decos, [deco.id]))
             const groupLocked = props.decos.some((item) => groupIds.has(item.id) && item.locked)
@@ -301,8 +302,9 @@ function LayerNumber({ value, label, disabled, min, id, onCommit }: {
 
 function LayerName({ deco, disabled, selected, onSelect, onRename }: Pick<EditorLayersPanelProps, 'onSelect' | 'onRename'> & { deco: Deco; disabled: boolean; selected: boolean }) {
   const t = useT()
+  const lang = useLang()
   const [renaming, setRenaming] = useState(false)
-  const label = decoLabel(deco)
+  const label = decoLabel(deco, lang)
   return renaming ? <input className="v2-layer-name-edit" aria-label={t('ชื่อเลเยอร์', 'Layer name')} maxLength={40} disabled={disabled}
     defaultValue={deco.name ?? ''} placeholder={label} autoFocus onFocus={(event) => event.currentTarget.select()}
     onBlur={(event) => { if (renaming && !disabled) { onRename(deco.id, event.currentTarget.value); setRenaming(false) } }}

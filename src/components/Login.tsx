@@ -1,6 +1,8 @@
 // หน้าเข้าสู่ระบบของ PackIt — โมเดิร์นมินิมอลตามธีมเดิม
 // local demo ใช้ callback จำลอง ส่วน cloud mode ส่งต่อให้ Supabase OAuth adapter
 
+import { useT } from '../i18n'
+
 // โลโก้กล่องทรงไอโซเมตริก สื่อถึงงานบรรจุภัณฑ์ (หน้ารายการงานใช้ด้วย)
 export function PackItMark() {
   return (
@@ -62,6 +64,7 @@ export function Login({
   // ลิงก์ไปหน้าแพ็กเกจและราคา (cloud) — ไม่ส่ง = ไม่แสดง
   onShowPricing?: () => void
 }) {
+  const t = useT()
   return (
     <div className="login-screen">
       <div className="login-card">
@@ -71,27 +74,27 @@ export function Login({
           </span>
           <span className="login-name">PackIt</span>
         </div>
-        <h1 className="login-title">ยินดีต้อนรับ</h1>
+        <h1 className="login-title">{t('ยินดีต้อนรับ', 'Welcome')}</h1>
         <p className="login-sub">
-          ออกแบบบรรจุภัณฑ์ 3D พร้อม blueprint การพับ
+          {t('ออกแบบบรรจุภัณฑ์ 3D พร้อม blueprint การพับ', 'Design 3D packaging with a folding blueprint')}
           <br />
-          {mode === 'local' ? 'เริ่มออกแบบได้ทันที ไม่ต้องเข้าสู่ระบบ' : 'เข้าสู่ระบบเพื่อเริ่มงานของคุณ'}
+          {mode === 'local' ? t('เริ่มออกแบบได้ทันที ไม่ต้องเข้าสู่ระบบ', 'Start designing right away — no sign-in needed') : t('เข้าสู่ระบบเพื่อเริ่มงานของคุณ', 'Sign in to start your work')}
         </p>
         <button className="google-btn" onClick={onLogin} disabled={busy}>
           {mode === 'cloud' && <GoogleG />}
-          <span>{busy ? 'กำลังเชื่อมต่อ…' : mode === 'local' ? 'เริ่มใช้งานบนเครื่องนี้' : 'เข้าสู่ระบบด้วย Google'}</span>
+          <span>{busy ? t('กำลังเชื่อมต่อ…', 'Connecting…') : mode === 'local' ? t('เริ่มใช้งานบนเครื่องนี้', 'Start on this device') : t('เข้าสู่ระบบด้วย Google', 'Sign in with Google')}</span>
         </button>
         {error && <p className="login-fine" role="alert">{error}</p>}
         <p className="login-fine">{finePrint ?? (mode === 'local'
-          ? 'งานบันทึกในเบราว์เซอร์นี้เท่านั้น · ไม่เชื่อมบัญชีหรือข้อมูล Cloud'
-          : 'เข้าสู่ระบบอย่างปลอดภัยผ่าน Google')}</p>
+          ? t('งานบันทึกในเบราว์เซอร์นี้เท่านั้น · ไม่เชื่อมบัญชีหรือข้อมูล Cloud', 'Work is saved in this browser only · no account or cloud data')
+          : t('เข้าสู่ระบบอย่างปลอดภัยผ่าน Google', 'Sign in securely with Google'))}</p>
         {onShowPricing && (
           <button type="button" className="login-pricing" onClick={onShowPricing}>
-            ดูแพ็กเกจและราคา →
+            {t('ดูแพ็กเกจและราคา →', 'See plans & pricing →')}
           </button>
         )}
       </div>
-      <p className="login-footer">PackIt · เครื่องมือสร้างแพ็กเกจแบบพารามิเตอร์</p>
+      <p className="login-footer">PackIt · {t('เครื่องมือสร้างแพ็กเกจแบบพารามิเตอร์', 'parametric packaging maker')}</p>
     </div>
   )
 }

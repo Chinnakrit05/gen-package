@@ -36,7 +36,7 @@ describe('fitGrid', () => {
 })
 
 describe('computeImposition', () => {
-  const sheet: Sheet = { id: 't', nameTh: 'ทดสอบ', w: 100, h: 200 }
+  const sheet: Sheet = { id: 't', nameTh: 'ทดสอบ', nameEn: 'Test', w: 100, h: 200 }
 
   it('เลือกทิศที่ได้จำนวนมากกว่า (หมุน 90°)', () => {
     // ชิ้น 90×40 บนแผ่น 100×200 ขอบ 0 ร่อง 0:

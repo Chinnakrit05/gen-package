@@ -1060,21 +1060,23 @@ export function makeTextEl(dieline: Dieline, text: string): TextEl {
 }
 
 // ชื่อที่โชว์ในแผงเลเยอร์ — ใช้ชื่อที่ตั้งเองก่อน ไม่งั้น fallback ตามชนิด
-export function decoLabel(e: Deco): string {
+export function decoLabel(e: Deco, lang: 'th' | 'en' = 'th'): string {
+  const en = lang === 'en'
   if (e.name && e.name.trim()) return e.name
-  if (e.type === 'image') return 'รูป'
-  if (e.type === 'text') return e.text || 'ข้อความ'
-  if (e.type === 'nutrition') return 'ตารางโภชนาการ'
-  if (e.type === 'path') return e.closed ? 'รูปวาด' : 'เส้นวาด'
-  const names: Record<ShapeKind, string> = {
-    rect: 'สี่เหลี่ยม',
-    ellipse: 'วงกลม',
-    line: 'เส้น',
-    triangle: 'สามเหลี่ยม',
-    polygon: 'หลายเหลี่ยม',
-    star: 'ดาว',
+  if (e.type === 'image') return en ? 'Image' : 'รูป'
+  if (e.type === 'text') return e.text || (en ? 'Text' : 'ข้อความ')
+  if (e.type === 'nutrition') return en ? 'Nutrition table' : 'ตารางโภชนาการ'
+  if (e.type === 'path') return e.closed ? (en ? 'Drawn shape' : 'รูปวาด') : (en ? 'Drawn line' : 'เส้นวาด')
+  const names: Record<ShapeKind, [string, string]> = {
+    rect: ['สี่เหลี่ยม', 'Rectangle'],
+    ellipse: ['วงกลม', 'Ellipse'],
+    line: ['เส้น', 'Line'],
+    triangle: ['สามเหลี่ยม', 'Triangle'],
+    polygon: ['หลายเหลี่ยม', 'Polygon'],
+    star: ['ดาว', 'Star'],
   }
-  return names[e.shape] ?? 'รูปทรง'
+  const n = names[e.shape]
+  return n ? n[en ? 1 : 0] : en ? 'Shape' : 'รูปทรง'
 }
 
 export function makeShapeEl(dieline: Dieline, shape: ShapeKind): ShapeEl {
