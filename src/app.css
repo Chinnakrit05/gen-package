@@ -2107,8 +2107,6 @@ button[aria-disabled='true'] {
   display: flex;
   /* พื้นที่วาด blueprint เป็นสีขาวเสมอ (กระดาษพิมพ์) — คงขาวแม้ dark mode เพื่อให้สีลายอ่านตรง */
   background: #ffffff;
-  /* สีพื้นเดียวกันวาดซ้ำเป็นชั้นล่างสุดใน SVG — เส้นไกด์ (mix-blend-mode difference) กลับสีจากพื้นนี้ได้ */
-  --bp-backdrop: #ffffff;
 }
 .dieline-svg {
   flex: 1;

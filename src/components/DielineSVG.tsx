@@ -1588,24 +1588,11 @@ export const DielineSVG = memo(function DielineSVG({
 
   const guideTitle = t('ลากเพื่อย้าย — ลากออกนอกแผ่นหรือไปที่ถังขยะเพื่อลบ', 'Drag to move — drag off the sheet or onto the bin to delete')
   const guideCursor = (axis: 'x' | 'y') => (guideVerticalOnScreen(axis) ? 'ew-resize' : 'ns-resize')
-  // เส้นไกด์ปรับตามพื้นข้างใต้ทีละจุด (ผู้ใช้ขอ 2 ธ.ค. 2026): เส้นขาว + mix-blend-mode difference = กลับสีพื้น
-  // → บนลาย/พื้นสว่างเป็นเส้นเข้ม บนพื้นมืดเป็นเส้นสว่าง (เดิมฟ้า #0aa5c9 หายบนพื้นฟ้า/เข้ม);
-  // พื้นเทากลาง (~#808080) กลับสีแล้วได้เทาเท่าเดิม → ขนาบเส้นเทา difference สองข้าง (บนเทากลางกลายเป็นดำ = เส้นคู่,
-  // บนพื้นอื่นเป็นขอบจาง) เส้นจึงไม่หายบนพื้นสีใด; ลากเข้าเขตลบ = แดงทึบไม่กลับสี
-  const guideHotFor = (id: string) => !!guideBin?.hot && guideDrag.current?.id === id
-  const guideStroke = (id: string, x1: number, y1: number, x2: number, y2: number, vertical: boolean) => {
-    if (guideHotFor(id)) return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={DEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-    const o = hpx(0.75) // เส้นขนาบบาง 0.5px ชิดเส้นหลัก (เดิม 1px ห่าง 1px — รวม ~3px หนาเกิน ผู้ใช้ขอให้บางลง)
-    const [dx, dy] = vertical ? [o, 0] : [0, o]
-    const blend = { mixBlendMode: 'difference' as const }
-    return (
-      <>
-        <line x1={x1 - dx} y1={y1 - dy} x2={x2 - dx} y2={y2 - dy} stroke="#808080" strokeWidth={0.5} vectorEffect="non-scaling-stroke" style={blend} />
-        <line x1={x1 + dx} y1={y1 + dy} x2={x2 + dx} y2={y2 + dy} stroke="#808080" strokeWidth={0.5} vectorEffect="non-scaling-stroke" style={blend} />
-        <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ffffff" strokeWidth={1} vectorEffect="non-scaling-stroke" style={blend} />
-      </>
-    )
-  }
+  // เส้นไกด์สีฟ้าเดิม เส้นเดี่ยวบาง (ลองแบบกลับสีตามพื้นแล้ว ผู้ใช้ให้คืนสีเดิม — หนาเกิน 2 ธ.ค. 2026); ลากเข้าเขตลบ = แดง
+  const guideStroke = (id: string, x1: number, y1: number, x2: number, y2: number) => (
+    <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={guideBin?.hot && guideDrag.current?.id === id ? DEL_COLOR : GUIDE_COLOR}
+      strokeWidth={0.7} vectorEffect="non-scaling-stroke" />
+  )
   const guideHandlers = (g: { id: string; axis: 'x' | 'y' }) => ({
     onPointerDown: (e: React.PointerEvent) => startGuideDrag(e, g),
   })
@@ -1783,9 +1770,6 @@ export const DielineSVG = memo(function DielineSVG({
       onPointerUpCapture={pinchUp}
       onPointerCancelCapture={pinchUp}
     >
-      {/* พื้นทึบสีเดียวกับพื้นหลัง canvas (--bp-backdrop) — ให้เส้นไกด์แบบกลับสี (difference) มีพื้นให้กลับบนที่ว่างนอกแผ่น
-          (ไม่มี = SVG โปร่งใส เส้นออกมาขาวบนพื้นสว่างจนมองไม่เห็น) */}
-      <rect x={-50000} y={-50000} width={100000} height={100000} style={{ fill: 'var(--bp-backdrop, #ffffff)' }} pointerEvents="none" />
       {/* rotor: หมุนเนื้อหาทั้งหมดรอบจุดกึ่งกลางแผ่น (พิกัดแผ่นคลี่ไม่เปลี่ยน — toSheet ถอดหมุนให้) */}
       <g transform={rot ? `rotate(${rot} ${dieline.width / 2} ${dieline.height / 2})` : undefined}>
       <rect ref={sheetBoxRef} x={0} y={0} width={dieline.width} height={dieline.height} fill="none" stroke="none" pointerEvents="none" />
@@ -2280,7 +2264,7 @@ export const DielineSVG = memo(function DielineSVG({
         g.axis === 'x' ? (
           <g key={g.id} className="guide" {...guideHandlers(g)}>
             <title>{guideTitle}</title>
-            {guideStroke(g.id, g.pos, -pad, g.pos, dieline.height + pad, true)}
+            {guideStroke(g.id, g.pos, -pad, g.pos, dieline.height + pad)}
             <line x1={g.pos} y1={-pad} x2={g.pos} y2={dieline.height + pad} stroke="transparent" strokeWidth={10} vectorEffect="non-scaling-stroke" style={{ cursor: guideCursor(g.axis) }} />
             {guideDrag.current?.id === g.id && (
               <text
@@ -2299,7 +2283,7 @@ export const DielineSVG = memo(function DielineSVG({
         ) : (
           <g key={g.id} className="guide" {...guideHandlers(g)}>
             <title>{guideTitle}</title>
-            {guideStroke(g.id, -pad, g.pos, dieline.width + pad, g.pos, false)}
+            {guideStroke(g.id, -pad, g.pos, dieline.width + pad, g.pos)}
             <line x1={-pad} y1={g.pos} x2={dieline.width + pad} y2={g.pos} stroke="transparent" strokeWidth={10} vectorEffect="non-scaling-stroke" style={{ cursor: guideCursor(g.axis) }} />
             {guideDrag.current?.id === g.id && (
               <text
