@@ -22,8 +22,8 @@ export function EditorRail({ active, onSelect, copilotOpen, onCopilot, copilotTi
   return (
     <nav className="v2-rail" aria-label={t('เครื่องมือออกแบบ', 'Design tools')}>
       <div className="v2-rail-top">{items.map(([id, label, src]) => (
-        <button key={id} type="button" aria-label={label} title={label} aria-pressed={active === id} onClick={() => onSelect(id)}>
-          <img src={src} alt="" />{active === id && <span>{label}</span>}
+        <button key={id} type="button" aria-label={label} title={label} aria-pressed={!copilotOpen && active === id} onClick={() => onSelect(id)}>
+          <img src={src} alt="" />{!copilotOpen && active === id && <span>{label}</span>}
         </button>
       ))}
         {onCopilot && <button type="button" className="v2-rail-copilot" aria-label="Copilot" title={copilotTitle ?? t('เปิดแผง Copilot', 'Open Copilot')}

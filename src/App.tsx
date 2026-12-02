@@ -1937,6 +1937,7 @@ export default function App({
     try { localStorage.setItem(EDITOR_VERSION_KEY, version) } catch { /* usable without storage */ }
   }
   const chooseV2Tool = (tool: EditorTool) => {
+    setCopilotOpen(false) // V2: Copilot ใช้แผงซ้ายเดียวกับเครื่องมือ — เลือกเครื่องมืออื่น = ปิด Copilot
     setV2Tool(tool)
     setV2PanelClosed(false)
     setModelLightsOpen(false)
@@ -4560,6 +4561,41 @@ export default function App({
     })
   }
 
+  // แผง Copilot: V1 = ด้านขวา (drawer), V2 = แทนเนื้อหาแผงซ้ายเมื่อกดปุ่ม Copilot ในแถบซ้าย (panel)
+  const renderCopilot = (variant: 'drawer' | 'panel') => (
+          <CopilotDrawer
+            variant={variant}
+            open
+            onClose={() => setCopilotOpen(false)}
+            current={{ template: templateId, materialId, W, D, H, handle }}
+            hasDesign={history.length > 0}
+            onApplySpec={applySpec}
+            requestSpec={cloud?.requestAiSpec}
+            historySource={cloud}
+            artwork={dieline ? {
+              dieline, kind, template: templateId, materialId, box: { W, D, H }, fillColor, existingCount: decos.length,
+              anchorRegions: artworkAnchorPanels, hexFaceWidth, onApply: applyAiArtwork,
+              request: cloud?.requestAiArtwork, prepareImages: cloud ? rasterizeArtworkImages : undefined,
+            } : null}
+            lastSnapshotId={artCurrentId}
+            onOpenStage={() => setStageOpen(true)}
+            onLoadingChange={setAiBusy}
+            allowApiKey={!cloud}
+            credits={cloud && entitlementsStatus === 'ready' ? gateCredits : undefined}
+            blockedReason={aiBlockedReason}
+            onBlocked={() => setPricingOpen(true)}
+            // ช่วงพัฒนา: เลือกรุ่น AI + ดูโทเคน/ค่าใช้จ่าย — local เปิดเสมอ, cloud ตามที่ server บอก (production ปิด)
+            modelChoice={cloud ? entitlements?.aiModelChoice === true : true}
+            onError={(code) => {
+              // server บอกว่าเครดิตหมด (ฝั่ง client อาจยังเห็นเครดิตค้าง) — ซิงก์สิทธิ์แล้วให้ดูแพ็กเกจ ไม่ใช่ paywall รายแบบ
+              if (code === 'AI_CREDITS_EXHAUSTED' && cloud) {
+                void cloud.refreshEntitlements()
+                setPricingOpen(true)
+              }
+            }}
+          />
+  )
+
   return (
     <LangCtx.Provider value={lang}>
     <div className={`app${isV2 ? ' editor-v2' : ''}${v2Model ? ' v2-model-workspace' : ''}${isV2 && v2PanelClosed && !readOnly ? ' v2-panel-closed' : ''}${readOnly ? ' editor-readonly' : ''}`} data-editor-version={editorVersion}>
@@ -4755,9 +4791,10 @@ export default function App({
       {readOnly && <div className="readonly-banner" role="status">{t('พื้นที่งานนี้คุณดูได้อย่างเดียว', 'You have view-only access to this workspace')}</div>}
       <div className="body">
         {isV2 && !readOnly && <EditorRail active={sideTab === 'design' ? 'model' : sideTab === 'export' ? 'export' : v2Tool} onSelect={chooseV2Tool}
-          copilotOpen={copilotOpen} onCopilot={() => setCopilotOpen((v) => !v)}
+          copilotOpen={copilotOpen} onCopilot={() => { setCopilotOpen((v) => !v); setV2PanelClosed(false) }}
           copilotTitle={aiBlockedReason ? `${t('เปิดแผง Copilot', 'Open Copilot')} — ${aiBlockedReason}` : undefined} />}
-        <aside ref={asideRef} className={isV2 ? 'v2-panel' : undefined} data-tool={readOnly ? sideTab : isV2 ? v2Tool : undefined}>
+        <aside ref={asideRef} className={isV2 ? `v2-panel${copilotOpen && !readOnly ? ' copilot-on' : ''}` : undefined} data-tool={readOnly ? sideTab : isV2 ? v2Tool : undefined}>
+          {isV2 && !readOnly && copilotOpen && renderCopilot('panel')}
           {(!isV2 || readOnly) && renderStepTabs('aside-tabbar')}
           {isV2 && !readOnly && <button type="button" className="v2-panel-close" aria-label={t('ซ่อนแผงเครื่องมือ', 'Hide tools panel')} onClick={() => setV2PanelClosed(true)}>×</button>}
           {canPreviewLegacyArtwork && sideTab !== 'export' && (
@@ -7706,38 +7743,8 @@ export default function App({
             )}
           </div>
         </main>
-        {copilotOpen && (
-          <CopilotDrawer
-            open
-            onClose={() => setCopilotOpen(false)}
-            current={{ template: templateId, materialId, W, D, H, handle }}
-            hasDesign={history.length > 0}
-            onApplySpec={applySpec}
-            requestSpec={cloud?.requestAiSpec}
-            historySource={cloud}
-            artwork={dieline ? {
-              dieline, kind, template: templateId, materialId, box: { W, D, H }, fillColor, existingCount: decos.length,
-              anchorRegions: artworkAnchorPanels, hexFaceWidth, onApply: applyAiArtwork,
-              request: cloud?.requestAiArtwork, prepareImages: cloud ? rasterizeArtworkImages : undefined,
-            } : null}
-            lastSnapshotId={artCurrentId}
-            onOpenStage={() => setStageOpen(true)}
-            onLoadingChange={setAiBusy}
-            allowApiKey={!cloud}
-            credits={cloud && entitlementsStatus === 'ready' ? gateCredits : undefined}
-            blockedReason={aiBlockedReason}
-            onBlocked={() => setPricingOpen(true)}
-            // ช่วงพัฒนา: เลือกรุ่น AI + ดูโทเคน/ค่าใช้จ่าย — local เปิดเสมอ, cloud ตามที่ server บอก (production ปิด)
-            modelChoice={cloud ? entitlements?.aiModelChoice === true : true}
-            onError={(code) => {
-              // server บอกว่าเครดิตหมด (ฝั่ง client อาจยังเห็นเครดิตค้าง) — ซิงก์สิทธิ์แล้วให้ดูแพ็กเกจ ไม่ใช่ paywall รายแบบ
-              if (code === 'AI_CREDITS_EXHAUSTED' && cloud) {
-                void cloud.refreshEntitlements()
-                setPricingOpen(true)
-              }
-            }}
-          />
-        )}
+        {/* V1: Copilot เป็นแผงด้านขวา; V2 อยู่ในแผงซ้าย (ดู aside) */}
+        {copilotOpen && !isV2 && renderCopilot('drawer')}
         {switchGuard && (
           <SwitchGuardModal variant={isV2 ? 'v2-switch' : 'v1'}
             onConfirm={() => startNewWork(switchGuard)}

@@ -3,7 +3,7 @@
 //   artwork = ออกแบบหน้าตาบน template ปัจจุบัน (src/core/aiArtwork + /api/ai-artwork) — local dev ก่อน (cloud ยังไม่มี)
 // ผลลัพธ์ทุกแบบถูก "วางลงงานทันที" (undo ได้) แล้วโชว์เป็นการ์ดในบทสนทนา; ผล artwork เก็บเป็น snapshot ให้เปิดดู/สลับบนเวที 3D
 import { useEffect, useRef, useState } from 'react'
-import { History } from 'lucide-react'
+import { ArrowUp, ChevronLeft, ChevronRight, History, Image as ImageIcon, MoreVertical } from 'lucide-react'
 import { AI_MODEL_CHOICES, aiModelLabel, isAiModelChoice, type AiModelChoice, type AiUsageReport } from '../../shared/contracts/aiModels'
 import { requestArtworkPlan, requestBoxSpec, type AiBoxSpec, type ArtworkImageInput, type ArtworkRequestInput, type CurrentSpec } from '../core/ai'
 import { approxThb, formatUsd, modelPriceLabel, usageRows } from '../core/aiUsage'
@@ -15,6 +15,7 @@ import { useT } from '../i18n'
 import { ApiClientError } from '../services/api/client'
 import { AiHistoryPanel, type AiHistorySource } from './AiHistoryPanel'
 import { toRefImage, type RefImage } from './refImage'
+import { imgCreditCoin } from './editor-v2/assets'
 
 export type CopilotMode = 'spec' | 'artwork'
 
@@ -62,7 +63,13 @@ export const QUICK_ADJUSTS = [
   { label: 'โชว์ของข้างใน', labelEn: 'Show the product', prompt: 'อยากให้มองเห็นสินค้าข้างในกล่อง' },
   { label: 'แข็งแรงส่งไปรษณีย์', labelEn: 'Sturdy for shipping', prompt: 'ต้องส่งไปรษณีย์ ให้ทนแรงกระแทก' },
 ]
-const STYLE_CHIPS: [string, string][] = [['อบอุ่น', 'warm'], ['พรีเมียม', 'premium'], ['มินิมอล', 'minimal'], ['สดใส', 'bright'], ['ธรรมชาติ', 'natural']]
+const STYLE_CHIPS: [string, string][] = [['สดใส', 'bright'], ['อบอุ่น', 'warm'], ['เรียบง่าย', 'minimal'], ['พรีเมียม', 'premium'], ['ธรรมชาติ', 'natural']]
+// แผง Copilot แบบแถบซ้าย (V2): ระดับงาน Basic/Quality/Detailed = รุ่น AI (โชว์เมื่อเลือกรุ่นได้ — production ปิด)
+const QUALITY_TIERS: { label: string; model: AiModelChoice }[] = [
+  { label: 'Basic', model: 'claude-haiku-5-5' },
+  { label: 'Quality', model: 'claude-sonnet-5-5' },
+  { label: 'Detailed', model: 'claude-opus-5-5' },
+]
 const MAX_REFS = 3
 // ลำดับงานของ AI ออกแบบหน้าตา ตามเวลาที่ผ่านไป (โดยประมาณ — server ไม่ได้สตรีมความคืบหน้า)
 const ART_PHASES: { at: number; th: string; en: string }[] = [
@@ -111,6 +118,8 @@ export interface CopilotDrawerProps {
   onError?: (code: string, message: string) => void
   // ช่วงพัฒนา: โชว์ตัวเลือกรุ่น AI (Opus/Sonnet/Haiku) + โทเคน/ค่าใช้จ่ายจริงหลังทำเสร็จ — cloud ตาม Entitlements.aiModelChoice
   modelChoice?: boolean
+  // 'drawer' = แผงขวาเดิม (V1); 'panel' = แผงในแถบซ้ายของ V2 ตามดีไซน์ผู้ใช้ 3 ธ.ค. 2026
+  variant?: 'drawer' | 'panel'
 }
 
 let seq = 0
@@ -144,6 +153,7 @@ export function CopilotDrawer({
   onBlocked,
   onError,
   modelChoice = false,
+  variant = 'drawer',
 }: CopilotDrawerProps) {
   const t = useT()
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -156,6 +166,7 @@ export function CopilotDrawer({
   const [aiModel, setAiModel] = useState<AiModelChoice>(loadModelChoice)
   const [apiKey, setApiKey] = useState('')
   const [keyOpen, setKeyOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [messages, setMessages] = useState<Msg[]>([])
   const [busy, setBusy] = useState<{ mode: CopilotMode; startedAt: number } | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -345,6 +356,128 @@ export function CopilotDrawer({
 
   if (!open) return null
 
+  // แผง Copilot ในแถบซ้าย (V2): หัว ‹ Copilot เครดิต ⋮ · ระดับงาน · หน้าเริ่ม (โหมด) · ชิปสไตล์ · ขอบเขต · ช่องพิมพ์
+  function renderPanel() {
+    const empty = messages.length === 0 && !busy
+    const canAppend = !!artwork && artwork.existingCount > 0
+    const showCredits = credits !== undefined && credits !== null
+    return (
+      <section className="copilot copilot-panel" aria-label={t('แผง Copilot AI', 'AI Copilot panel')}>
+        <div className="cpp-head">
+          <button type="button" className="cpp-icon-btn" aria-label={t('ปิด Copilot', 'Close Copilot')} title={t('ปิด Copilot', 'Close Copilot')} onClick={onClose}><ChevronLeft size={20} aria-hidden="true" /></button>
+          <span className="cpp-avatar" aria-hidden="true" />
+          <strong className="cpp-title">Copilot</strong>
+          <span className="copilot-spacer" />
+          {showCredits && <span className="cpp-credits" title={t(`เครดิต AI คงเหลือ ${credits}`, `${credits} AI credits left`)}>{credits}<span className="v2-credit-coin cpp-coin"><img src={imgCreditCoin} alt="" /></span></span>}
+          <div className="cpp-menu-wrap">
+            <button type="button" className="cpp-icon-btn" aria-label={t('เมนู Copilot', 'Copilot menu')} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><MoreVertical size={20} aria-hidden="true" /></button>
+            {menuOpen && (
+              <div className="cpp-menu" role="menu" onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false) }}>
+                {historySource && <button type="button" role="menuitem" onClick={() => { setHistoryOpen((v) => !v); setMenuOpen(false) }}><History size={15} aria-hidden="true" />{showHistory ? t('กลับไปแชท', 'Back to chat') : t('ประวัติ AI', 'AI history')}</button>}
+                {artworkOn && <button type="button" role="menuitem" disabled={!!busy} onClick={() => { logoInput.current?.click(); setMenuOpen(false) }}>{logo ? t('เปลี่ยนโลโก้', 'Change logo') : t('แนบโลโก้', 'Attach logo')}</button>}
+                {logo && <button type="button" role="menuitem" onClick={() => { setLogo(null); setMenuOpen(false) }}>{t('เอาโลโก้ออก', 'Remove logo')}</button>}
+                {messages.some((m) => m.role === 'ai' && m.kind === 'artwork') && <button type="button" role="menuitem" onClick={() => { onOpenStage(); setMenuOpen(false) }}>{t('ดูบนเวที 3D', 'View on the 3D stage')}</button>}
+                {allowApiKey && <button type="button" role="menuitem" onClick={() => { setKeyOpen((v) => !v); setMenuOpen(false) }}>{apiKey ? t('API key ✓', 'API key ✓') : 'API key'}</button>}
+              </div>
+            )}
+          </div>
+        </div>
+        {modelChoice && artworkOn && (
+          <div className="cpp-tiers" role="radiogroup" aria-label={t('ระดับงาน AI', 'AI quality')}>
+            {QUALITY_TIERS.map((tier) => (
+              <button key={tier.model} type="button" role="radio" aria-checked={aiModel === tier.model} disabled={!!busy}
+                title={`${aiModelLabel(tier.model)} · ${modelPriceLabel(tier.model)}`} onClick={() => pickModel(tier.model)}>{tier.label}</button>
+            ))}
+          </div>
+        )}
+        {showHistory && <AiHistoryPanel source={historySource} />}
+        <div className="copilot-list cpp-list" ref={listRef} hidden={showHistory}>
+          {empty ? (
+            <div className="cpp-empty">
+              <h2>{t('เริ่มออกแบบแพคเกจของคุณได้ง่าย ๆ ที่นี่', 'Start designing your package right here')}</h2>
+              <div className="cpp-modes" role="radiogroup" aria-label={t('โหมด AI', 'AI mode')}>
+                <button type="button" role="radio" aria-checked={mode === 'artwork'} className="cpp-mode" disabled={!artwork}
+                  title={artwork ? undefined : t('ต้องมีแบบในงานก่อน', 'Needs a design in the job first')} onClick={() => artwork && setMode('artwork')}>
+                  {t('ออกแบบแพคเกจบนพื้นที่นี้', 'Design the package on this sheet')}
+                </button>
+                <div className="cpp-mode soon" role="radio" aria-checked={false} aria-disabled="true">
+                  <span>{t('สร้างแพคเกจใหม่จากไอเดียของคุณ', 'Create a new package from your idea')}</span>
+                  <em>Coming Soon</em>
+                </div>
+              </div>
+            </div>
+          ) : messageNodes}
+          {busyNode}
+        </div>
+        {blockedReason && (
+          <div className="cp-blocked" role="status" hidden={showHistory}>
+            <span>{blockedReason}</span>
+            <button type="button" onClick={onBlocked}>{t('ดูแพ็กเกจ', 'See plans')}</button>
+          </div>
+        )}
+        <form className="cpp-composer" hidden={showHistory} onSubmit={(e) => { e.preventDefault(); void send(text) }}>
+          {(refs.length > 0 || (artworkOn && logo)) && (
+            <div className="cp-attach-row">
+              {refs.map((r, i) => (
+                <span key={i} className="cp-attach">
+                  <img src={r.preview} alt={r.name} />
+                  <button type="button" aria-label={t('เอารูปออก', 'Remove image')} onClick={() => setRefs((xs) => xs.filter((_, j) => j !== i))}>×</button>
+                </span>
+              ))}
+              {artworkOn && logo && (
+                <span className="cp-attach logo">
+                  <img src={logo.asset.src} alt={logo.ref.name} />
+                  <em>{t('โลโก้', 'Logo')}</em>
+                  <button type="button" aria-label={t('เอาโลโก้ออก', 'Remove logo')} onClick={() => setLogo(null)}>×</button>
+                </span>
+              )}
+            </div>
+          )}
+          {artworkOn && (
+            <div className="cpp-chips">
+              {STYLE_CHIPS.map(([th, en]) => {
+                const label = t(th, en)
+                const on = text.includes(label)
+                return <button key={th} type="button" aria-pressed={on} disabled={!!busy}
+                  onClick={() => setText((v) => (v.includes(label) ? v.replace(t(` สไตล์ ${label}`, ` ${label} style`), '').replace(label, '').trim() : t(`${v.trim()} สไตล์ ${label}`, `${v.trim()} ${label} style`).trim()))}>{label}</button>
+              })}
+            </div>
+          )}
+          {artworkOn && (
+            <button type="button" className="cpp-scope" disabled={!!busy || !canAppend} aria-label={t('ขอบเขตการออกแบบ', 'Design scope')}
+              title={canAppend ? t('สลับ: ออกแบบใหม่ทั้งแพคเกจ / เพิ่มต่อจากลายเดิม', 'Switch: redesign the whole package / add to the current artwork') : undefined}
+              onClick={() => setArtMode((m) => (m === 'replace' ? 'append' : 'replace'))}>
+              <span>{artMode === 'append' && canAppend ? t(`เพิ่มต่อจากลายเดิม (${artwork!.existingCount})`, `Add to current artwork (${artwork!.existingCount})`) : t('ปรับแต่งทั้งแพคเกจ', 'Redesign the whole package')}</span>
+              {showCredits && <span className="cpp-cost" title={t('ใช้ 1 เครดิตต่อครั้ง', '1 credit per request')}>1<span className="v2-credit-coin cpp-coin"><img src={imgCreditCoin} alt="" /></span></span>}
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          )}
+          <div className="cpp-box">
+            <label htmlFor="copilot-text" className="sr-only">{t('ข้อความถึง Copilot', 'Message to Copilot')}</label>
+            <textarea id="copilot-text" ref={textRef} rows={3} value={text} disabled={!!busy}
+              placeholder={t('เช่น ขวดครีมสไตล์เรียบง่าย โทนสีน้ำตาล…', 'e.g. a simple cream bottle in brown tones…')}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text) } }} />
+            <div className="cpp-box-tools">
+              <input ref={refInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden aria-label={t('แนบรูปอ้างอิง', 'Attach reference images')} onChange={(e) => void pickRefs(e.target.files)} />
+              <input ref={logoInput} type="file" accept={artwork?.prepareImages ? 'image/png,image/jpeg' : 'image/png,image/jpeg,image/svg+xml,.svg'} hidden aria-label={t('แนบโลโก้', 'Attach logo')} onChange={(e) => void pickLogo(e.target.files?.[0])} />
+              <button type="button" className="cpp-icon-btn" disabled={!!busy || refs.length >= MAX_REFS} title={t('แนบรูปอ้างอิง', 'Attach reference images')} aria-label={t('แนบรูปอ้างอิง', 'Attach reference images')} onClick={() => refInput.current?.click()}><ImageIcon size={20} aria-hidden="true" /></button>
+              <span className="copilot-spacer" />
+              <button type="submit" className="cpp-send" disabled={!canSend} aria-disabled={!canSend} aria-label={busy ? t('กำลังทำ…', 'Working…') : t('ส่งให้ Copilot ออกแบบ', 'Send to Copilot')}><ArrowUp size={20} aria-hidden="true" /></button>
+            </div>
+          </div>
+          {allowApiKey && keyOpen && (
+            <div className="pb-keyrow">
+              <label htmlFor="copilot-api-key">Anthropic API key</label>
+              <input id="copilot-api-key" type="password" value={apiKey} autoComplete="off" spellCheck={false} placeholder={t('sk-ant-… (ไม่บันทึก)', 'sk-ant-… (not saved)')} onChange={(e) => setApiKey(e.target.value)} />
+              <span className="hint">{t('ใช้เฉพาะแท็บนี้ ส่งตรงไป backend ของแอป (ไม่ใส่ = ใช้คีย์/CLI ของเครื่อง)', 'Used only in this tab and sent straight to the app backend (empty = this machine’s key/CLI)')}</span>
+            </div>
+          )}
+        </form>
+      </section>
+    )
+  }
+
   const elapsed = busy ? Math.max(0, Math.round((now - busy.startedAt) / 1000)) : 0
   const phaseIdx = ART_PHASES.reduce((acc, p, i) => (elapsed >= p.at ? i : acc), 0)
   const pct = Math.min(96, Math.round((elapsed / ART_EXPECTED_S) * 100))
@@ -353,71 +486,7 @@ export function CopilotDrawer({
   const artworkOn = mode === 'artwork' && !!artwork
   const modeReady = mode === 'artwork' ? !!artwork : !SPEC_MODE_COMING_SOON
   const canSend = !busy && !!text.trim() && !blockedReason && modeReady
-
-  return (
-    <section className="copilot" aria-label={t('แผง Copilot AI', 'AI Copilot panel')}>
-      <div className="copilot-head">
-        <span className="copilot-logo" aria-hidden="true">✦</span>
-        <div className="copilot-title">
-          <strong>Copilot</strong>
-          <span>
-            {credits !== undefined && credits !== null
-              ? t(`เครดิตคงเหลือ ${credits}`, `${credits} credits left`)
-              : t('สร้างกล่องหรือออกแบบหน้าตาด้วยข้อความ', 'Create a box or design artwork with text')}
-          </span>
-        </div>
-        <span className="copilot-spacer" />
-        {historySource && (
-          <button type="button" className="cp-tool cp-history-toggle" aria-pressed={showHistory} onClick={() => setHistoryOpen((value) => !value)}>
-            <History size={15} aria-hidden="true" />
-            {t('ประวัติ AI', 'AI history')}
-          </button>
-        )}
-        <button type="button" className="copilot-close" aria-label={t('ปิดแผง Copilot', 'Close Copilot')} onClick={onClose}>✕</button>
-      </div>
-
-      {showHistory && <AiHistoryPanel source={historySource} />}
-
-      <div className="copilot-list" ref={listRef} hidden={showHistory}>
-        <div className="cp-ai">
-          <span className="cp-avatar" aria-hidden="true">✦</span>
-          <div className="cp-bubble">
-            {t('สวัสดีครับ งานนี้คือ', 'Hi — this job is')} {current.template} {current.W}×{current.D}×{current.H} {t('มม.', 'mm')} · {current.materialId}
-            <br />
-            {t('อยากให้ช่วยแบบไหน', 'What would you like me to do?')}
-          </div>
-        </div>
-        <div className="cp-modes" role="radiogroup" aria-label={t('โหมด AI', 'AI mode')}>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === 'spec'}
-            className={`cp-mode${mode === 'spec' ? ' on' : ''}${SPEC_MODE_COMING_SOON ? ' soon' : ''}`}
-            onClick={() => !SPEC_MODE_COMING_SOON && setMode('spec')}
-            disabled={!!busy || SPEC_MODE_COMING_SOON}
-            title={SPEC_MODE_COMING_SOON ? t('เร็ว ๆ นี้ — ตอนนี้ใช้ "ออกแบบหน้าตาบนแบบนี้" ได้', 'Coming soon — use "Design artwork on this box" for now') : undefined}
-          >
-            <span className="cp-mode-head">
-              <strong>{t('โครงกล่องจากคำสั่ง', 'Box from a prompt')}</strong>
-              {SPEC_MODE_COMING_SOON && <em className="cp-soon">Coming soon</em>}
-            </span>
-            <span>{t('เลือกแบบ วัสดุ ขนาด ให้ตรงสินค้า', 'Pick the template, material and size')}</span>
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={mode === 'artwork'}
-            className={`cp-mode${mode === 'artwork' ? ' on' : ''}`}
-            onClick={() => artwork && setMode('artwork')}
-            disabled={!!busy || !artwork}
-            title={artwork ? undefined : t('ยังไม่เปิดบน cloud ในเวอร์ชันนี้', 'Not available on cloud yet')}
-          >
-            <strong>{t('ออกแบบหน้าตาบนแบบนี้', 'Design artwork on this box')}</strong>
-            <span>{artwork ? t('ลาย ข้อความ โลโก้ ครบทุกแผง', 'Art, text and logo on every panel') : t('ต้องมีแบบในงานก่อน', 'Needs a design in the job first')}</span>
-          </button>
-        </div>
-
-        {messages.map((m) => {
+  const messageNodes = messages.map((m) => {
           if (m.role === 'user') {
             return (
               <div className="cp-user" key={m.id}>
@@ -539,9 +608,8 @@ export function CopilotDrawer({
               </div>
             </div>
           )
-        })}
-
-        {busy && (
+        })
+  const busyNode = busy && (
           <div className="cp-ai">
             <span className="cp-avatar" aria-hidden="true">✦</span>
             <div className="cp-card progress" aria-live="polite">
@@ -567,7 +635,76 @@ export function CopilotDrawer({
               </div>
             </div>
           </div>
+        )
+
+  if (variant === 'panel') return renderPanel()
+
+  return (
+    <section className="copilot" aria-label={t('แผง Copilot AI', 'AI Copilot panel')}>
+      <div className="copilot-head">
+        <span className="copilot-logo" aria-hidden="true">✦</span>
+        <div className="copilot-title">
+          <strong>Copilot</strong>
+          <span>
+            {credits !== undefined && credits !== null
+              ? t(`เครดิตคงเหลือ ${credits}`, `${credits} credits left`)
+              : t('สร้างกล่องหรือออกแบบหน้าตาด้วยข้อความ', 'Create a box or design artwork with text')}
+          </span>
+        </div>
+        <span className="copilot-spacer" />
+        {historySource && (
+          <button type="button" className="cp-tool cp-history-toggle" aria-pressed={showHistory} onClick={() => setHistoryOpen((value) => !value)}>
+            <History size={15} aria-hidden="true" />
+            {t('ประวัติ AI', 'AI history')}
+          </button>
         )}
+        <button type="button" className="copilot-close" aria-label={t('ปิดแผง Copilot', 'Close Copilot')} onClick={onClose}>✕</button>
+      </div>
+
+      {showHistory && <AiHistoryPanel source={historySource} />}
+
+      <div className="copilot-list" ref={listRef} hidden={showHistory}>
+        <div className="cp-ai">
+          <span className="cp-avatar" aria-hidden="true">✦</span>
+          <div className="cp-bubble">
+            {t('สวัสดีครับ งานนี้คือ', 'Hi — this job is')} {current.template} {current.W}×{current.D}×{current.H} {t('มม.', 'mm')} · {current.materialId}
+            <br />
+            {t('อยากให้ช่วยแบบไหน', 'What would you like me to do?')}
+          </div>
+        </div>
+        <div className="cp-modes" role="radiogroup" aria-label={t('โหมด AI', 'AI mode')}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mode === 'spec'}
+            className={`cp-mode${mode === 'spec' ? ' on' : ''}${SPEC_MODE_COMING_SOON ? ' soon' : ''}`}
+            onClick={() => !SPEC_MODE_COMING_SOON && setMode('spec')}
+            disabled={!!busy || SPEC_MODE_COMING_SOON}
+            title={SPEC_MODE_COMING_SOON ? t('เร็ว ๆ นี้ — ตอนนี้ใช้ "ออกแบบหน้าตาบนแบบนี้" ได้', 'Coming soon — use "Design artwork on this box" for now') : undefined}
+          >
+            <span className="cp-mode-head">
+              <strong>{t('โครงกล่องจากคำสั่ง', 'Box from a prompt')}</strong>
+              {SPEC_MODE_COMING_SOON && <em className="cp-soon">Coming soon</em>}
+            </span>
+            <span>{t('เลือกแบบ วัสดุ ขนาด ให้ตรงสินค้า', 'Pick the template, material and size')}</span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mode === 'artwork'}
+            className={`cp-mode${mode === 'artwork' ? ' on' : ''}`}
+            onClick={() => artwork && setMode('artwork')}
+            disabled={!!busy || !artwork}
+            title={artwork ? undefined : t('ยังไม่เปิดบน cloud ในเวอร์ชันนี้', 'Not available on cloud yet')}
+          >
+            <strong>{t('ออกแบบหน้าตาบนแบบนี้', 'Design artwork on this box')}</strong>
+            <span>{artwork ? t('ลาย ข้อความ โลโก้ ครบทุกแผง', 'Art, text and logo on every panel') : t('ต้องมีแบบในงานก่อน', 'Needs a design in the job first')}</span>
+          </button>
+        </div>
+
+        {messageNodes}
+
+        {busyNode}
       </div>
 
       {blockedReason && (
