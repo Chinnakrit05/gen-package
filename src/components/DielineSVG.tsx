@@ -58,6 +58,7 @@ function saveGuides(key: string, lines: GuideLine[], visible: boolean) {
 
 const SNAP_COLOR = '#ff7a00'
 const GUIDE_COLOR = '#154049' // เส้นไกด์ที่ลากเอง + ตัวเลขระยะ (ผู้ใช้กำหนด 2 ธ.ค. 2026; เดิมฟ้า #0aa5c9)
+const GUIDE_GLOW = '#E7F4F7' // เงาสว่างรอบเส้นไกด์/ตัวเลข ให้เส้นเข้มเห็นบนพื้นมืดด้วย
 let guideSeq = 0
 const SNAP_PX = 6 // ระยะดูดบนจอ (พิกเซล) — แปลงเป็น มม. ตามซูมปัจจุบัน จะได้รู้สึกคงที่ทุกขนาดแผ่น
 const MIN_SIZE = 3 // ขนาดต่ำสุดตอนย่อ (มม.) — App คุมต่ำสุดตามชนิดอีกชั้น
@@ -1422,6 +1423,7 @@ export const DielineSVG = memo(function DielineSVG({
   const DIM_TEXT_PX = 16
   const dimFs = pxPerMm > 0 ? hpx(DIM_TEXT_PX) : dimTextSize(dieline.width, dieline.height)
   const dimGlowId = `dim-glow-${useId().replace(/:/g, '')}`
+  const guideGlowId = `${dimGlowId}-guide` // เงาสว่าง GUIDE_GLOW รอบตัวเลขเส้นไกด์
   const sheetCenter = useMemo(() => ({ x: dieline.width / 2, y: dieline.height / 2 }), [dieline.width, dieline.height])
   // ไม้บรรทัด: ตัวเลข 16px สีฟ้า + เงาเขียวเดียวกับป้ายขนาด; มีเส้นบอกขนาด → อยู่นอกเส้นบอกขนาด (ขอบ pad); ไม่มี → ชิดแผ่น
   const RULER_TEXT_PX = 16
@@ -1588,10 +1590,14 @@ export const DielineSVG = memo(function DielineSVG({
 
   const guideTitle = t('ลากเพื่อย้าย — ลากออกนอกแผ่นหรือไปที่ถังขยะเพื่อลบ', 'Drag to move — drag off the sheet or onto the bin to delete')
   const guideCursor = (axis: 'x' | 'y') => (guideVerticalOnScreen(axis) ? 'ew-resize' : 'ns-resize')
-  // เส้นไกด์สีฟ้าเดิม เส้นเดี่ยวบาง (ลองแบบกลับสีตามพื้นแล้ว ผู้ใช้ให้คืนสีเดิม — หนาเกิน 2 ธ.ค. 2026); ลากเข้าเขตลบ = แดง
+  // เส้นไกด์ #154049 เส้นบาง + เงาสว่าง #E7F4F7 (ผู้ใช้เลือก 2 ธ.ค. 2026 — เห็นได้ทั้งพื้นสว่าง/มืด); ลากเข้าเขตลบ = แดง
+  // เงาเส้น = แถบสว่าง GUIDE_GLOW 3px ใต้เส้นเข้ม (filter ใช้กับเส้นตรงไม่ได้ — กรอบของเส้นกว้าง 0 ทำให้ filter region ว่าง)
   const guideStroke = (id: string, x1: number, y1: number, x2: number, y2: number) => (
-    <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={guideBin?.hot && guideDrag.current?.id === id ? DEL_COLOR : GUIDE_COLOR}
-      strokeWidth={0.7} vectorEffect="non-scaling-stroke" />
+    <>
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={GUIDE_GLOW} strokeWidth={3} opacity={0.85} vectorEffect="non-scaling-stroke" />
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={guideBin?.hot && guideDrag.current?.id === id ? DEL_COLOR : GUIDE_COLOR}
+        strokeWidth={0.7} vectorEffect="non-scaling-stroke" />
+    </>
   )
   const guideHandlers = (g: { id: string; axis: 'x' | 'y' }) => ({
     onPointerDown: (e: React.PointerEvent) => startGuideDrag(e, g),
@@ -2274,7 +2280,7 @@ export const DielineSVG = memo(function DielineSVG({
                 fontSize={guideFs}
                 fill={GUIDE_COLOR}
                 stroke="none"
-                filter={`url(#${dimGlowId})`}
+                filter={`url(#${guideGlowId})`}
               >
                 {Math.round(g.pos)}
               </text>
@@ -2293,7 +2299,7 @@ export const DielineSVG = memo(function DielineSVG({
                 fontSize={guideFs}
                 fill={GUIDE_COLOR}
                 stroke="none"
-                filter={`url(#${dimGlowId})`}
+                filter={`url(#${guideGlowId})`}
               >
                 {Math.round(dieline.height - g.pos)}
               </text>
@@ -2308,6 +2314,16 @@ export const DielineSVG = memo(function DielineSVG({
           <feMorphology in="SourceAlpha" operator="dilate" radius={hpx(0.6)} result="grow" />
           <feGaussianBlur in="grow" stdDeviation={hpx(1)} result="soft" />
           <feFlood floodColor={DIM_GLOW_COLOR} floodOpacity={0.55} />
+          <feComposite in2="soft" operator="in" result="glow" />
+          <feMerge>
+            <feMergeNode in="glow" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+        <filter id={guideGlowId} x="-10%" y="-30%" width="120%" height="160%" colorInterpolationFilters="sRGB">
+          <feMorphology in="SourceAlpha" operator="dilate" radius={hpx(0.6)} result="grow" />
+          <feGaussianBlur in="grow" stdDeviation={hpx(1)} result="soft" />
+          <feFlood floodColor={GUIDE_GLOW} floodOpacity={0.9} />
           <feComposite in2="soft" operator="in" result="glow" />
           <feMerge>
             <feMergeNode in="glow" />
