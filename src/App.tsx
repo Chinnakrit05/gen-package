@@ -3,7 +3,7 @@ import './app.css'
 import './editorFonts'
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { Link2, LogOut } from 'lucide-react'
+import { ImagePlus, Link2, LogOut, Minus, Plus } from 'lucide-react'
 import { EditorVersionSwitch, EDITOR_VERSION_KEY, loadEditorVersion, type EditorVersion } from './components/editor-v2/EditorVersionSwitch'
 import { EditorRail, ElementLibrary, type EditorTool } from './components/editor-v2/EditorSidebar'
 import { EditorToolbar } from './components/editor-v2/EditorToolbar'
@@ -85,6 +85,8 @@ import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
 } from './core/artwork'
 import { TEXT_FX_KINDS, TEXT_FX_RANGE, LETTER_SPACING_RANGE, MIN_PRINT_LINE_MM, lightenHex, resolveTextFx, textFxAutoColor, textFxReach, type TextFx, type TextFxKind } from './core/textFx'
 import { BLEED_MAX, BLEED_MIN, BLEED_MM, clampBleed, computeGuides, guidesSVGLayer, type Guides } from './core/guides'
+// สีแนะนำในแผงเติมสีพื้นหลัง V2 (ตามดีไซน์ผู้ใช้ 2 ธ.ค. 2026)
+const BG_SUGGESTED_COLORS = ['#2b5ea8', '#3c3fd3', '#7fe0f2', '#e68ad7', '#eef48e']
 import {
   DEFAULT_STICKER_CUT,
   NO_BORDER_INSET,
@@ -4778,11 +4780,41 @@ export default function App({
               <button type="button" className="v2-panel-link" onClick={() => chooseV2Tool('background')}>{t('สีและรูปพื้นหลังแพ็กเกจ', 'Package background')}</button>
               <div className="v2-image-library">{decos.filter(d => d.type === 'image').map(d => d.type === 'image' && <button type="button" key={d.id} aria-label={t('เลือกรูปบนแบบ', 'Select image on canvas')} onClick={() => setSelectedIds([d.id])}><img src={d.src} alt="" /></button>)}</div>
             </div>}
+            {/* แผงเติมสีพื้นหลัง (V2) ตามดีไซน์ผู้ใช้ 2 ธ.ค. 2026: ✕ กลับแถบตกแต่ง, สีที่บันทึก + สีแนะนำ,
+                สวิตช์แสดงพื้นที่ระยะตัดตก, ระยะตัดตก −/+, ปุ่มเพิ่มรูปพื้นหลัง (มีรูปแล้ว → แผงครอปรูปด้านล่าง) */}
             {v2Tool === 'background' && <div className="v2-background-host">
-              <EditorColorPanel title={t('สีพื้นบรรจุภัณฑ์', 'Package base color')} value={fillColor}
+              <EditorColorPanel title={t('เติมสีพื้นหลัง', 'Background fill')} value={fillColor}
                 onChange={setFillColor} palette={palette} onSave={saveSwatch} onClear={() => setFillColor(null)}
-                disabled={aiBusy || projectBusy} />
-              <div ref={setBgFloatEl} />
+                disabled={aiBusy || projectBusy} onClose={() => chooseV2Tool('elements')}
+                suggested={BG_SUGGESTED_COLORS} maxSwatches={4}>
+                <div className="v2-bg-options">
+                  <div className="v2-bg-row">
+                    <span>{t('แสดงพื้นที่ระยะตัดตก', 'Show bleed area')}</span>
+                    <button type="button" role="switch" className="v2-bg-switch" aria-checked={showGuides}
+                      aria-label={t('แสดงพื้นที่ระยะตัดตก', 'Show bleed area')} onClick={() => setShowGuides((v) => !v)}><span aria-hidden="true" /></button>
+                  </div>
+                  <div className="v2-bg-row">
+                    <span>{t('ระยะตัดตก', 'Bleed')}</span>
+                    <span className="v2-bg-stepper">
+                      <button type="button" aria-label={t('ลดระยะตัดตก', 'Decrease bleed')} disabled={aiBusy || bleed <= BLEED_MIN}
+                        onClick={() => { setBleed(clampBleed(bleed - 0.5)); setShowGuides(true) }}><Minus size={18} aria-hidden="true" /></button>
+                      <output aria-live="polite">{bleed}</output>
+                      <button type="button" aria-label={t('เพิ่มระยะตัดตก', 'Increase bleed')} disabled={aiBusy || bleed >= BLEED_MAX}
+                        onClick={() => { setBleed(clampBleed(bleed + 0.5)); setShowGuides(true) }}><Plus size={18} aria-hidden="true" /></button>
+                    </span>
+                    <span className="v2-bg-unit">{t('มม.', 'mm')}</span>
+                  </div>
+                  <label className={`v2-bg-image${aiBusy || (cloud !== undefined && !cloud.online) ? ' disabled' : ''}`}>
+                    <input type="file" accept={cloud ? 'image/png,image/jpeg' : 'image/*,.svg'}
+                      disabled={aiBusy || (cloud !== undefined && !cloud.online)}
+                      onChange={(e) => { void addFillImage(e.target.files?.[0]); e.target.value = '' }} />
+                    <ImagePlus size={20} aria-hidden="true" />
+                    {fillImage ? t('เปลี่ยนรูปพื้นหลัง', 'Change background image') : t('เพิ่มรูปพื้นหลัง', 'Add background image')}
+                  </label>
+                  {fillImage && <button type="button" className="v2-bg-remove" disabled={aiBusy} onClick={() => setFillImage(null)}>{t('ลบรูปพื้นหลัง', 'Remove background image')}</button>}
+                </div>
+              </EditorColorPanel>
+              {fillImage && <div ref={setBgFloatEl} />}
             </div>}
             {v2Tool === 'color' && <EditorColorPanel key={`${selectedPaint?.id ?? 'none'}-${paintIsStroke}`}
               title={paintIsStroke ? t('สีเส้นขอบ', 'Stroke color') : t('สีพื้น', 'Fill color')}
@@ -5734,7 +5766,8 @@ export default function App({
                   </button>
                 </div>
 
-                {/* รูปพื้น: คลุมทั้งแพ็กเกจแล้วครอปตามรูปทรง blueprint */}
+                {/* รูปพื้น: คลุมทั้งแพ็กเกจแล้วครอปตามรูปทรง blueprint (V2: ปุ่มเพิ่ม/ลบอยู่ในแผงเติมสีพื้นหลัง เหลือแค่ส่วนครอป) */}
+                {!isV2 && (
                 <div className="fill-img-row">
                   <label className="file-pick inline">
                     <input
@@ -5756,6 +5789,7 @@ export default function App({
                     </button>
                   )}
                 </div>
+                )}
 
                 {fillImage && (
                   <div className="fill-crop">
@@ -5844,7 +5878,7 @@ export default function App({
                   </div>
                 )}
 
-                <p className="hint">
+                <p className="hint" hidden={isV2}>
                   {fillImage
                     ? t('รูปพื้นคลุมทั้งแพ็กเกจแล้วครอปตามรูปทรง blueprint — เข้าไฟล์ .svg/.pdf จริง (ไม่ใส่ .dxf); ปรับซูม/เลื่อนให้รูปเข้ากรอบพอดี', 'The background image covers the whole package, cropped to the blueprint shape — included in .svg/.pdf (not .dxf); adjust zoom/position to fit')
                     : kind === 'box'
@@ -5853,7 +5887,7 @@ export default function App({
                         ? t('ถมสีพื้นถุงทั้งแผ่น เข้าไฟล์ .svg/.pdf จริง; “ไม่มีสี” = ฟิล์มพื้นขาว · หรือใส่รูปเป็นพื้นก็ได้', 'Flood the pouch colour over the whole sheet, included in .svg/.pdf; “No colour” = white film · or use an image as the background')
                         : t('ถมสีพื้นฉลากทั้งแผ่น เข้าไฟล์ .svg/.pdf จริง; “ไม่มีสี” = ฉลากพื้นขาว · หรือใส่รูปเป็นพื้นก็ได้', 'Flood the label colour over the whole sheet, included in .svg/.pdf; “No colour” = white label · or use an image as the background')}
                 </p>
-                <div className="bleed-field">
+                <div className="bleed-field" hidden={isV2}>
                   <DimField
                     label={t('ระยะตัดตก (Bleed)', 'Bleed')}
                     value={bleed}

@@ -20,6 +20,12 @@ export interface EditorColorPanelProps {
   initialOpen?: boolean
   disabled?: boolean
   children?: ReactNode
+  // ปุ่ม ✕ ที่หัวแผง (เช่น แผงสีพื้นหลัง → กลับแถบตกแต่ง)
+  onClose?(): void
+  // แถว "สีแนะนำ" ใต้แถวสีที่บันทึกไว้
+  suggested?: string[]
+  // จำนวนสีที่บันทึกไว้ที่โชว์ในแถวแรก (ค่าเริ่มต้น 2)
+  maxSwatches?: number
 }
 
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value))
@@ -99,7 +105,7 @@ function GradientColorField({ label, value, endpoint, onChange }: { label: strin
   }} /></label>
 }
 
-export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children }: EditorColorPanelProps) {
+export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2 }: EditorColorPanelProps) {
   const t = useT()
   const [open, setOpen] = useState(initialOpen)
   const [stop, setStop] = useState<'from' | 'to'>('from')
@@ -117,7 +123,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
   const hue = hsv.saturation === 0 || hsv.brightness === 0 ? lastHue : hsv.hue
   const cmyk = cmykFromHex(activeHex)
   const panelTitle = title ?? t('สีพื้น', 'Fill color')
-  const visibleColors = [...new Set([...(normalizeHex(value) ? [normalizeHex(value)!] : []), ...palette.map(normalizeHex).filter((color): color is string => color !== null)])].slice(0, 2)
+  const visibleColors = [...new Set([...(normalizeHex(value) ? [normalizeHex(value)!] : []), ...palette.map(normalizeHex).filter((color): color is string => color !== null)])].slice(0, maxSwatches)
 
   const changeColor = (hex: string) => {
     dirtyColor.current = hex
@@ -206,13 +212,19 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
 
   return <div className="v2-color-panel">
     {onOpacityChange && <div className="v2-cp-opacity"><div><strong>{t('ความทึบแสง', 'Opacity')}</strong><span>{Math.round(clamp(opacity) * 100)}%</span></div><input type="range" min="0" max="100" value={Math.round(clamp(opacity) * 100)} disabled={disabled} aria-label={t('ความทึบแสง', 'Opacity')} onChange={event => onOpacityChange(Number(event.target.value) / 100)} /></div>}
-    <h3>{panelTitle}</h3>
+    {onClose
+      ? <div className="v2-cp-head"><h3>{panelTitle}</h3><button type="button" className="v2-cp-head-close" aria-label={t('ปิด', 'Close')} title={t('ปิด', 'Close')} onClick={onClose}><X size={20} aria-hidden="true" /></button></div>
+      : <h3>{panelTitle}</h3>}
     <div className="v2-cp-swatches">
       <button ref={trigger} type="button" className="v2-cp-swatch v2-cp-add" aria-label={t('เลือกสีเพิ่มเติม', 'More colors')} title={t('เลือกสีเพิ่มเติม', 'More colors')} aria-haspopup="dialog" aria-controls={id} aria-expanded={open} disabled={disabled} onClick={() => open ? close() : setOpen(true)}><img src={imgSectionDefaultIconPlusStateNormal} alt="" /></button>
       {onClear && <button type="button" className="v2-cp-swatch v2-cp-clear" aria-label={t('ไม่มีสี', 'No color')} title={t('ไม่มีสี', 'No color')} aria-pressed={!value || value === 'none'} disabled={disabled} onClick={onClear} />}
       <button type="button" className="v2-cp-swatch v2-cp-pipette" aria-label={t('ดูดสีจากหน้าจอ', 'Pick a color')} title={t('ดูดสีจากหน้าจอ', 'Pick a color')} disabled={disabled} onClick={() => void pickFromScreen()}><PipetteIcon /></button>
       {visibleColors.map(color => <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === color} disabled={disabled} onClick={() => onChange(color)} />)}
     </div>
+    {suggested && suggested.length > 0 && <>
+      <h4 className="v2-cp-sub">{t('สีแนะนำ', 'Suggested colors')}</h4>
+      <div className="v2-cp-swatches">{suggested.map(color => <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === normalizeHex(color)} disabled={disabled} onClick={() => { onChange(color); onSave?.(color) }} />)}</div>
+    </>}
     <input ref={nativePicker} type="color" className="v2-cp-native" tabIndex={-1} aria-label={t('ตัวเลือกสีของเบราว์เซอร์', 'Browser color picker')} value={activeHex} disabled={disabled} onChange={event => changeColor(event.target.value)} />
     {children}
     {open && createPortal(<div ref={popup} id={id} className={`v2-color-popover${gradient ? ' is-gradient' : ''}`} role="dialog" aria-label={panelTitle} style={{ left: position.left, top: position.top }} onKeyDown={event => {
