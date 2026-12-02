@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { faceLabel } from '../core/faceLabel'
+import { layoutDims } from '../core/dimLayout'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
 import { decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
@@ -1312,29 +1313,30 @@ export const DielineSVG = memo(function DielineSVG({
   const padSides = (() => {
     const fallback = { t: 26, r: 26, b: 26, l: 26 }
     if (!(svgPx.w > 0 && svgPx.h > 0)) return fallback
-    // เส้นบอกขนาดยื่นพ้นแผ่นแต่ละด้าน (มม.) — ลำดับตามเข็ม [บน, ขวา, ล่าง, ซ้าย] ของแผ่น
-    const out = [0, 0, 0, 0]
-    const has = [false, false, false, false]
-    for (const d of dieline.dims) {
-      const mx = (d.a.x + d.b.x) / 2
-      const my = (d.a.y + d.b.y) / 2
-      const o = [-my, mx - dieline.width, my - dieline.height, -mx]
-      o.forEach((v, i) => {
-        if (v > 0) {
-          out[i] = Math.max(out[i], v)
-          has[i] = true
-        }
-      })
-    }
     const k = (((rot / 90) % 4) + 4) % 4
     let scr = { t: 12, r: 12, b: 12, l: 12 }
     for (let iter = 0; iter < 4; iter++) {
       const ppm = Math.min(svgPx.w / (sheetW + scr.l + scr.r), svgPx.h / (sheetH + scr.t + scr.b))
       const em = 16 / ppm // ป้ายขนาด/ไม้บรรทัด 16px เป็นมม.
       const px = (n: number) => n / ppm
+      // เส้นบอกขนาดหลังจัดชั้น (ตำแหน่งที่วาดจริง) ยื่นพ้นแผ่นแต่ละด้าน (มม.) — ลำดับตามเข็ม [บน, ขวา, ล่าง, ซ้าย] ของแผ่น
+      const laid = layoutDims(dieline.dims, dieline.width, dieline.height, ppm).map((l) => l.dim)
+      const out = [0, 0, 0, 0]
+      const has = [false, false, false, false]
+      for (const d of laid) {
+        const mx = (d.a.x + d.b.x) / 2
+        const my = (d.a.y + d.b.y) / 2
+        const o = [-my, mx - dieline.width, my - dieline.height, -mx]
+        o.forEach((v, i) => {
+          if (v > 0) {
+            out[i] = Math.max(out[i], v)
+            has[i] = true
+          }
+        })
+      }
       // ป้ายที่ยาวกว่าเส้นของตัวเอง (เช่น "ซีลบน 5" บนเส้น 5 มม.) ล้นพ้นแผ่นตามแนวเส้น — กันที่ด้านนั้นด้วย
       const along = [0, 0, 0, 0]
-      for (const d of dieline.dims) {
+      for (const d of laid) {
         const half = (d.label.length * 0.6 * em) / 2
         const mx = (d.a.x + d.b.x) / 2
         const my = (d.a.y + d.b.y) / 2
@@ -1367,6 +1369,8 @@ export const DielineSVG = memo(function DielineSVG({
   // พิกเซลบนจอ → มม. ของ viewBox (preserveAspectRatio meet = ด้านที่แคบกว่าเป็นตัวกำหนด)
   const pxPerMm = svgPx.w > 0 && svgPx.h > 0 ? Math.min(svgPx.w / vw, svgPx.h / vh) : 0
   const hpx = (n: number) => (pxPerMm > 0 ? n / pxPerMm : n * 0.6)
+  // เส้นบอกขนาดที่วาดบนจอ: เส้นนอกแผ่นจัดเป็นชั้นห่างคงที่เป็นพิกเซล ไม่ชิดแผ่น/ไม่ทับกัน (`layoutDims`) — ไฟล์ส่งออกใช้ตำแหน่งเดิม
+  const shownDims = layoutDims(dieline.dims, dieline.width, dieline.height, pxPerMm > 0 ? pxPerMm : 1 / 0.6)
   // กึ่งกลางมุมมองพอดีจอ: เลื่อนตามขอบที่ไม่เท่ากัน (ซ้าย/ล่างเว้นที่ไม้บรรทัดมากกว่า)
   const viewCx = center?.x ?? dieline.width / 2 + (padSides.r - padSides.l) / 2
   const viewCy = center?.y ?? dieline.height / 2 + (padSides.b - padSides.t) / 2
@@ -1407,7 +1411,7 @@ export const DielineSVG = memo(function DielineSVG({
   let dimTop = 0 // ขอบนอกของป้ายฝั่งบน/ขวา — ไม่มีไม้บรรทัด แต่กริดยื่นออกไประยะเดียวกับฝั่งที่มี
   let dimRight = dieline.width
   if (dimsShown) {
-    for (const d of dieline.dims) {
+    for (const { dim: d } of shownDims) {
       const vert = Math.abs(d.a.x - d.b.x) < 0.001
       const mx = (d.a.x + d.b.x) / 2
       const my = (d.a.y + d.b.y) / 2
@@ -2284,8 +2288,26 @@ export const DielineSVG = memo(function DielineSVG({
         </filter>
       </defs>
       {showDims && sheetMarks &&
-        dieline.dims.map((d, i) => (
-          <Dim key={i} d={d} lengthUnit={lengthUnit} fs={dimFs} textFilter={`url(#${dimGlowId})`} center={sheetCenter} rot={rot} />
+        shownDims.map(({ dim: d, side, edge }, i) => (
+          <g key={i}>
+            {/* เส้นต่อจากขอบแผ่นถึงปลายเส้นบอกขนาดที่ย้ายออกมา (บอกว่าวัดจากตรงไหน) */}
+            {side !== undefined && edge !== undefined && (
+              <g stroke={DIM_COLOR} strokeWidth={0.5} opacity={0.45} pointerEvents="none">
+                {side === 1 || side === 3 ? (
+                  <>
+                    <line x1={edge + (side === 1 ? hpx(3) : -hpx(3))} y1={d.a.y} x2={d.a.x + (side === 1 ? hpx(4) : -hpx(4))} y2={d.a.y} vectorEffect="non-scaling-stroke" />
+                    <line x1={edge + (side === 1 ? hpx(3) : -hpx(3))} y1={d.b.y} x2={d.b.x + (side === 1 ? hpx(4) : -hpx(4))} y2={d.b.y} vectorEffect="non-scaling-stroke" />
+                  </>
+                ) : (
+                  <>
+                    <line x1={d.a.x} y1={edge + (side === 2 ? hpx(3) : -hpx(3))} x2={d.a.x} y2={d.a.y + (side === 2 ? hpx(4) : -hpx(4))} vectorEffect="non-scaling-stroke" />
+                    <line x1={d.b.x} y1={edge + (side === 2 ? hpx(3) : -hpx(3))} x2={d.b.x} y2={d.b.y + (side === 2 ? hpx(4) : -hpx(4))} vectorEffect="non-scaling-stroke" />
+                  </>
+                )}
+              </g>
+            )}
+            <Dim d={d} lengthUnit={lengthUnit} fs={dimFs} textFilter={`url(#${dimGlowId})`} center={sheetCenter} rot={rot} />
+          </g>
         ))}
 
       {/* ภาพอ้างอิง (เช่น ฝา/ไหล่หลอด ลอนซีล) — พรีวิวเท่านั้น ไม่รับคลิก ไม่เข้าไฟล์ผลิต */}
