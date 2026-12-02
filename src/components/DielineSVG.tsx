@@ -57,7 +57,7 @@ function saveGuides(key: string, lines: GuideLine[], visible: boolean) {
 }
 
 const SNAP_COLOR = '#ff7a00'
-const GUIDE_COLOR = '#0aa5c9'
+const GUIDE_COLOR = '#154049' // เส้นไกด์ที่ลากเอง + ตัวเลขระยะ (ผู้ใช้กำหนด 2 ธ.ค. 2026; เดิมฟ้า #0aa5c9)
 let guideSeq = 0
 const SNAP_PX = 6 // ระยะดูดบนจอ (พิกเซล) — แปลงเป็น มม. ตามซูมปัจจุบัน จะได้รู้สึกคงที่ทุกขนาดแผ่น
 const MIN_SIZE = 3 // ขนาดต่ำสุดตอนย่อ (มม.) — App คุมต่ำสุดตามชนิดอีกชั้น
