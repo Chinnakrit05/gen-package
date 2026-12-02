@@ -1758,14 +1758,15 @@ export const DielineSVG = memo(function DielineSVG({
       )}
       {showGrid && (
         <g className="grid" pointerEvents="none">
-          {/* เส้นกริดทุก 10 มม. เน้นทุก 50 มม. นับจากมุมซ้ายล่างของแผ่น (ตรงกับไม้บรรทัด) */}
+          {/* เส้นกริดทุก 10 มม. เน้นทุก 50 มม. นับจากมุมซ้ายล่างของแผ่น (ตรงกับไม้บรรทัด);
+              เปิดไม้บรรทัด = เส้นตั้งยาวลงถึงแถวตัวเลขล่าง เส้นนอนยาวไปถึงคอลัมน์ตัวเลขซ้าย (หยุดที่ขอบในของตัวเลข ไม่ทับตัวเลข) */}
           {gridTicks(dieline.width).map((x) => (
             <line
               key={`gx${x}`}
               x1={x}
               y1={0}
               x2={x}
-              y2={dieline.height}
+              y2={showRuler ? rulerBottom : dieline.height}
               stroke={x % 50 === 0 ? '#c0b9a4' : '#e4dfd1'}
               strokeWidth={x % 50 === 0 ? 0.7 : 0.4}
               vectorEffect="non-scaling-stroke"
@@ -1774,7 +1775,7 @@ export const DielineSVG = memo(function DielineSVG({
           {gridTicks(dieline.height).map((v) => (
             <line
               key={`gy${v}`}
-              x1={0}
+              x1={showRuler ? rulerLeft : 0}
               y1={dieline.height - v}
               x2={dieline.width}
               y2={dieline.height - v}
