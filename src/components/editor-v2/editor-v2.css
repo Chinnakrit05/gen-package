@@ -316,7 +316,8 @@
   --v2-paper: #203840; --v2-canvas: #15282f; --v2-ink: #e1f1f2;
   --surface: #203840; --surface-2: #29424a; --text: #e1f1f2; --text-2: #c0d8dc; --text-3: #93b0b8; --border: #3a555d; --accent-weak: #214d4a;
 }
-[data-theme='dark'] .editor-v2 .bp-canvas { background: #f3f4f7; border-radius: 20px; }
+/* โหมดมืด: พื้นที่วางแบบเข้ม #15282f (ผู้ใช้ขอ 2 ธ.ค. 2026) — เส้นของแบบกลับสีผ่าน prop darkMarks ของ DielineSVG */
+[data-theme='dark'] .editor-v2 .bp-canvas { background: #15282f; border-radius: 20px; }
 [data-theme='dark'] .editor-v2 :is(.v2-toolbar, .v2-history-actions, .v2-view-tools, .pip-actions, header) img,
 [data-theme='dark'] .editor-v2 .v2-rail button:not([aria-pressed='true']) img,
 [data-theme='dark'] .editor-v2 .v2-element-group summary img { filter: brightness(0) invert(.88); }

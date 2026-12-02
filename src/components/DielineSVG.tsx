@@ -467,6 +467,7 @@ export const DielineSVG = memo(function DielineSVG({
   onGroupTransform,
   multiSelect = false,
   guideKey,
+  darkMarks = false,
   onMove,
   onRotate,
   onResize,
@@ -507,6 +508,8 @@ export const DielineSVG = memo(function DielineSVG({
   // ย่อขยาย/หมุนทั้งชุดที่เลือก (≥ 2 ชิ้น) — ค่าเทียบกับตอนเริ่มลากเสมอ; null = ปล่อยมือ
   onGroupTransform?: (op: SelectionTransform | null) => void
   guideKey?: string // จำเส้นไกด์ที่ลากเองในเบราว์เซอร์ต่อชิ้นงาน (id งาน) — ไม่ใส่ = ไม่จำ
+  // โหมดมืด (V2): พื้น canvas เข้ม → เส้น/ตัวเลขของแบบ (ไม่ใช่ลาย) กลับความสว่างเป็นตรงข้าม คงเฉดสีเดิม
+  darkMarks?: boolean
   multiSelect?: boolean // โหมดเลือกหลายรายการ (ทัช/iPad): แตะชิ้น = เพิ่ม/เอาออก, แตะที่ว่างไม่ยกเลิกการเลือก
   onMove?: (id: string, x: number, y: number) => void
   onRotate?: (id: string, deg: number) => void
@@ -1425,6 +1428,10 @@ export const DielineSVG = memo(function DielineSVG({
   const dimFs = pxPerMm > 0 ? hpx(DIM_TEXT_PX) : dimTextSize(dieline.width, dieline.height)
   const dimGlowId = `dim-glow-${useId().replace(/:/g, '')}`
   const guideGlowId = `${dimGlowId}-guide` // เงาสว่าง GUIDE_GLOW รอบตัวเลขเส้นไกด์
+  // โหมดมืด: ทุกชั้น "เส้นของแบบ" (เส้นตัด/พับ เผื่อตัด/ปลอดภัย กริด ป้ายขนาด ไม้บรรทัด ป้ายด้าน เส้นไกด์ ภาพอ้างอิง) ผ่าน filter
+  // กลับความสว่างคงเฉดสี (= invert(1) แล้ว hue-rotate(180°) รวมเป็น matrix เดียว) — ลาย/สีพื้นแพ็กเกจไม่ผ่าน (ต้องเห็นสีพิมพ์จริง)
+  const marksInvertId = `${dimGlowId}-dark`
+  const markFilter = darkMarks ? `url(#${marksInvertId})` : undefined
   const sheetCenter = useMemo(() => ({ x: dieline.width / 2, y: dieline.height / 2 }), [dieline.width, dieline.height])
   // ไม้บรรทัด: ตัวเลข 16px สีฟ้า + เงาเขียวเดียวกับป้ายขนาด; มีเส้นบอกขนาด → อยู่นอกเส้นบอกขนาด (ขอบ pad); ไม่มี → ชิดแผ่น
   const RULER_TEXT_PX = 16
@@ -1831,7 +1838,7 @@ export const DielineSVG = memo(function DielineSVG({
         )
       )}
       {showGrid && (
-        <g className="grid" pointerEvents="none">
+        <g className="grid" filter={markFilter} pointerEvents="none">
           {/* เส้นกริดทุก 10 มม. เน้นทุก 50 มม. นับจากมุมซ้ายล่างของแผ่น (ตรงกับไม้บรรทัด);
               เปิดไม้บรรทัด = เส้นตั้งยาวลงถึงแถวตัวเลขล่าง เส้นนอนยาวไปถึงคอลัมน์ตัวเลขซ้าย (หยุดที่ขอบในของตัวเลข ไม่ทับตัวเลข)
               และยื่นด้านบน/ขวาระยะเดียวกัน */}
@@ -1861,6 +1868,7 @@ export const DielineSVG = memo(function DielineSVG({
           ))}
         </g>
       )}
+      <g filter={markFilter}>
       {dieline.segments.map((s, i) => (sheetMarks || s.kind !== 'crease') && (
         <path
           key={i}
@@ -1873,6 +1881,7 @@ export const DielineSVG = memo(function DielineSVG({
           vectorEffect="non-scaling-stroke"
         />
       ))}
+      </g>
 
       {decos.filter((d) => !d.hidden).map((d) => {
         const w = elW(d)
@@ -2212,7 +2221,7 @@ export const DielineSVG = memo(function DielineSVG({
       )}
 
       {guides && (
-        <g className="guides" pointerEvents="none">
+        <g className="guides" filter={markFilter} pointerEvents="none">
           {guides.safe.map((poly, i) => (
             <polygon
               key={`s${i}`}
@@ -2242,7 +2251,7 @@ export const DielineSVG = memo(function DielineSVG({
           แนวนอนนับจากซ้ายไปขวาใต้แผ่น แนวตั้งนับจากล่างขึ้นบน ใช้ 0 ตัวเดียวที่มุม;
           เปิดเส้นบอกขนาด = ตัวเลขอยู่นอกเส้นบอกขนาด (~10 มม. จากแผ่น) ไม่ทับกัน; ปิด = ชิดแผ่น */}
       {showRuler && (
-        <g className="ruler" pointerEvents="none">
+        <g className="ruler" filter={markFilter} pointerEvents="none">
           {rulerMarks.map((m) => (
             <text
               key={m.key}
@@ -2263,6 +2272,7 @@ export const DielineSVG = memo(function DielineSVG({
       )}
 
       {/* เส้นไกด์ลากเอง (สีฟ้า) — ชี้/ลากแล้วถังขยะจะโผล่ที่ขอบ (ขวา=เส้นตั้ง, ล่าง=เส้นนอน) */}
+      <g filter={markFilter}>
       {shownGuides.map((g) =>
         g.axis === 'x' ? (
           <g key={g.id} className="guide" {...guideHandlers(g)}>
@@ -2304,6 +2314,7 @@ export const DielineSVG = memo(function DielineSVG({
           </g>
         ),
       )}
+      </g>
 
       {/* เงาเขียวรอบตัวเลขบอกระยะ/ไม้บรรทัด: ขยายรูปตัวอักษร 0.6px แล้วเบลอ 1px (หน่วย viewBox แปลงจากพิกเซลจอ) */}
       <defs>
@@ -2327,7 +2338,12 @@ export const DielineSVG = memo(function DielineSVG({
             <feMergeNode in="SourceGraphic" />
           </feMerge>
         </filter>
+        {/* กลับความสว่างคงเฉดสี: c' = 1 − H·c (H = hue-rotate 180°) — ขาว↔ดำ, น้ำเงินเข้ม → ฟ้าอ่อน */}
+        <filter id={marksInvertId} filterUnits="userSpaceOnUse" x={-100000} y={-100000} width={200000} height={200000} colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values="0.574 -1.43 -0.144 0 1  -0.426 -0.43 -0.144 0 1  -0.426 -1.43 0.856 0 1  0 0 0 1 0" />
+        </filter>
       </defs>
+      <g filter={markFilter}>
       {showDims && sheetMarks &&
         shownDims.map(({ dim: d, side, edge }, i) => (
           <g key={i}>
@@ -2351,14 +2367,17 @@ export const DielineSVG = memo(function DielineSVG({
           </g>
         ))}
 
+      </g>
+
       {/* ภาพอ้างอิง (เช่น ฝา/ไหล่หลอด ลอนซีล) — พรีวิวเท่านั้น ไม่รับคลิก ไม่เข้าไฟล์ผลิต */}
       {dieline.refs && (
-        <g className="bp-refs" pointerEvents="none" fill="none" stroke="#9aa6a8" strokeWidth={0.8} vectorEffect="non-scaling-stroke">
+        <g className="bp-refs" filter={markFilter} pointerEvents="none" fill="none" stroke="#9aa6a8" strokeWidth={0.8} vectorEffect="non-scaling-stroke">
           {dieline.refs.map((r, i) => (sheetMarks || !r.dash) && (
             <path key={`ref${i}`} d={r.d} stroke={r.stroke} strokeDasharray={r.dash ? '4 3' : undefined} vectorEffect="non-scaling-stroke" />
           ))}
         </g>
       )}
+      <g filter={markFilter}>
       {/* ป้ายกำกับหน้า (เช่น หน้า/หลัง ของนามบัตร, เส้นกลางหลอด) — พรีวิวเท่านั้น ปิดได้ด้วยปุ่ม 🏷 ไม่เข้าไฟล์ผลิต */}
       {showCaptions && dieline.captions?.map((c, i) => (
         <text
@@ -2403,6 +2422,7 @@ export const DielineSVG = memo(function DielineSVG({
             {t(f.th, f.en)}
           </text>
         ))}
+      </g>
       {/* ลายน้ำพรีวิว (Freemium) — ชั้นบนสุดของ rotor, ไม่รับ pointer จึงไม่กวนลาก/เลือก/snap */}
       {watermark && (
         <g className="watermark" pointerEvents="none" aria-hidden="true">

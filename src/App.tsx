@@ -7573,6 +7573,7 @@ export default function App({
               <DielineSVG
                 studio={isV2}
                 guideKey={activeId}
+                darkMarks={isV2 && dark}
                 dieline={shownDieline}
                 showDims={showDims}
                 decos={proofed.decos}
