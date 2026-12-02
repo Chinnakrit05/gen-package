@@ -1290,26 +1290,25 @@ export const DielineSVG = memo(function DielineSVG({
   const rotSwap = rot % 180 !== 0
   const sheetW = rotSwap ? dieline.height : dieline.width
   const sheetH = rotSwap ? dieline.width : dieline.height
-  // ขอบรอบแผ่น (มม.) ให้พอดีเส้นบอกขนาด + ตัวเลขฝั่งนอก + ไม้บรรทัดถัดออกไป — ตัวอักษรคงที่เป็นพิกเซล (16px)
-  // จึงยาวเป็นมม. ต่างกันตามขนาดแผ่น/จอ (แผ่นสูงบนจอเตี้ย 16px ≈ 10 มม.); คิดที่ซูมพอดีจอ (zoom 1) ไม่ให้ขอบเปลี่ยนตอนซูม
+  // ขอบรอบแผ่น (มม.) เผื่อที่ให้เส้นบอกขนาด + ตัวเลขฝั่งนอก + ไม้บรรทัด **เสมอ** ไม่ว่าจะเปิดอยู่หรือไม่ —
+  // เปิด-ปิดป้ายขนาด/ไม้บรรทัดแล้วแผ่นไม่ย่อ-ขยายเหมือนถูกซูม (ผู้ใช้แจ้ง 2 ธ.ค. 2026; เดิมคิดเฉพาะส่วนที่เปิด)
+  // ตัวอักษรคงที่เป็นพิกเซล (16px) จึงยาวเป็นมม. ต่างกันตามขนาดแผ่น/จอ; คิดที่ซูมพอดีจอ (zoom 1) ไม่ให้ขอบเปลี่ยนตอนซูม
   // pad กับ px/มม. ขึ้นต่อกัน → วนหาค่าคงที่ 4 รอบ
   const pad = (() => {
-    const base = showDims || showRuler ? 26 : 12
-    if (!(svgPx.w > 0 && svgPx.h > 0) || !(showDims || showRuler)) return base
+    const base = 26
+    if (!(svgPx.w > 0 && svgPx.h > 0)) return base
     let dimOut = 0 // เส้นบอกขนาดยื่นพ้นแผ่นไกลสุด (มม.)
-    if (dimsShown) {
-      for (const d of dieline.dims) {
-        const mx = (d.a.x + d.b.x) / 2
-        const my = (d.a.y + d.b.y) / 2
-        dimOut = Math.max(dimOut, -mx, mx - dieline.width, -my, my - dieline.height)
-      }
+    for (const d of dieline.dims) {
+      const mx = (d.a.x + d.b.x) / 2
+      const my = (d.a.y + d.b.y) / 2
+      dimOut = Math.max(dimOut, -mx, mx - dieline.width, -my, my - dieline.height)
     }
     let p = base
     for (let i = 0; i < 4; i++) {
       const ppm = Math.min(svgPx.w / (sheetW + 2 * p), svgPx.h / (sheetH + 2 * p))
       const em = 16 / ppm // ป้ายขนาด/ไม้บรรทัด 16px เป็นมม.
-      let need = dimsShown ? dimOut + 1.5 * em : 0
-      if (showRuler) need = (dimsShown ? need : 0) + RULER_GAP_PX / ppm + 1.9 * em // ตัวเลขแนวตั้งกว้างถึง 3 หลัก
+      // ป้ายขนาดฝั่งนอก + ไม้บรรทัด (ตัวเลขแนวตั้งกว้างถึง 3 หลัก)
+      const need = dimOut + 1.5 * em + RULER_GAP_PX / ppm + 1.9 * em
       p = Math.max(base, need + 2)
     }
     return p
