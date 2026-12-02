@@ -2263,7 +2263,7 @@ button[aria-disabled='true'] {
   z-index: 3;
   width: 32px;
   height: 32px;
-  /* left/top (inline จาก DielineSVG) = กึ่งกลางถัง ข้างเส้นไกด์ตรงจุดที่ชี้ — จัดกึ่งกลางด้วย margin ลบ เว้น transform ให้ hover */
+  /* ถังขยะระหว่างลากเส้นไกด์ นอก dieline — left/top (inline จาก DielineSVG) = กึ่งกลางถัง; จัดกึ่งกลางด้วย margin ลบ เว้น transform ให้สถานะ hot */
   margin: -16px 0 0 -16px;
   padding: 0;
   display: flex;
@@ -2274,13 +2274,14 @@ button[aria-disabled='true'] {
   background: var(--surface);
   color: var(--danger);
   box-shadow: 0 2px 8px rgba(16, 24, 32, 0.12);
-  cursor: pointer;
+  pointer-events: none;
   transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
 }
-.guide-del:hover {
+/* เส้นไกด์ที่ลากพ้นแผ่นแล้ว (ปล่อย = ลบ) */
+.guide-del.hot {
   background: var(--danger);
   color: #fff;
-  transform: scale(1.08);
+  transform: scale(1.15);
 }
 
 .notfoldable {

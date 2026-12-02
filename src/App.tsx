@@ -7572,6 +7572,7 @@ export default function App({
             <div className="blueprint card">
               <DielineSVG
                 studio={isV2}
+                guideKey={activeId}
                 dieline={shownDieline}
                 showDims={showDims}
                 decos={proofed.decos}

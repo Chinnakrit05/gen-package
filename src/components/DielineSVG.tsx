@@ -29,6 +29,32 @@ const gridTicks = (max: number): number[] => {
   return out
 }
 
+type GuideLine = { id: string; axis: 'x' | 'y'; pos: number }
+// เส้นไกด์ที่จำในเบราว์เซอร์ (localStorage ต่อชิ้นงาน) — id สร้างใหม่ตอนโหลด กันชนกับเส้นที่เพิ่มทีหลัง
+function loadGuides(key: string | null): { lines: GuideLine[]; visible: boolean } {
+  if (!key) return { lines: [], visible: true }
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) ?? 'null') as { lines?: unknown; visible?: unknown } | null
+    const lines = Array.isArray(raw?.lines)
+      ? raw.lines.flatMap((g: { axis?: unknown; pos?: unknown }): GuideLine[] =>
+          (g?.axis === 'x' || g?.axis === 'y') && typeof g.pos === 'number' && Number.isFinite(g.pos)
+            ? [{ id: `gd${guideSeq++}`, axis: g.axis, pos: g.pos }]
+            : [])
+      : []
+    return { lines, visible: raw?.visible !== false }
+  } catch {
+    return { lines: [], visible: true }
+  }
+}
+function saveGuides(key: string, lines: GuideLine[], visible: boolean) {
+  try {
+    if (!lines.length && visible) localStorage.removeItem(key)
+    else localStorage.setItem(key, JSON.stringify({ lines: lines.map(({ axis, pos }) => ({ axis, pos: Math.round(pos * 10) / 10 })), visible }))
+  } catch {
+    /* โหมดส่วนตัว/พื้นที่เต็ม — เส้นไกด์ยังใช้ได้ในหน้านี้ */
+  }
+}
+
 const SNAP_COLOR = '#ff7a00'
 const GUIDE_COLOR = '#0aa5c9'
 let guideSeq = 0
@@ -437,6 +463,7 @@ export const DielineSVG = memo(function DielineSVG({
   onSelectMany,
   onGroupTransform,
   multiSelect = false,
+  guideKey,
   onMove,
   onRotate,
   onResize,
@@ -476,6 +503,7 @@ export const DielineSVG = memo(function DielineSVG({
   onSelectMany?: (ids: string[], additive: boolean) => void // ลากเมาส์คลุมพื้นที่ว่าง = เลือกทุกชิ้นที่กรอบแตะ
   // ย่อขยาย/หมุนทั้งชุดที่เลือก (≥ 2 ชิ้น) — ค่าเทียบกับตอนเริ่มลากเสมอ; null = ปล่อยมือ
   onGroupTransform?: (op: SelectionTransform | null) => void
+  guideKey?: string // จำเส้นไกด์ที่ลากเองในเบราว์เซอร์ต่อชิ้นงาน (id งาน) — ไม่ใส่ = ไม่จำ
   multiSelect?: boolean // โหมดเลือกหลายรายการ (ทัช/iPad): แตะชิ้น = เพิ่ม/เอาออก, แตะที่ว่างไม่ยกเลิกการเลือก
   onMove?: (id: string, x: number, y: number) => void
   onRotate?: (id: string, deg: number) => void
@@ -578,62 +606,60 @@ export const DielineSVG = memo(function DielineSVG({
   const dimsShown = showDims && sheetMarks
   const [cropId, setCropId] = useState<string | null>(null) // รูปที่กำลังอยู่โหมดครอป (ลากเลื่อนในกรอบ)
   const cropZoomRef = useRef(1) // ซูมครอปปัจจุบัน (กัน stale ตอนสกอลล์/พินช์รัว ๆ ก่อน re-render)
-  // เส้นไกด์ที่ผู้ใช้ลากวางเอง — axis 'x' = เส้นตั้ง (คงค่า x), 'y' = เส้นนอน (คงค่า y)
-  const [guideLines, setGuideLines] = useState<{ id: string; axis: 'x' | 'y'; pos: number }[]>([])
+  // เส้นไกด์ที่ผู้ใช้ลากวางเอง — axis 'x' = เส้นตั้ง (คงค่า x), 'y' = เส้นนอน (คงค่า y) ในพิกัดแผ่น
+  // จำในเบราว์เซอร์ต่อชิ้นงาน (`guideKey`) — รีเฟรชแล้วไม่หาย (ผู้ใช้ขอ 2 ธ.ค. 2026); ไม่ใช่ข้อมูลงาน จึงไม่ไปไฟล์/cloud
+  const guideStoreKey = guideKey ? `packit-guides:${guideKey}` : null
+  const [guideLines, setGuideLines] = useState<GuideLine[]>(() => loadGuides(guideStoreKey).lines)
   // สวิตช์ซ่อน/แสดงเส้นไกด์ที่ลากเอง (แถบเครื่องมือมุมมอง V2) — ซ่อนแล้วไม่ดูดเข้าเส้นด้วย
-  const [guidesVisible, setGuidesVisible] = useState(true)
+  const [guidesVisible, setGuidesVisible] = useState(() => loadGuides(guideStoreKey).visible)
   // แท่งเครื่องมือมุมมอง V2 เปิด/ปิด
   const [viewToolsOpen, setViewToolsOpen] = useState(false)
   const viewToolsId = `v2-view-tools-${useId().replace(/:/g, '')}`
   const shownGuides = guidesVisible ? guideLines : []
-  const [hoverGuide, setHoverGuide] = useState<string | null>(null) // เส้นไกด์ที่กำลังโฟกัส (โชว์ถังขยะที่ขอบ)
   const guideDrag = useRef<{ id: string; axis: 'x' | 'y'; moved: boolean } | null>(null)
-  // ลากเส้นไกด์อยู่ในเขตลบ (พ้นแผ่น หรือพ้นพื้นที่ blueprint) → เส้นแดง ปล่อยแล้วลบ
-  const [guideOut, setGuideOut] = useState(false)
-  // ถังขยะลอยข้างเส้นไกด์ ณ จุดที่ชี้ (px เทียบ .bp-canvas) — เดิมอยู่ขอบ canvas ไกลจากเส้นนอนหลายร้อย px เลื่อนไปไม่ทัน
-  const [guideBin, setGuideBin] = useState<{ x: number; y: number } | null>(null)
-  // สะพานหน่วงเวลา: ออกจากเส้นแล้วหน่วงก่อนซ่อนถังขยะ เผื่อผู้ใช้เลื่อนเมาส์ไปที่ถังขยะที่ขอบทัน
-  const hoverTimer = useRef<number | null>(null)
-  const setGuideHover = (id: string | null) => {
-    if (hoverTimer.current) {
-      window.clearTimeout(hoverTimer.current)
-      hoverTimer.current = null
-    }
-    if (id === null) hoverTimer.current = window.setTimeout(() => setHoverGuide(null), 500)
-    else setHoverGuide(id)
-  }
-  const deleteGuide = (id: string) => {
-    setGuideLines((gs) => gs.filter((g) => g.id !== id))
-    setHoverGuide(null)
-    setGuideBin(null)
-  }
+  // ถังขยะระหว่างลากเส้นไกด์ (px เทียบ .bp-canvas) อยู่นอก dieline ฝั่งที่เส้นอยู่ใกล้; hot = เส้นพ้นแผ่นแล้ว ปล่อย = ลบ
+  const [guideBin, setGuideBin] = useState<{ x: number; y: number; hot: boolean } | null>(null)
+  const sheetBoxRef = useRef<SVGRectElement>(null) // กรอบแผ่นในชั้นที่หมุนตามมุมมอง → กรอบบนจอจริงหลังหมุน
+  // บันทึกก่อนโหลด (ลำดับ effect): สลับงานแล้ว effect บันทึกรอบแรกยังเห็นเส้นของงานเก่า → ข้ามเพราะยังไม่ได้โหลดของงานใหม่
+  const guidesLoadedFor = useRef(guideStoreKey)
+  useEffect(() => {
+    if (!guideStoreKey || guidesLoadedFor.current !== guideStoreKey || guideDrag.current) return
+    saveGuides(guideStoreKey, guideLines, guidesVisible)
+  }, [guideLines, guidesVisible, guideStoreKey])
+  useEffect(() => {
+    if (guidesLoadedFor.current === guideStoreKey) return
+    const g = loadGuides(guideStoreKey)
+    guidesLoadedFor.current = guideStoreKey
+    setGuideLines(g.lines)
+    setGuidesVisible(g.visible)
+  }, [guideStoreKey])
   // เส้นไกด์แนวตั้งบนจอไหม (เก็บเป็นแกนของแผ่น — หมุนมุมมอง 90/270 แล้วแกน x แสดงเป็นเส้นนอน)
   const guideVerticalOnScreen = (axis: 'x' | 'y') => (axis === 'x') !== (rot % 180 !== 0)
-  // วางถังขยะข้างเส้นตรงจุดที่ชี้: เส้นตั้ง → ขวาของเส้น, เส้นนอน → เหนือเส้น (ชิดขอบ canvas แล้วสลับไปอีกฝั่ง)
-  const placeGuideBin = (e: React.PointerEvent, axis: 'x' | 'y') => {
-    const host = svgRef.current?.parentElement
-    const line = (e.currentTarget as Element).querySelector('line')
-    if (!host || !line) return
-    const hr = host.getBoundingClientRect()
-    const lr = line.getBoundingClientRect()
-    const GAP = 26 // กึ่งกลางถังขยะห่างเส้น (ถังกว้าง 32 → ขอบห่างเส้น ~10px)
-    if (guideVerticalOnScreen(axis)) {
-      let x = lr.left + lr.width / 2 - hr.left + GAP
-      if (x > hr.width - 20) x -= 2 * GAP
-      setGuideBin({ x, y: Math.min(hr.height - 20, Math.max(20, e.clientY - hr.top)) })
-    } else {
-      let y = lr.top + lr.height / 2 - hr.top - GAP
-      if (y < 20) y += 2 * GAP
-      setGuideBin({ x: Math.min(hr.width - 20, Math.max(20, e.clientX - hr.left)), y })
-    }
-  }
-  // เขตลบตอนลาก: เส้นพ้นขอบแผ่น หรือเมาส์/นิ้วออกนอกพื้นที่ blueprint
-  // (ลากไปทับแผงข้างก็ลบได้ — แผ่นสูงเต็มจอไม่ต้องหาที่ว่างใต้แผ่น)
-  const guideIsOut = (g: { axis: 'x' | 'y'; pos: number }, clientX: number, clientY: number) => {
+  // เขตลบ: เส้นพ้นขอบแผ่น (พิกัดแผ่น — ใช้ได้ทุกมุมหมุน)
+  const guideIsOut = (g: { axis: 'x' | 'y'; pos: number }) => {
     const lim = g.axis === 'x' ? dieline.width : dieline.height
-    if (g.pos < -2 || g.pos > lim + 2) return true
-    const r = svgRef.current?.getBoundingClientRect()
-    return !!r && (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom)
+    return g.pos < -2 || g.pos > lim + 2
+  }
+  // ถังขยะระหว่างลาก: นอกกรอบแผ่น "บนจอ" (หลังหมุน) ฝั่งที่เส้นอยู่ใกล้ — เส้นตั้งบนจอ: ซ้าย/ขวาของแผ่น ตามแนวเมาส์,
+  // เส้นนอนบนจอ: บน/ล่างของแผ่น; ชิดขอบ canvas แล้วถอยเข้าในจอ
+  const placeGuideBin = (axis: 'x' | 'y', clientX: number, clientY: number, hot: boolean) => {
+    const host = svgRef.current?.parentElement
+    const sheet = sheetBoxRef.current
+    if (!host || !sheet) return
+    const hr = host.getBoundingClientRect()
+    const sr = sheet.getBoundingClientRect()
+    const GAP = 30 // กึ่งกลางถังห่างขอบแผ่น
+    const cx = (v: number) => Math.min(hr.width - 22, Math.max(22, v))
+    const cy = (v: number) => Math.min(hr.height - 22, Math.max(22, v))
+    if (guideVerticalOnScreen(axis)) {
+      const right = clientX > (sr.left + sr.right) / 2
+      const x = right ? sr.right + GAP : sr.left - GAP
+      setGuideBin({ x: cx(x - hr.left), y: cy(Math.min(sr.bottom, Math.max(sr.top, clientY)) - hr.top), hot })
+    } else {
+      const below = clientY > (sr.top + sr.bottom) / 2
+      const y = below ? sr.bottom + GAP : sr.top - GAP
+      setGuideBin({ x: cx(Math.min(sr.right, Math.max(sr.left, clientX)) - hr.left), y: cy(y - hr.top), hot })
+    }
   }
   const pan = useRef<{ sx: number; sy: number; cx: number; cy: number; moved: boolean; over: boolean } | null>(null)
   // ลากเมาส์คลุมพื้นที่ว่างเพื่อเลือกหลายชิ้น (พิกัดแผ่นคลี่) — ทัชยังเป็นการเลื่อนหน้าจอ
@@ -1004,8 +1030,7 @@ export const DielineSVG = memo(function DielineSVG({
       const gd = guideDrag.current
       gd.moved = true
       const pos = gd.axis === 'x' ? p.x : p.y
-      const out = guideIsOut({ axis: gd.axis, pos }, e.clientX, e.clientY)
-      if (out !== guideOut) setGuideOut(out)
+      placeGuideBin(gd.axis, e.clientX, e.clientY, guideIsOut({ axis: gd.axis, pos }))
       setGuideLines((gs) => gs.map((g) => (g.id === gd.id ? { ...g, pos } : g)))
       return
     }
@@ -1176,16 +1201,11 @@ export const DielineSVG = memo(function DielineSVG({
   const endDrag = (e: React.PointerEvent) => {
     if (penMode) return penUp(e)
     if (guideDrag.current) {
-      // ลากเส้นไกด์เข้าเขตลบ (พ้นแผ่น/พ้นพื้นที่ blueprint) = ลบทิ้ง
+      // ลากเส้นไกด์ออกนอกแผ่น = ลบทิ้ง
       const gd = guideDrag.current
       guideDrag.current = null
-      setGuideOut(false)
-      setGuideLines((gs) => gs.filter((g) => g.id !== gd.id || !(gd.moved && guideIsOut(g, e.clientX, e.clientY))))
-      // แตะ/คลิกเส้นเฉย ๆ (ไม่ได้ลาก) = คงถังขยะไว้ข้างเส้น (ทัชไม่มี hover); ลากแล้วปล่อย = ซ่อน
-      if (gd.moved) {
-        setHoverGuide(null)
-        setGuideBin(null)
-      }
+      setGuideBin(null)
+      setGuideLines((gs) => gs.filter((g) => g.id !== gd.id || !(gd.moved && guideIsOut(g))))
       if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
       return
     }
@@ -1245,11 +1265,6 @@ export const DielineSVG = memo(function DielineSVG({
 
   // กด space ค้างแล้วลาก = จับเลื่อนมุมมองได้จากทุกที่ (แม้บนลาย) — ดัก capture phase เพื่อกันไม่ให้ไปลากลาย
   const onDownCapture = (e: React.PointerEvent) => {
-    // แตะ/คลิกที่อื่นนอกเส้นไกด์ = ซ่อนถังขยะที่ค้างไว้ (ทัชไม่มี pointerleave ที่ช่วยซ่อนให้)
-    if (hoverGuide && !(e.target as Element).closest?.('.guide')) {
-      setHoverGuide(null)
-      setGuideBin(null)
-    }
     // ปุ่มกลางเมาส์ = จับเลื่อนมุมมองจากทุกที่ (แทนการลากซ้ายที่ตอนนี้เป็นลากคลุมเลือก)
     if (e.pointerType === 'mouse' && e.button === 1 && viewControls && !penMode && !grab.current) {
       e.stopPropagation()
@@ -1277,8 +1292,7 @@ export const DielineSVG = memo(function DielineSVG({
 
   const startGuideDrag = (e: React.PointerEvent, g: { id: string; axis: 'x' | 'y' }) => {
     guideDrag.current = { id: g.id, axis: g.axis, moved: false }
-    setGuideHover(g.id)
-    placeGuideBin(e, g.axis) // แตะเส้นบนทัช (ไม่มี hover) ก็ได้ถังขยะข้างเส้น
+    placeGuideBin(g.axis, e.clientX, e.clientY, false) // จับเส้นแล้วถังขยะโผล่นอกแผ่นทันที
     capture(e)
     e.stopPropagation()
     e.preventDefault()
@@ -1546,25 +1560,11 @@ export const DielineSVG = memo(function DielineSVG({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom, center, pad, dieline.width, dieline.height, cropId, decos, onCrop, viewControls])
 
-  // เส้นไกด์ที่กำลังโฟกัส (ตัวที่ชี้/แตะ) → ถังขยะลอยข้างเส้น; ระหว่างลากซ่อนถัง (ลบด้วยการลากเข้าเขตลบแทน)
-  const activeGuide = guideDrag.current?.moved ? null : (guideLines.find((g) => g.id === hoverGuide) ?? null)
-  const guideTitle = t('ลากออกนอกแผ่นหรือนอกพื้นที่ภาพเพื่อลบ หรือคลิกถังขยะข้างเส้น', 'Drag off the sheet or out of the canvas to delete, or click the bin beside the line')
+  const guideTitle = t('ลากเพื่อย้าย — ลากออกนอกแผ่นเพื่อลบ', 'Drag to move — drag off the sheet to delete')
   const guideCursor = (axis: 'x' | 'y') => (guideVerticalOnScreen(axis) ? 'ew-resize' : 'ns-resize')
-  const guideStroke = (id: string) => (guideOut && guideDrag.current?.id === id ? DEL_COLOR : GUIDE_COLOR)
+  const guideStroke = (id: string) => (guideBin?.hot && guideDrag.current?.id === id ? DEL_COLOR : GUIDE_COLOR)
   const guideHandlers = (g: { id: string; axis: 'x' | 'y' }) => ({
     onPointerDown: (e: React.PointerEvent) => startGuideDrag(e, g),
-    onPointerEnter: (e: React.PointerEvent) => {
-      if (guideDrag.current) return
-      setGuideHover(g.id)
-      placeGuideBin(e, g.axis)
-    },
-    onPointerMove: (e: React.PointerEvent) => {
-      if (!guideDrag.current && e.pointerType === 'mouse') placeGuideBin(e, g.axis)
-    },
-    // ทัช/ปากกา: pointerleave ตามหลังการยกนิ้วทุกครั้ง — คงถังขยะไว้จนแตะที่อื่น
-    onPointerLeave: (e: React.PointerEvent) => {
-      if (e.pointerType === 'mouse') setGuideHover(null)
-    },
   })
   // รูปที่กำลังครอป (สำหรับแถบควบคุมซูมบนจอ — ใช้ได้ทุกอุปกรณ์ ไม่ต้องมีล้อเมาส์)
   const cropDeco = cropId ? (decos.find((d) => d.id === cropId && d.type === 'image') as ImageEl | undefined) : undefined
@@ -1742,6 +1742,7 @@ export const DielineSVG = memo(function DielineSVG({
     >
       {/* rotor: หมุนเนื้อหาทั้งหมดรอบจุดกึ่งกลางแผ่น (พิกัดแผ่นคลี่ไม่เปลี่ยน — toSheet ถอดหมุนให้) */}
       <g transform={rot ? `rotate(${rot} ${dieline.width / 2} ${dieline.height / 2})` : undefined}>
+      <rect ref={sheetBoxRef} x={0} y={0} width={dieline.width} height={dieline.height} fill="none" stroke="none" pointerEvents="none" />
       {stock && !clearFilm && <StockUnderlay dieline={dieline} color={stock.color} surface={stock.surface} />}
       {clearFilm && (
         <g className="clear-film" pointerEvents="none">
@@ -2366,22 +2367,13 @@ export const DielineSVG = memo(function DielineSVG({
       )}
       </g>
     </svg>
-    {/* ถังขยะลบเส้นไกด์ — ลอยข้างเส้นตรงจุดที่ชี้ (เส้นตั้ง: ขวาของเส้น, เส้นนอน: เหนือเส้น) */}
-    {editable && activeGuide && guideBin && (
-      <button
-        type="button"
-        className="guide-del"
-        style={{ left: guideBin.x, top: guideBin.y }}
-        title={t('ลบเส้นไกด์นี้ (หรือลากเส้นมาทางนี้)', 'Delete this guide (or drag it here)')}
-        aria-label={t('ลบเส้นไกด์', 'Delete guide')}
-        onPointerEnter={() => setGuideHover(activeGuide.id)}
-        onPointerLeave={() => setGuideHover(null)}
-        onClick={() => deleteGuide(activeGuide.id)}
-      >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {/* ถังขยะระหว่างลากเส้นไกด์ — นอก dieline ฝั่งที่เส้นอยู่ใกล้; เส้นพ้นแผ่นแล้วเป็นสีแดง (ปล่อย = ลบ); ไม่รับคลิก (pointer ถูกจับโดยเส้น) */}
+    {editable && guideBin && (
+      <div className={`guide-del${guideBin.hot ? ' hot' : ''}`} style={{ left: guideBin.x, top: guideBin.y }} aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5" />
         </svg>
-      </button>
+      </div>
     )}
     {viewControls && (
       <div className="zoom-toolbar">
