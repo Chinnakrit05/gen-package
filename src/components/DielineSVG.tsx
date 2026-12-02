@@ -1290,38 +1290,72 @@ export const DielineSVG = memo(function DielineSVG({
   const rotSwap = rot % 180 !== 0
   const sheetW = rotSwap ? dieline.height : dieline.width
   const sheetH = rotSwap ? dieline.width : dieline.height
-  // ขอบรอบแผ่น (มม.) เผื่อที่ให้เส้นบอกขนาด + ตัวเลขฝั่งนอก + ไม้บรรทัด **เสมอ** ไม่ว่าจะเปิดอยู่หรือไม่ —
-  // เปิด-ปิดป้ายขนาด/ไม้บรรทัดแล้วแผ่นไม่ย่อ-ขยายเหมือนถูกซูม (ผู้ใช้แจ้ง 2 ธ.ค. 2026; เดิมคิดเฉพาะส่วนที่เปิด)
-  // ตัวอักษรคงที่เป็นพิกเซล (16px) จึงยาวเป็นมม. ต่างกันตามขนาดแผ่น/จอ; คิดที่ซูมพอดีจอ (zoom 1) ไม่ให้ขอบเปลี่ยนตอนซูม
-  // pad กับ px/มม. ขึ้นต่อกัน → วนหาค่าคงที่ 4 รอบ
-  const pad = (() => {
-    const base = 26
-    if (!(svgPx.w > 0 && svgPx.h > 0)) return base
-    let dimOut = 0 // เส้นบอกขนาดยื่นพ้นแผ่นไกลสุด (มม.)
+  // ขอบรอบแผ่น (มม.) แยกต่อด้าน เผื่อที่ให้เส้นบอกขนาด + ตัวเลขฝั่งนอก + ไม้บรรทัด **เสมอ** ไม่ว่าจะเปิดอยู่หรือไม่ —
+  // เปิด-ปิดป้ายขนาด/ไม้บรรทัดแล้วแผ่นไม่ย่อ-ขยายเหมือนถูกซูม (ผู้ใช้แจ้ง 2 ธ.ค. 2026); แต่ละด้านเว้นเท่าที่ใช้จริง:
+  // ไม้บรรทัดอยู่ซ้าย/ล่างของแผ่นเท่านั้น บน/ขวาเว้นแค่ป้ายขนาด (เดิมเว้นเท่ากันทุกด้าน แผ่นดูเล็กเกิน)
+  // ตัวอักษรคงที่เป็นพิกเซล (16px) จึงยาวเป็นมม. ต่างกันตามขนาดแผ่น/จอ; คิดที่ซูมพอดีจอ (zoom 1) ไม่ให้ขอบเปลี่ยนตอนซูม;
+  // ด้านของแผ่นหมุนตามมุมมอง → แปลงเป็นด้านบนจอ; pad กับ px/มม. ขึ้นต่อกัน → วนหาค่าคงที่ 4 รอบ
+  const padSides = (() => {
+    const fallback = { t: 26, r: 26, b: 26, l: 26 }
+    if (!(svgPx.w > 0 && svgPx.h > 0)) return fallback
+    // เส้นบอกขนาดยื่นพ้นแผ่นแต่ละด้าน (มม.) — ลำดับตามเข็ม [บน, ขวา, ล่าง, ซ้าย] ของแผ่น
+    const out = [0, 0, 0, 0]
+    const has = [false, false, false, false]
     for (const d of dieline.dims) {
       const mx = (d.a.x + d.b.x) / 2
       const my = (d.a.y + d.b.y) / 2
-      dimOut = Math.max(dimOut, -mx, mx - dieline.width, -my, my - dieline.height)
+      const o = [-my, mx - dieline.width, my - dieline.height, -mx]
+      o.forEach((v, i) => {
+        if (v > 0) {
+          out[i] = Math.max(out[i], v)
+          has[i] = true
+        }
+      })
     }
-    let p = base
-    for (let i = 0; i < 4; i++) {
-      const ppm = Math.min(svgPx.w / (sheetW + 2 * p), svgPx.h / (sheetH + 2 * p))
+    const k = (((rot / 90) % 4) + 4) % 4
+    let scr = { t: 12, r: 12, b: 12, l: 12 }
+    for (let iter = 0; iter < 4; iter++) {
+      const ppm = Math.min(svgPx.w / (sheetW + scr.l + scr.r), svgPx.h / (sheetH + scr.t + scr.b))
       const em = 16 / ppm // ป้ายขนาด/ไม้บรรทัด 16px เป็นมม.
-      // ป้ายขนาดฝั่งนอก + ไม้บรรทัด (ตัวเลขแนวตั้งกว้างถึง 3 หลัก)
-      const need = dimOut + 1.5 * em + RULER_GAP_PX / ppm + 1.9 * em
-      p = Math.max(base, need + 2)
+      const px = (n: number) => n / ppm
+      // ป้ายที่ยาวกว่าเส้นของตัวเอง (เช่น "ซีลบน 5" บนเส้น 5 มม.) ล้นพ้นแผ่นตามแนวเส้น — กันที่ด้านนั้นด้วย
+      const along = [0, 0, 0, 0]
+      for (const d of dieline.dims) {
+        const half = (d.label.length * 0.6 * em) / 2
+        const mx = (d.a.x + d.b.x) / 2
+        const my = (d.a.y + d.b.y) / 2
+        if (Math.abs(d.a.x - d.b.x) < 0.001) {
+          along[0] = Math.max(along[0], half - my)
+          along[2] = Math.max(along[2], my + half - dieline.height)
+        } else {
+          along[3] = Math.max(along[3], half - mx)
+          along[1] = Math.max(along[1], mx + half - dieline.width)
+        }
+      }
+      const need = out.map((v, i) => {
+        let n = has[i] ? v + 1.5 * em : 0 // เส้นบอกขนาด + ตัวเลขฝั่งนอก
+        n = Math.max(n, along[i])
+        if (i === 2) n += px(RULER_GAP_PX) + 1.2 * em // แถวตัวเลขไม้บรรทัดล่าง
+        if (i === 3) n += px(RULER_GAP_PX) + 1.9 * em // คอลัมน์ตัวเลขซ้าย (กว้างถึง 3 หลัก)
+        return Math.max(6, n + px(12)) // ระยะหายใจ 12px
+      })
+      // ด้านบนจอ i (บน/ขวา/ล่าง/ซ้าย) = ด้านแผ่น (i − k) เมื่อหมุนตามเข็ม k×90°
+      const at = (i: number) => need[(i - k + 4) % 4]
+      scr = { t: at(0), r: at(1), b: at(2), l: at(3) }
     }
-    return p
+    return scr
   })()
-  const baseW = sheetW + pad * 2
-  const baseH = sheetH + pad * 2
+  const pad = Math.max(padSides.t, padSides.r, padSides.b, padSides.l) // ขอบเขตแพน/เส้นไกด์ (ใช้ด้านกว้างสุด)
+  const baseW = sheetW + padSides.l + padSides.r
+  const baseH = sheetH + padSides.t + padSides.b
   const vw = baseW / zoom
   const vh = baseH / zoom
   // พิกเซลบนจอ → มม. ของ viewBox (preserveAspectRatio meet = ด้านที่แคบกว่าเป็นตัวกำหนด)
   const pxPerMm = svgPx.w > 0 && svgPx.h > 0 ? Math.min(svgPx.w / vw, svgPx.h / vh) : 0
   const hpx = (n: number) => (pxPerMm > 0 ? n / pxPerMm : n * 0.6)
-  const viewCx = center?.x ?? dieline.width / 2
-  const viewCy = center?.y ?? dieline.height / 2
+  // กึ่งกลางมุมมองพอดีจอ: เลื่อนตามขอบที่ไม่เท่ากัน (ซ้าย/ล่างเว้นที่ไม้บรรทัดมากกว่า)
+  const viewCx = center?.x ?? dieline.width / 2 + (padSides.r - padSides.l) / 2
+  const viewCy = center?.y ?? dieline.height / 2 + (padSides.b - padSides.t) / 2
   // ส่วนของแผ่นที่เห็นบนจอจริง (พิกัดแผ่น มม.) — meet ทำให้ด้านที่เหลือกว้างกว่า viewBox; หมุนมุมมองแล้วแปลงกลับรอบกึ่งกลางแผ่น
   const visRect = (() => {
     const hw = (pxPerMm > 0 ? svgPx.w / pxPerMm : vw) / 2
