@@ -1595,13 +1595,13 @@ export const DielineSVG = memo(function DielineSVG({
   const guideHotFor = (id: string) => !!guideBin?.hot && guideDrag.current?.id === id
   const guideStroke = (id: string, x1: number, y1: number, x2: number, y2: number, vertical: boolean) => {
     if (guideHotFor(id)) return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={DEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-    const o = hpx(1)
+    const o = hpx(0.75) // เส้นขนาบบาง 0.5px ชิดเส้นหลัก (เดิม 1px ห่าง 1px — รวม ~3px หนาเกิน ผู้ใช้ขอให้บางลง)
     const [dx, dy] = vertical ? [o, 0] : [0, o]
     const blend = { mixBlendMode: 'difference' as const }
     return (
       <>
-        <line x1={x1 - dx} y1={y1 - dy} x2={x2 - dx} y2={y2 - dy} stroke="#808080" strokeWidth={1} vectorEffect="non-scaling-stroke" style={blend} />
-        <line x1={x1 + dx} y1={y1 + dy} x2={x2 + dx} y2={y2 + dy} stroke="#808080" strokeWidth={1} vectorEffect="non-scaling-stroke" style={blend} />
+        <line x1={x1 - dx} y1={y1 - dy} x2={x2 - dx} y2={y2 - dy} stroke="#808080" strokeWidth={0.5} vectorEffect="non-scaling-stroke" style={blend} />
+        <line x1={x1 + dx} y1={y1 + dy} x2={x2 + dx} y2={y2 + dy} stroke="#808080" strokeWidth={0.5} vectorEffect="non-scaling-stroke" style={blend} />
         <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#ffffff" strokeWidth={1} vectorEffect="non-scaling-stroke" style={blend} />
       </>
     )
