@@ -387,9 +387,10 @@
   background: var(--v2-paper);
   font-size: 24px;
 }
-/* ปุ่มเข้าโหมดเลือกหลายรายการแสดงเฉพาะอุปกรณ์ทัช (มือถือ/iPad) — เมาส์ใช้ Shift+คลิก/ลากคลุมเลือกได้อยู่แล้ว (ผู้ใช้ขอ 2 ธ.ค. 2026) */
+/* ปุ่มไอคอนเข้าโหมดเลือกหลายรายการ (ตอนยังไม่ได้เลือกชิ้น) แสดงเฉพาะอุปกรณ์ทัช (มือถือ/iPad) — เมาส์ใช้ Shift+คลิก/ลากคลุมได้อยู่แล้ว;
+   ปุ่มข้อความ "เลือกหลายรายการ" ในแถบเครื่องมือ (ตอนเลือกชิ้นแล้ว) แสดงทุกอุปกรณ์ (ผู้ใช้กำหนด 2 ธ.ค. 2026) */
 @media (hover: hover) and (pointer: fine) {
-  .editor-v2 .v2-multi-start, .editor-v2 .v2-toolbar .v2-multi-enter { display: none; }
+  .editor-v2 .v2-multi-start { display: none; }
 }
 .v2-print-mode {
   position: absolute;
