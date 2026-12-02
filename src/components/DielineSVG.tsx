@@ -1415,7 +1415,8 @@ export const DielineSVG = memo(function DielineSVG({
     return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }
   })()
   // ตัวเลขระยะของเส้นไกด์: ขนาดคงที่บนจอเมื่อซูมเข้า และดันเข้าขอบจอให้เห็นเสมอ (ปกติอยู่แถวไม้บรรทัด)
-  const guideFs = Math.min(6, hpx(16))
+  // 18px บนจอทุกระดับซูม (ผู้ใช้ขอ +2px 2 ธ.ค. 2026) — เดิม min(6 มม., 16px) แผ่นใหญ่ตอนพอดีจอเหลือ ~7px
+  const guideFs = hpx(18)
   // ป้ายเส้นบอกขนาดบน blueprint = 16px บนจอทุกระดับซูม + เงาเขียวบาง ๆ รอบตัวอักษร (ผู้ใช้ขอ 1 ธ.ค. 2026)
   // (ไฟล์ SVG/PDF ยังใช้ dimTextSize ตามขนาดแผ่น ไม่มีเงา)
   const DIM_TEXT_PX = 16
