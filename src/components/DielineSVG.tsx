@@ -1357,6 +1357,8 @@ export const DielineSVG = memo(function DielineSVG({
   const dimGap = dimFs / 3
   let dimBottom = dieline.height
   let dimLeft = 0
+  let dimTop = 0 // ขอบนอกของป้ายฝั่งบน/ขวา — ไม่มีไม้บรรทัด แต่กริดยื่นออกไประยะเดียวกับฝั่งที่มี
+  let dimRight = dieline.width
   if (dimsShown) {
     for (const d of dieline.dims) {
       const vert = Math.abs(d.a.x - d.b.x) < 0.001
@@ -1364,12 +1366,17 @@ export const DielineSVG = memo(function DielineSVG({
       const my = (d.a.y + d.b.y) / 2
       if (vert && mx < sheetCenter.x) dimLeft = Math.min(dimLeft, mx - dimGap - dimFs * 1.1)
       if (!vert && my > sheetCenter.y) dimBottom = Math.max(dimBottom, my + dimGap + dimFs * 1.15)
+      if (vert && mx > sheetCenter.x) dimRight = Math.max(dimRight, mx + dimGap + dimFs * 1.1)
+      if (!vert && my < sheetCenter.y) dimTop = Math.min(dimTop, my - dimGap - dimFs * 1.15)
     }
   }
   // ช่องว่างระหว่างแผ่น/ป้ายบอกขนาดกับตัวเลขไม้บรรทัด (px บนจอ) — เดิม 5–6px ชิด dieline เกินไป (ผู้ใช้แจ้ง 1 ธ.ค. 2026)
   const rulerY = dimBottom + hpx(RULER_GAP_PX) + rulerFs * 0.8 // ระดับตัวเลขแถวล่าง (ป้ายเส้นไกด์ใช้ร่วม)
   const rulerBottom = dimBottom + hpx(RULER_GAP_PX) // ขอบในของแถวล่าง
   const rulerLeft = dimLeft - hpx(RULER_GAP_PX) // ขอบในของแถวซ้าย
+  // กริดยื่นออกด้านบน/ขวาเท่ากับด้านล่าง/ซ้าย (เลยป้ายฝั่งนั้นออกไปอีก RULER_GAP_PX) ให้สมมาตรทั้ง 4 ด้าน
+  const gridTop = dimTop - hpx(RULER_GAP_PX)
+  const gridRight = dimRight + hpx(RULER_GAP_PX)
   // ตัวเลขไม้บรรทัดตั้งตรงบนจอเสมอ (ถอดการหมุนมุมมองต่อตัว) — จุดกึ่งกลางตัวเลขห่างขอบในครึ่งหนึ่งของขนาดตัวเลข
   // "ตามแนวที่ชี้ออกจากแผ่นบนจอ": หมุน 90/270 แถวล่างกลายเป็นคอลัมน์ข้างแผ่น → ใช้ครึ่งความกว้างแทนครึ่งความสูง
   const rulerMarks = (() => {
@@ -1759,12 +1766,13 @@ export const DielineSVG = memo(function DielineSVG({
       {showGrid && (
         <g className="grid" pointerEvents="none">
           {/* เส้นกริดทุก 10 มม. เน้นทุก 50 มม. นับจากมุมซ้ายล่างของแผ่น (ตรงกับไม้บรรทัด);
-              เปิดไม้บรรทัด = เส้นตั้งยาวลงถึงแถวตัวเลขล่าง เส้นนอนยาวไปถึงคอลัมน์ตัวเลขซ้าย (หยุดที่ขอบในของตัวเลข ไม่ทับตัวเลข) */}
+              เปิดไม้บรรทัด = เส้นตั้งยาวลงถึงแถวตัวเลขล่าง เส้นนอนยาวไปถึงคอลัมน์ตัวเลขซ้าย (หยุดที่ขอบในของตัวเลข ไม่ทับตัวเลข)
+              และยื่นด้านบน/ขวาระยะเดียวกัน */}
           {gridTicks(dieline.width).map((x) => (
             <line
               key={`gx${x}`}
               x1={x}
-              y1={0}
+              y1={showRuler ? gridTop : 0}
               x2={x}
               y2={showRuler ? rulerBottom : dieline.height}
               stroke={x % 50 === 0 ? '#c0b9a4' : '#e4dfd1'}
@@ -1777,7 +1785,7 @@ export const DielineSVG = memo(function DielineSVG({
               key={`gy${v}`}
               x1={showRuler ? rulerLeft : 0}
               y1={dieline.height - v}
-              x2={dieline.width}
+              x2={showRuler ? gridRight : dieline.width}
               y2={dieline.height - v}
               stroke={v % 50 === 0 ? '#c0b9a4' : '#e4dfd1'}
               strokeWidth={v % 50 === 0 ? 0.7 : 0.4}
