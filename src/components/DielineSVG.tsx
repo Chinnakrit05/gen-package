@@ -57,7 +57,7 @@ function saveGuides(key: string, lines: GuideLine[], visible: boolean) {
 }
 
 const SNAP_COLOR = '#ff7a00'
-const GUIDE_LINE = '#E7F4F7' // ตัวเส้นไกด์ที่ลากเอง (ผู้ใช้กำหนด 2 ธ.ค. 2026 — สีอ่อน กลืนพื้นสว่าง เห็นชัดบนลายเข้ม)
+const GUIDE_LINE = '#154049' // ตัวเส้นไกด์ที่ลากเอง (ผู้ใช้กำหนด 2 ธ.ค. 2026 — ลอง #E7F4F7 แล้วกลับมาสีนี้)
 const GUIDE_COLOR = '#154049' // ตัวเลขระยะของเส้นไกด์
 const GUIDE_GLOW = '#E7F4F7' // เงาสว่างรอบตัวเลขระยะ
 let guideSeq = 0
@@ -1591,7 +1591,7 @@ export const DielineSVG = memo(function DielineSVG({
 
   const guideTitle = t('ลากเพื่อย้าย — ลากออกนอกแผ่นหรือไปที่ถังขยะเพื่อลบ', 'Drag to move — drag off the sheet or onto the bin to delete')
   const guideCursor = (axis: 'x' | 'y') => (guideVerticalOnScreen(axis) ? 'ew-resize' : 'ns-resize')
-  // เส้นไกด์ #E7F4F7 เส้นบาง (ผู้ใช้กำหนด 2 ธ.ค. 2026); ลากเข้าเขตลบ = แดง
+  // เส้นไกด์ #154049 เส้นบาง (ผู้ใช้กำหนด 2 ธ.ค. 2026); ลากเข้าเขตลบ = แดง
   const guideStroke = (id: string, x1: number, y1: number, x2: number, y2: number) => (
     <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={guideBin?.hot && guideDrag.current?.id === id ? DEL_COLOR : GUIDE_LINE}
       strokeWidth={0.7} vectorEffect="non-scaling-stroke" />
