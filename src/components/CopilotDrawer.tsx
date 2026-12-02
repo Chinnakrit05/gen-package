@@ -167,6 +167,7 @@ export function CopilotDrawer({
   const [apiKey, setApiKey] = useState('')
   const [keyOpen, setKeyOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [scopeOpen, setScopeOpen] = useState(false)
   const [messages, setMessages] = useState<Msg[]>([])
   const [busy, setBusy] = useState<{ mode: CopilotMode; startedAt: number } | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -443,15 +444,33 @@ export function CopilotDrawer({
               })}
             </div>
           )}
-          {artworkOn && (
-            <button type="button" className="cpp-scope" disabled={!!busy || !canAppend} aria-label={t('ขอบเขตการออกแบบ', 'Design scope')}
-              title={canAppend ? t('สลับ: ออกแบบใหม่ทั้งแพคเกจ / เพิ่มต่อจากลายเดิม', 'Switch: redesign the whole package / add to the current artwork') : undefined}
-              onClick={() => setArtMode((m) => (m === 'replace' ? 'append' : 'replace'))}>
-              <span>{artMode === 'append' && canAppend ? t(`เพิ่มต่อจากลายเดิม (${artwork!.existingCount})`, `Add to current artwork (${artwork!.existingCount})`) : t('ปรับแต่งทั้งแพคเกจ', 'Redesign the whole package')}</span>
-              {showCredits && <span className="cpp-cost" title={t('ใช้ 1 เครดิตต่อครั้ง', '1 credit per request')}>1<span className="v2-credit-coin cpp-coin"><img src={imgCreditCoin} alt="" /></span></span>}
-              <ChevronRight size={18} aria-hidden="true" />
-            </button>
-          )}
+          {/* ขอบเขตการออกแบบ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026): แถวเดียวโชว์ตัวที่เลือก กดแล้วกางเป็นสองตัวเลือก
+              ปรับแต่งทั้งแพคเกจ (แทนที่ลายเดิม) / ออกแบบต่อจากเดิม (เพิ่มต่อ — ต้องมีลายอยู่แล้ว) */}
+          {artworkOn && (() => {
+            const mode = artMode === 'append' && canAppend ? 'append' : 'replace'
+            const cost = showCredits && <span className="cpp-cost" title={t('ใช้ 1 เครดิตต่อครั้ง', '1 credit per request')}>1<span className="v2-credit-coin cpp-coin"><img src={imgCreditCoin} alt="" /></span></span>
+            const label = (m: 'replace' | 'append') => (m === 'replace' ? t('ปรับแต่งทั้งแพคเกจ', 'Redesign the whole package') : t('ออกแบบต่อจากเดิม', 'Continue from current design'))
+            return scopeOpen ? (
+              <div className="cpp-scope-list" role="radiogroup" aria-label={t('ขอบเขตการออกแบบ', 'Design scope')}
+                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setScopeOpen(false) }}
+                onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setScopeOpen(false) } }}>
+                {(['replace', 'append'] as const).map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={mode === m} className="cpp-scope-opt" autoFocus={mode === m}
+                    disabled={!!busy || (m === 'append' && !canAppend)}
+                    title={m === 'append' && !canAppend ? t('ยังไม่มีลายในงานให้ออกแบบต่อ', 'No artwork yet to continue from') : undefined}
+                    onClick={() => { setArtMode(m); setScopeOpen(false) }}>
+                    <span>{label(m)}</span>{cost}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <button type="button" className="cpp-scope" disabled={!!busy} aria-expanded={false}
+                aria-label={`${t('ขอบเขตการออกแบบ', 'Design scope')}: ${label(mode)}`} onClick={() => setScopeOpen(true)}>
+                <span>{label(mode)}</span>{cost}
+                <ChevronRight size={18} aria-hidden="true" />
+              </button>
+            )
+          })()}
           <div className="cpp-box">
             <label htmlFor="copilot-text" className="sr-only">{t('ข้อความถึง Copilot', 'Message to Copilot')}</label>
             <textarea id="copilot-text" ref={textRef} rows={3} value={text} disabled={!!busy}

@@ -510,3 +510,15 @@
 [data-theme='dark'] .copilot-panel .cpp-mode.soon { color: #93b0b8; }
 [data-theme='dark'] .copilot-panel .cpp-mode.soon em { background: #214d4a; color: #e1f1f2; }
 [data-theme='dark'] .editor-v2 .copilot-panel .cpp-send:disabled { background: #3a555d; }
+/* ขอบเขตการออกแบบแบบกาง: สองตัวเลือกในกล่องเทาเดียว ตัวที่เลือกเป็นตัวหนา */
+.copilot-panel .cpp-scope-list { display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 12px; background: #f0f3f4; }
+.editor-v2 .copilot-panel .cpp-scope-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 8px 6px 10px; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--v2-ink); font-size: 14px; cursor: pointer; }
+.copilot-panel .cpp-scope-opt > span:first-child { flex: 1; text-align: left; }
+.editor-v2 .copilot-panel .cpp-scope-opt:hover:not(:disabled) { background: #e3eaec; }
+.editor-v2 .copilot-panel .cpp-scope-opt[aria-checked='true'] { font-weight: 700; }
+.editor-v2 .copilot-panel .cpp-scope-opt:disabled { opacity: .45; cursor: not-allowed; }
+[data-theme='dark'] .copilot-panel .cpp-scope-list { background: #29424a; }
+[data-theme='dark'] .editor-v2 .copilot-panel .cpp-scope-opt:hover:not(:disabled) { background: #334f57; }
+.copilot-panel .cpp-scope-opt .cpp-coin { width: 28px; height: 28px; }
+.copilot-panel .cpp-scope-opt .cpp-coin img { width: 13px; }
+.copilot-panel .cpp-scope-opt .cpp-cost { gap: 8px; font-size: 16px; }
