@@ -648,7 +648,7 @@ export const DielineSVG = memo(function DielineSVG({
     if (!host || !sheet) return
     const hr = host.getBoundingClientRect()
     const sr = sheet.getBoundingClientRect()
-    const GAP = 30 // กึ่งกลางถังห่างขอบแผ่น
+    const GAP = 60 // กึ่งกลางถังห่างขอบแผ่น (เดิม 30 ทับป้ายบอกขนาด — ผู้ใช้ขอให้ห่างอีก 2 ธ.ค. 2026)
     const cx = (v: number) => Math.min(hr.width - 22, Math.max(22, v))
     const cy = (v: number) => Math.min(hr.height - 22, Math.max(22, v))
     if (guideVerticalOnScreen(axis)) {
