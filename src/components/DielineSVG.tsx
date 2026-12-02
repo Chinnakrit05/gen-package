@@ -16,7 +16,7 @@ import type { ResizeAnchor } from '../core/resizeAnchor'
 import { convertLabelNumbers, type LengthUnit } from '../core/units'
 
 const DIM_COLOR = '#1b6ea8'
-const DIM_GLOW_COLOR = '#00a896' // เขียว teal ของ V2 (--model-teal)
+const DIM_GLOW_COLOR = '#00a896' // เขียว teal ของ V2 (--accent / --model-teal) — เงาป้ายขนาด/ไม้บรรทัด/ตัวเลขเส้นไกด์
 const SEL_COLOR = '#1b6ea8'
 const HANDLE_FILL = '#c2c8d0' // พื้นมือจับ — สีเทา ไม่กลืนกับ blueprint พื้นขาว
 const SAFE_COLOR = '#1b6ea8'
@@ -2270,6 +2270,7 @@ export const DielineSVG = memo(function DielineSVG({
                 fontSize={guideFs}
                 fill={GUIDE_COLOR}
                 stroke="none"
+                filter={`url(#${dimGlowId})`}
               >
                 {Math.round(g.pos)}
               </text>
@@ -2288,6 +2289,7 @@ export const DielineSVG = memo(function DielineSVG({
                 fontSize={guideFs}
                 fill={GUIDE_COLOR}
                 stroke="none"
+                filter={`url(#${dimGlowId})`}
               >
                 {Math.round(dieline.height - g.pos)}
               </text>
