@@ -3,7 +3,7 @@ import './app.css'
 import './editorFonts'
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { ImagePlus, Link2, LogOut, Minus, Plus } from 'lucide-react'
+import { ImagePlus, Link2, LogOut, Minus, Plus, Share } from 'lucide-react'
 import { EditorVersionSwitch, EDITOR_VERSION_KEY, loadEditorVersion, type EditorVersion } from './components/editor-v2/EditorVersionSwitch'
 import { EditorRail, ElementLibrary, type EditorTool } from './components/editor-v2/EditorSidebar'
 import { EditorToolbar } from './components/editor-v2/EditorToolbar'
@@ -1334,7 +1334,7 @@ const THUMB_IDLE_MS = 4000
 function cloudSaveLabel(state: ProjectSaveState, error: Error | null | undefined, t: (th: string, en: string) => string): string {
   switch (state) {
     case 'loading': return t('กำลังโหลด…', 'Loading…')
-    case 'clean': return t('บันทึกแล้ว', 'Saved')
+    case 'clean': return t('บันทึกสำเร็จ', 'Saved')
     case 'dirty': return t('มีการแก้ไข', 'Unsaved changes')
     case 'saving': return t('กำลังบันทึก…', 'Saving…')
     case 'offline': return t('ออฟไลน์ · เก็บ draft แล้ว', 'Offline · draft kept')
@@ -4691,7 +4691,12 @@ export default function App({
           </button>
         ))}
         {isV2 && !cloud && <span className="v2-local-save">{t('บันทึกในเครื่องอัตโนมัติ', 'Saved on this device')}</span>}
-        {!readOnly && <AiTrigger
+        {/* V2: ปุ่ม AI ย้ายไปแถบซ้าย (Copilot) + ปุ่ม Export บนแถบบนแทน (ดีไซน์ผู้ใช้ 2 ธ.ค. 2026) */}
+        {isV2 && <button type="button" className="v2-export-btn" aria-pressed={sideTab === 'export'}
+          title={t('ส่งออกและไฟล์', 'Export & files')} onClick={() => chooseV2Tool('export')}>
+          Export <Share size={18} aria-hidden="true" />
+        </button>}
+        {!readOnly && !isV2 && <AiTrigger
           icon={isV2 ? studioAssets.imgLucideSparkle : undefined}
           open={copilotOpen}
           onToggle={() => setCopilotOpen((v) => !v)}
@@ -4736,7 +4741,8 @@ export default function App({
             <span>{t('ออกจากระบบ','Sign out')}</span>
           </button>
         )}
-        <EditorVersionSwitch value={editorVersion} onChange={changeEditorVersion} />
+        {/* V2: สวิตช์หน้าตาอยู่ในแผง "พื้นที่ทำงาน" (ไม่อยู่ในดีไซน์แถบบน) */}
+        {!isV2 && <EditorVersionSwitch value={editorVersion} onChange={changeEditorVersion} />}
         {(!isV2 || readOnly) && renderStepTabs('mobile-tabbar')}
         {projectOperationLabel && (
           <div className="project-progress" role="progressbar" aria-label={projectOperationLabel}>
@@ -4748,7 +4754,9 @@ export default function App({
       </header>
       {readOnly && <div className="readonly-banner" role="status">{t('พื้นที่งานนี้คุณดูได้อย่างเดียว', 'You have view-only access to this workspace')}</div>}
       <div className="body">
-        {isV2 && !readOnly && <EditorRail active={sideTab === 'design' ? 'model' : sideTab === 'export' ? 'export' : v2Tool} onSelect={chooseV2Tool} />}
+        {isV2 && !readOnly && <EditorRail active={sideTab === 'design' ? 'model' : sideTab === 'export' ? 'export' : v2Tool} onSelect={chooseV2Tool}
+          copilotOpen={copilotOpen} onCopilot={() => setCopilotOpen((v) => !v)}
+          copilotTitle={aiBlockedReason ? `${t('เปิดแผง Copilot', 'Open Copilot')} — ${aiBlockedReason}` : undefined} />}
         <aside ref={asideRef} className={isV2 ? 'v2-panel' : undefined} data-tool={readOnly ? sideTab : isV2 ? v2Tool : undefined}>
           {(!isV2 || readOnly) && renderStepTabs('aside-tabbar')}
           {isV2 && !readOnly && <button type="button" className="v2-panel-close" aria-label={t('ซ่อนแผงเครื่องมือ', 'Hide tools panel')} onClick={() => setV2PanelClosed(true)}>×</button>}
@@ -4842,7 +4850,7 @@ export default function App({
               onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}
               onEdit={editDecos} onPatch={patchSelected} onAlign={alignSelected} onRestack={restackSelected}
               onAdvanced={() => setV2Advanced(true)} />}
-            {v2Tool === 'account' && <div className="v2-insertion-panel"><h2>{t('พื้นที่ทำงาน', 'Workspace')}</h2><p>{cloud ? t('พื้นที่ทำงานบนคลาวด์', 'Cloud workspace') : t('ทำงานบนเครื่องนี้', 'On this device')}</p><p className="hint">{cloud ? cloudSaveLabel(cloud.saveState, cloud.saveError, t) : t('งานบันทึกอัตโนมัติในเบราว์เซอร์นี้ สำรองงานได้ในเมนูส่งออก', 'Projects are saved in this browser. Back up your work from Export & files.')}</p>{cloud && <button type="button" onClick={() => setPricingOpen(true)}>{t('แพ็กเกจและเครดิต', 'Plan & credits')}</button>}<button type="button" onClick={() => chooseV2Tool('export')}>{t('สำรองและส่งออกงาน', 'Back up & export')}</button></div>}
+            {v2Tool === 'account' && <div className="v2-insertion-panel"><h2>{t('พื้นที่ทำงาน', 'Workspace')}</h2><p>{cloud ? t('พื้นที่ทำงานบนคลาวด์', 'Cloud workspace') : t('ทำงานบนเครื่องนี้', 'On this device')}</p><p className="hint">{cloud ? cloudSaveLabel(cloud.saveState, cloud.saveError, t) : t('งานบันทึกอัตโนมัติในเบราว์เซอร์นี้ สำรองงานได้ในเมนูส่งออก', 'Projects are saved in this browser. Back up your work from Export & files.')}</p>{cloud && <button type="button" onClick={() => setPricingOpen(true)}>{t('แพ็กเกจและเครดิต', 'Plan & credits')}</button>}<button type="button" onClick={() => chooseV2Tool('export')}>{t('สำรองและส่งออกงาน', 'Back up & export')}</button><div className="v2-version-row"><span>{t('หน้าตาเครื่องมือ', 'Editor layout')}</span><EditorVersionSwitch value={editorVersion} onChange={changeEditorVersion} /></div></div>}
           </>}
 
           {!readOnly && sideTab === 'design' && (

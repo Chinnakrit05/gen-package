@@ -314,7 +314,7 @@ try {
   await width(editorPage).press('Tab')
   await eventually(async () => (await request('/projects/' + projectId, editor)).data.document.live.W === 96,
     'Authorized editor could not save the same project')
-  await editorPage.getByText('บันทึกแล้ว', { exact: true }).waitFor()
+  await editorPage.getByText('บันทึกสำเร็จ', { exact: true }).waitFor()
   await sql`update app_private.workspace_members set role = 'viewer'
     where workspace_id = ${team.id} and user_id = ${editor.id}`
   await width(editorPage).fill('97')

@@ -73,12 +73,20 @@
 .editor-v2 .proj-new > img { margin-left: -5px; }
 .editor-v2 .proj-new:hover { background: none; color: var(--v2-ink); text-decoration: underline; text-underline-offset: 3px; }
 .editor-v2 .v2-local-save { color: #a0b2b7; font-size: 11px; white-space: nowrap; }
-.editor-v2 .lang-btn { display: inline-flex; align-items: center; gap: 8px; order: 1; width: auto; border: 0; padding: 6px 0; background: none; font-size: 13px; }
-.editor-v2 .theme-btn { order: 2; border: 0; width: 28px; padding: 2px; background: none; }
+/* แถบบนขวา (ดีไซน์ผู้ใช้ 2 ธ.ค. 2026): สถานะบันทึก · เครดิต/Upgrade · Export · ภาษา · ธีม · ออกจากระบบ */
+.editor-v2 .v2-export-btn { order: 1; display: inline-flex; align-items: center; gap: 10px; width: auto; min-height: 40px; padding: 8px 18px; border: 0; border-radius: 50px; background: #154049; color: #fff; font-size: 15px; font-weight: 700; box-shadow: 0 3px 8px #15404933; cursor: pointer; }
+.editor-v2 .v2-export-btn:hover, .editor-v2 .v2-export-btn[aria-pressed='true'] { background: #0e2f36; }
+.editor-v2 .lang-btn { display: inline-flex; align-items: center; gap: 8px; order: 2; width: auto; border: 0; padding: 6px 0; background: none; font-size: 13px; }
+.editor-v2 .theme-btn { order: 3; border: 0; width: 28px; padding: 2px; background: none; }
 .editor-v2 .pb-fab { order: 3; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #154049; color: white; border: 0; padding: 7px 14px; min-height: 36px; font-size: 14px; box-shadow: 0 3px 8px #15404933; }
-.editor-v2 .logout-btn { order: 4; width: 28px; padding: 2px; border: 0; background: none; }
+.editor-v2 .logout-btn { order: 5; width: 28px; padding: 2px; border: 0; background: none; }
 .editor-v2 .logout-btn > span { display: none; }
-.editor-v2 .editor-version-switch { order: 5; }
+.editor-v2 .editor-version-switch { order: 6; }
+.editor-v2 .v2-version-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; }
+/* ปุ่ม Copilot ในแถบซ้าย: ไอคอน + ป้ายสีเขียวเสมอ */
+.editor-v2 .v2-rail .v2-rail-copilot img { filter: brightness(0) saturate(100%) invert(58%) sepia(69%) saturate(1289%) hue-rotate(125deg) brightness(92%) contrast(100%); }
+.editor-v2 .v2-rail .v2-rail-copilot span { color: var(--accent); }
+.editor-v2 .v2-rail .v2-rail-copilot[aria-expanded='true'] { background: var(--accent-weak); }
 .editor-v2 .body { position: relative; flex-direction: row; gap: 12px; padding: 24px 12px 12px; min-height: 0; overflow: hidden; }
 .editor-v2 button:focus-visible, .editor-v2 summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .editor-v2 .v2-rail { flex: 0 0 68px; display: flex; flex-direction: column; justify-content: space-between; min-height: 0; background: var(--v2-paper); border-radius: 20px; padding: 4px; box-shadow: var(--v2-shadow); z-index: 10; }

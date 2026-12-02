@@ -125,7 +125,7 @@ try {
     document.decos?.some((deco) => deco.preset === 'icon-star' && typeof deco.assetId === 'string' && !('src' in deco))
   ))
   await assertPersistedPresetAsset(sql, appUserId, initialPresetDocument, 'icon-star')
-  await page.getByText('บันทึกแล้ว', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
+  await page.getByText('บันทึกสำเร็จ', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
 
   const colorInputs = page.locator('input[aria-label="สีลาย"]')
   const colorCount = await colorInputs.count()
@@ -185,7 +185,7 @@ try {
   secondPage.once('dialog', (dialog) => void dialog.accept())
   await secondPage.getByRole('button', { name: 'โหลดล่าสุด' }).click()
   await waitForInputValue(secondWidth, '94')
-  await secondPage.getByText('บันทึกแล้ว', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
+  await secondPage.getByText('บันทึกสำเร็จ', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
 
   await context.setOffline(true)
   await page.getByText(/ออฟไลน์/).waitFor({ state: 'visible' })
@@ -214,7 +214,7 @@ try {
   await firstWidth.fill('92')
   await context.setOffline(false)
   await waitForProjectDocument(sql, appUserId, (document) => document.live?.W === 92)
-  await page.getByText('บันทึกแล้ว', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
+  await page.getByText('บันทึกสำเร็จ', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
 
   await page.getByRole('tab', { name: 'ส่งออก' }).click()
   const portableBackupGroup = page.getByRole('button', { name: 'สำรอง / ย้ายงาน' })
@@ -244,7 +244,7 @@ try {
       where created_by = ${appUserId} and deleted_at is null`
     return rows[0]?.count === 3 ? true : null
   })
-  await page.getByText('บันทึกแล้ว', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
+  await page.getByText('บันทึกสำเร็จ', { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
 
   const [countsAfterReload] = await sql`
     select

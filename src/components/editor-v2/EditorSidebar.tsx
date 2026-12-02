@@ -6,7 +6,11 @@ import * as assets from './assets'
 export type EditorTool = 'model' | 'elements' | 'text' | 'images' | 'templates' | 'layers' | 'background' | 'color' | 'account' | 'export'
 export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon'
 
-export function EditorRail({ active, onSelect }: { active: EditorTool; onSelect: (tool: EditorTool) => void }) {
+// แถบซ้าย V2 — ปุ่ม Copilot (เปิด/ปิดแผง AI) ต่อท้ายเครื่องมือ แทนปุ่ม "สั่ง AI" บนแถบบน (ดีไซน์ผู้ใช้ 2 ธ.ค. 2026)
+export function EditorRail({ active, onSelect, copilotOpen, onCopilot, copilotTitle }: {
+  active: EditorTool; onSelect: (tool: EditorTool) => void
+  copilotOpen?: boolean; onCopilot?: () => void; copilotTitle?: string
+}) {
   const t = useT()
   const items = [
     ['model', t('โมเดล', 'Model'), assets.imgIconButton1],
@@ -21,7 +25,12 @@ export function EditorRail({ active, onSelect }: { active: EditorTool; onSelect:
         <button key={id} type="button" aria-label={label} title={label} aria-pressed={active === id} onClick={() => onSelect(id)}>
           <img src={src} alt="" />{active === id && <span>{label}</span>}
         </button>
-      ))}</div>
+      ))}
+        {onCopilot && <button type="button" className="v2-rail-copilot" aria-label="Copilot" title={copilotTitle ?? t('เปิดแผง Copilot', 'Open Copilot')}
+          aria-expanded={!!copilotOpen} onClick={onCopilot}>
+          <img src={assets.imgLucideSparkle} alt="" /><span>Copilot</span>
+        </button>}
+      </div>
       <div className="v2-rail-bottom">
         <img className="v2-rail-divider" src={assets.imgLine4} alt="" />
         <button type="button" title={t('พื้นที่ทำงาน', 'Workspace')} aria-label={t('พื้นที่ทำงาน', 'Workspace')} aria-pressed={active === 'account'} onClick={() => onSelect('account')}><img src={assets.imgIconButton6} alt="" /></button>
