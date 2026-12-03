@@ -44,6 +44,19 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
   const cornered = selected?.type === 'shape' && hasCorners(selected.shape)
   const [popover, setPopover] = useState<'opacity' | 'align' | 'multiAlign' | 'radius' | null>(null)
   const root = useRef<HTMLDivElement>(null)
+  // การ์ดแถบเลื่อน (ความทึบแสง/ขอบมน) กว้าง SLIDER_CARD_W วางให้กึ่งกลางการ์ดตรงกึ่งกลางปุ่มที่กดเปิด (พิกัดเทียบแถบเครื่องมือ)
+  const [sliderLeft, setSliderLeft] = useState(0)
+  const toggleSlider = (kind: 'opacity' | 'radius', button: HTMLElement) => {
+    if (popover === kind) { setPopover(null); return }
+    const bar = root.current?.getBoundingClientRect()
+    const b = button.getBoundingClientRect()
+    if (bar) {
+      const left = b.left + b.width / 2 - SLIDER_CARD_W / 2 - bar.left
+      // ไม่ให้ล้นจอ (ปุ่มชิดขอบหน้าต่างมาก ๆ)
+      setSliderLeft(Math.min(Math.max(left, 8 - bar.left), window.innerWidth - 8 - SLIDER_CARD_W - bar.left))
+    }
+    setPopover(kind)
+  }
   useEffect(() => {
     if (!popover) return
     const close = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setPopover(null) }
@@ -122,9 +135,9 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
           aria-label={t('สีเส้นขอบ', 'Stroke color')} disabled={blocked}
           style={{ borderColor: stroke && stroke !== 'none' ? stroke : '#154049' }} onClick={() => onColor('stroke')} />
       )}
-      <button type="button" className="v2-opacity" title={t('ความทึบ', 'Opacity')} aria-label={t('ความทึบ', 'Opacity')} aria-expanded={popover === 'opacity'} disabled={blocked} onClick={() => setPopover(popover === 'opacity' ? null : 'opacity')} />
+      <button type="button" className="v2-opacity" title={t('ความทึบ', 'Opacity')} aria-label={t('ความทึบ', 'Opacity')} aria-expanded={popover === 'opacity'} disabled={blocked} onClick={(e) => toggleSlider('opacity', e.currentTarget)} />
       {/* รูปทรงที่มีมุม (สี่เหลี่ยม/สามเหลี่ยม/หลายเหลี่ยม/ดาว) ปรับขอบมนได้ — วงรี/เส้นไม่มีปุ่มนี้ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) */}
-      {cornered && <button type="button" className="v2-radius-btn" title={t('ขอบมน', 'Corner radius')} aria-label={t('ขอบมน', 'Corner radius')} aria-expanded={popover === 'radius'} disabled={blocked} onClick={() => setPopover(popover === 'radius' ? null : 'radius')}><SquareRoundCorner size={20} strokeWidth={1.8} aria-hidden="true" /></button>}
+      {cornered && <button type="button" className="v2-radius-btn" title={t('ขอบมน', 'Corner radius')} aria-label={t('ขอบมน', 'Corner radius')} aria-expanded={popover === 'radius'} disabled={blocked} onClick={(e) => toggleSlider('radius', e.currentTarget)}><SquareRoundCorner size={20} strokeWidth={1.8} aria-hidden="true" /></button>}
       {text && <>
         <button type="button" title={t('จัดชิดข้อความ', 'Text alignment')} aria-label={t('จัดชิดข้อความ', 'Text alignment')} aria-expanded={popover === 'align'} disabled={blocked} onClick={() => setPopover(popover === 'align' ? null : 'align')}><img src={assets.imgSectionToolbarIconLeftAlignStateNormal} alt="" /></button>
         <button type="button" title={t('ตัวหนา', 'Bold')} aria-label={t('ตัวหนา', 'Bold')} aria-pressed={text?.weight === 700} disabled={blocked} onClick={() => patchText({ weight: text?.weight === 700 ? 400 : 700 })}><img src={assets.imgSectionToolbarIconBoldStateNormal} alt="" /></button>
@@ -144,10 +157,10 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
         // แสดงเป็น % ของรัศมีสูงสุด (ครึ่งด้านสั้น) ตามดีไซน์ — เก็บจริงเป็นมม.
         const rMax = shapeRadiusMax(selected.w, selected.h)
         const pct = rMax > 0 ? Math.round((Math.min(selected.radius ?? 0, rMax) / rMax) * 100) : 0
-        return <div className="v2-toolbar-popover v2-slider-pop"><SmoothRange label={t('ขอบมน', 'Corner radius')} min={0} max={100} step={1} value={pct} disabled={rMax <= 0} format={(v) => `${Math.round(v)} %`}
+        return <div className="v2-toolbar-popover v2-slider-pop" style={{ left: sliderLeft }}><SmoothRange label={t('ขอบมน', 'Corner radius')} min={0} max={100} step={1} value={pct} disabled={rMax <= 0} format={(v) => `${Math.round(v)} %`}
           onChange={(v) => onPatch(d => { if (d.type !== 'shape') return d; const radius = Math.round(shapeRadiusMax(d.w, d.h) * v / 10) / 10; return { ...d, radius: radius > 0 ? radius : undefined } })} /></div>
       })()}
-      {popover === 'opacity' && <div className="v2-toolbar-popover v2-slider-pop"><SmoothRange label={t('ความทึบแสง', 'Opacity')} min={0} max={100} step={1} value={Math.round((selected?.opacity ?? 1) * 100)} format={(v) => `${Math.round(v)} %`} onChange={(v) => onPatch(d => ({ ...d, opacity: v / 100 }))} /></div>}
+      {popover === 'opacity' && <div className="v2-toolbar-popover v2-slider-pop" style={{ left: sliderLeft }}><SmoothRange label={t('ความทึบแสง', 'Opacity')} min={0} max={100} step={1} value={Math.round((selected?.opacity ?? 1) * 100)} format={(v) => `${Math.round(v)} %`} onChange={(v) => onPatch(d => ({ ...d, opacity: v / 100 }))} /></div>}
       {popover === 'align' && <div className="v2-toolbar-popover">{(['left', 'center', 'right'] as const).map((align, i) => <button key={align} type="button" aria-pressed={(text?.align ?? 'left') === align} onClick={() => { patchText({ align }); setPopover(null) }}>{[t('ชิดซ้าย', 'Left'), t('กึ่งกลาง', 'Center'), t('ชิดขวา', 'Right')][i]}</button>)}</div>}
     </div>
   )
@@ -232,6 +245,8 @@ function FontSizeInput({ label, value, disabled, onCommit }: { label: string; va
     </div>
   )
 }
+
+const SLIDER_CARD_W = 273 // ขนาดการ์ดตามดีไซน์ผู้ใช้ 273×71
 
 // แถบเลื่อนที่ลื่นแม้งานวาดใหม่หนัก (blueprint + texture 3D ~60 มส./ครั้ง): ปุ่มเลื่อน/ตัวเลขใช้ค่าร่างในคอมโพเนนต์ทันที
 // แล้วส่งค่าไปแก้งานไม่เกินเฟรมละครั้ง (requestAnimationFrame) แบบ transition ให้ React เลื่อนงานวาดไว้หลังการลาก;

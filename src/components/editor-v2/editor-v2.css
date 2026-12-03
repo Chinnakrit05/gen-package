@@ -200,8 +200,8 @@
 .v2-toolbar-popover { position: absolute; top: calc(100% + 10px); right: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--v2-paper); box-shadow: 0 6px 24px #15404920; font-size: 12px; }
 .v2-toolbar-popover label { display: flex; align-items: center; gap: 8px; }
 .editor-v2 .v2-toolbar-popover button { width: auto; min-width: 52px; padding: 4px 8px; }
-/* การ์ดแถบเลื่อนใต้แถบเครื่องมือ (ความทึบแสง/ขอบมน — ดีไซน์ผู้ใช้ 3 ธ.ค. 2026): ชิดซ้ายของแถบ หัว = ชื่อซ้าย ค่า % ขวา, แถบเลื่อนเต็มกว้างด้านล่าง */
-.v2-toolbar-popover.v2-slider-pop { left: 0; right: auto; width: 290px; max-width: calc(100% - 8px); padding: 12px 14px 10px; border: 0; border-radius: 12px; box-shadow: 0 3px 10px #1540492e; color: var(--v2-ink); }
+/* การ์ดแถบเลื่อนใต้แถบเครื่องมือ (ความทึบแสง/ขอบมน — ดีไซน์ผู้ใช้ 3 ธ.ค. 2026): 273×71 กึ่งกลางตรงปุ่มที่กดเปิด (left จาก JS) หัว = ชื่อซ้าย ค่า % ขวา, แถบเลื่อนเต็มกว้างด้านล่าง */
+.v2-toolbar-popover.v2-slider-pop { left: 0; right: auto; box-sizing: border-box; width: 273px; height: 71px; display: flex; flex-direction: column; justify-content: center; padding: 0 14px; border: 0; border-radius: 12px; box-shadow: 0 3px 10px #1540492e; color: var(--v2-ink); }
 .v2-slider-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .v2-slider-head span { font-size: 13px; font-weight: 500; }
 .v2-slider-head output { font-size: 11px; color: var(--muted); }
