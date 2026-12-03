@@ -118,6 +118,7 @@ export interface ShapeEl extends BaseEl {
   grad?: GradientDef // ถ้ามี = ใช้ไล่สีแทนสีพื้นทึบ (เฉพาะรูปทรงมีพื้น)
   sides?: number // จำนวนด้าน/แฉก (polygon/star) — ไม่ใส่ = 6 (polygon) / 5 (star)
   dash?: boolean // เส้นขอบแบบประ
+  radius?: number // มุมมน (มม.) ของรูปทรงที่มีมุม rect/triangle/polygon/star — วาดจริงไม่เกินครึ่งด้านที่สั้นกว่า
 }
 
 // จุดยอดรูปทรงหลายเหลี่ยม/สามเหลี่ยม/ดาว ในกรอบ w×h กึ่งกลางที่ (0,0) — ใช้ร่วมทุก path
@@ -150,6 +151,65 @@ export function shapeVertices(shape: ShapeKind, w: number, h: number, sides?: nu
 
 // รูปทรงที่เป็น "รูปปิดมีพื้น" (ไม่ใช่ line) — ใช้ตัดสินใจ fill/gradient/มุมมน
 export const isPolyShape = (s: ShapeKind) => s === 'triangle' || s === 'polygon' || s === 'star'
+
+// --- มุมมนของรูปทรงที่มีมุม (ShapeEl.radius) — เส้นรอบรูปชุดเดียวใช้ทั้ง blueprint/ไฟล์ SVG (สตริง path) และ canvas ---
+export const hasCorners = (s: ShapeKind) => s === 'rect' || isPolyShape(s)
+export const SHAPE_RADIUS_MAX = 500
+// รัศมีสูงสุดที่แถบปรับให้เลือก (มม.) = ครึ่งด้านที่สั้นกว่า (สี่เหลี่ยมกลายเป็นแคปซูล/วงกลม)
+export const shapeRadiusMax = (w: number, h: number) => Math.floor((Math.min(w, h) / 2) * 10) / 10
+interface PathSink {
+  moveTo(x: number, y: number): void
+  lineTo(x: number, y: number): void
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void
+  closePath(): void
+}
+// ไล่เส้นรอบรูปมุมมนรอบจุดกึ่งกลาง (0,0) สเกล s เลื่อน (ox, oy): แต่ละมุมตัดเข้าไปตามขอบ c = min(r, ครึ่งขอบสองข้าง)
+// แล้วต่อด้วยเบซิเยร์กำลังสามที่ประมาณส่วนโค้งวงกลมสัมผัสขอบทั้งสอง (ความยาวแขนตามมุมหักเลี้ยว)
+export function traceRoundedShape(sink: PathSink, e: Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | 'radius'>, s = 1, ox = 0, oy = 0) {
+  const hw = e.w / 2
+  const hh = e.h / 2
+  const v = e.shape === 'rect'
+    ? [{ x: -hw, y: -hh }, { x: hw, y: -hh }, { x: hw, y: hh }, { x: -hw, y: hh }]
+    : shapeVertices(e.shape, e.w, e.h, e.sides)
+  const r = Math.max(0, e.radius ?? 0)
+  const n = v.length
+  const X = (x: number) => ox + x * s
+  const Y = (y: number) => oy + y * s
+  for (let i = 0; i < n; i++) {
+    const P = v[(i + n - 1) % n]
+    const V = v[i]
+    const N = v[(i + 1) % n]
+    const lp = Math.hypot(P.x - V.x, P.y - V.y) || 1
+    const ln = Math.hypot(N.x - V.x, N.y - V.y) || 1
+    const up = { x: (P.x - V.x) / lp, y: (P.y - V.y) / lp }
+    const un = { x: (N.x - V.x) / ln, y: (N.y - V.y) / ln }
+    const c = Math.min(r, lp / 2, ln / 2)
+    const S = { x: V.x + up.x * c, y: V.y + up.y * c }
+    const E = { x: V.x + un.x * c, y: V.y + un.y * c }
+    if (i === 0) sink.moveTo(X(S.x), Y(S.y))
+    else sink.lineTo(X(S.x), Y(S.y))
+    if (c <= 0) continue
+    // มุมภายใน θ → มุมหักเลี้ยว φ = π − θ; รัศมีวง ρ = c·tan(θ/2); แขนควบคุม = 4/3·tan(φ/4)·ρ
+    const theta = Math.acos(Math.max(-1, Math.min(1, up.x * un.x + up.y * un.y)))
+    const phi = Math.PI - theta
+    const arm = (4 / 3) * Math.tan(phi / 4) * c * Math.tan(theta / 2)
+    sink.bezierCurveTo(X(S.x - up.x * arm), Y(S.y - up.y * arm), X(E.x - un.x * arm), Y(E.y - un.y * arm), X(E.x), Y(E.y))
+  }
+  sink.closePath()
+}
+// สตริง path 'd' ของรูปทรงมุมมน กึ่งกลางที่ (cx, cy)
+export function roundedShapeD(e: Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | 'radius'>, cx: number, cy: number): string {
+  const f = (n: number) => String(Math.round(n * 1000) / 1000)
+  const out: string[] = []
+  traceRoundedShape({
+    moveTo: (x, y) => out.push(`M${f(x)} ${f(y)}`),
+    lineTo: (x, y) => out.push(`L${f(x)} ${f(y)}`),
+    bezierCurveTo: (a, b, c, d, x, y) => out.push(`C${f(a)} ${f(b)} ${f(c)} ${f(d)} ${f(x)} ${f(y)}`),
+    closePath: () => out.push('Z'),
+  }, e, 1, cx, cy)
+  return out.join(' ')
+}
+export const isRounded = (e: ShapeEl) => hasCorners(e.shape) && (e.radius ?? 0) > 0
 
 // แถวสารอาหารในตารางโภชนาการ
 export interface NutriRow {
@@ -1583,7 +1643,9 @@ export function shapeSVG(e: ShapeEl, rot: string): string {
   const defs = e.grad ? `<defs>${gradientSVGString(e)}</defs>` : ''
   const fill = e.grad ? `url(#${gradientId(e.id)})` : e.fill !== 'none' ? e.fill : 'none'
   let body: string
-  if (isPolyShape(e.shape)) {
+  if (isRounded(e)) {
+    body = `<path d="${roundedShapeD(e, e.x + e.w / 2, e.y + e.h / 2)}" fill="${fill}"${stroke} stroke-linejoin="round"${rot}/>`
+  } else if (isPolyShape(e.shape)) {
     const cx = e.x + e.w / 2
     const cy = e.y + e.h / 2
     const pts = shapeVertices(e.shape, e.w, e.h, e.sides)
@@ -1615,7 +1677,10 @@ export function drawShape2D(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number
     return
   }
   ctx.beginPath()
-  if (isPolyShape(e.shape)) {
+  if (isRounded(e)) {
+    traceRoundedShape(ctx, e, s)
+    ctx.lineJoin = 'round'
+  } else if (isPolyShape(e.shape)) {
     const pts = shapeVertices(e.shape, e.w, e.h, e.sides)
     pts.forEach((p, i) => (i ? ctx.lineTo(p.x * s, p.y * s) : ctx.moveTo(p.x * s, p.y * s)))
     ctx.closePath()
@@ -2363,6 +2428,7 @@ export function parseDeco(v: unknown): Deco | null {
     const strokeW = Number(o.strokeW) >= 0 ? Number(o.strokeW) : 0
     const grad = shape !== 'line' ? parseGrad(o.grad) : undefined
     const sides = Number.isFinite(Number(o.sides)) ? Math.max(3, Math.min(12, Math.round(Number(o.sides)))) : undefined
+    const radius = hasCorners(shape) && Number(o.radius) > 0 ? Math.min(SHAPE_RADIUS_MAX, Math.round(Number(o.radius) * 10) / 10) : 0
     return {
       id,
       type: 'shape',
@@ -2375,6 +2441,7 @@ export function parseDeco(v: unknown): Deco | null {
       ...(grad ? { grad } : {}),
       ...((shape === 'polygon' || shape === 'star') && sides ? { sides } : {}),
       ...(o.dash === true ? { dash: true } : {}),
+      ...(radius > 0 ? { radius } : {}),
       ...base,
     }
   }

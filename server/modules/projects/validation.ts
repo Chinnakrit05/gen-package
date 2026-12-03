@@ -123,6 +123,7 @@ const shapeSchema = z.object({
   grad: gradientSchema.optional(),
   sides: z.number().int().min(3).max(100).optional(),
   dash: z.boolean().optional(),
+  radius: finite.min(0).max(500).optional(),
 }).strict()
 
 const nutritionRowSchema = z.object({

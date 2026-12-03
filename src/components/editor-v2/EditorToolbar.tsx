@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { FONTS, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
+import { SquareRoundCorner } from 'lucide-react'
+import { FONTS, hasCorners, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
 import { useT } from '../../i18n'
 import * as assets from './assets'
 
@@ -40,7 +41,8 @@ const ALIGN_MODES: { mode: AlignMode; th: string; en: string }[] = [
 
 export function EditorToolbar({ selected, backgroundColor, onColor, count, disabled, advanced, onAdvanced, onStyle, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiCancel, onAlign, grouped, onGroup, onUngroup }: Props) {
   const t = useT()
-  const [popover, setPopover] = useState<'opacity' | 'align' | 'multiAlign' | null>(null)
+  const cornered = selected?.type === 'shape' && hasCorners(selected.shape)
+  const [popover, setPopover] = useState<'opacity' | 'align' | 'multiAlign' | 'radius' | null>(null)
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!popover) return
@@ -106,7 +108,7 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
         </div><span className="v2-toolbar-divider" />
       </>}
       {count > 1 && <span className="v2-selection-count">{t(`${count} ชิ้น`, `${count} items`)}</span>}
-      <button type="button" className="v2-color v2-package-color" title={t('สีพื้นบรรจุภัณฑ์', 'Package base color')}
+      <button type="button" className={`v2-color v2-package-color${cornered ? ' is-square' : ''}`} title={t('สีพื้นบรรจุภัณฑ์', 'Package base color')}
         aria-label={t('สีพื้นบรรจุภัณฑ์', 'Package base color')} disabled={disabled}
         style={{ background: backgroundColor ?? '#154049' }} onClick={() => onColor('background')} />
       <button type="button" className="v2-color" title={t('สีองค์ประกอบ', 'Element color')}
@@ -121,6 +123,8 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
           style={{ borderColor: stroke && stroke !== 'none' ? stroke : '#154049' }} onClick={() => onColor('stroke')} />
       )}
       <button type="button" className="v2-opacity" title={t('ความทึบ', 'Opacity')} aria-label={t('ความทึบ', 'Opacity')} aria-expanded={popover === 'opacity'} disabled={blocked} onClick={() => setPopover(popover === 'opacity' ? null : 'opacity')} />
+      {/* รูปทรงที่มีมุม (สี่เหลี่ยม/สามเหลี่ยม/หลายเหลี่ยม/ดาว) ปรับขอบมนได้ — วงรี/เส้นไม่มีปุ่มนี้ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) */}
+      {cornered && <button type="button" className="v2-radius-btn" title={t('ขอบมน', 'Corner radius')} aria-label={t('ขอบมน', 'Corner radius')} aria-expanded={popover === 'radius'} disabled={blocked} onClick={() => setPopover(popover === 'radius' ? null : 'radius')}><SquareRoundCorner size={20} strokeWidth={1.8} aria-hidden="true" /></button>}
       {text && <>
         <button type="button" title={t('จัดชิดข้อความ', 'Text alignment')} aria-label={t('จัดชิดข้อความ', 'Text alignment')} aria-expanded={popover === 'align'} disabled={blocked} onClick={() => setPopover(popover === 'align' ? null : 'align')}><img src={assets.imgSectionToolbarIconLeftAlignStateNormal} alt="" /></button>
         <button type="button" title={t('ตัวหนา', 'Bold')} aria-label={t('ตัวหนา', 'Bold')} aria-pressed={text?.weight === 700} disabled={blocked} onClick={() => patchText({ weight: text?.weight === 700 ? 400 : 700 })}><img src={assets.imgSectionToolbarIconBoldStateNormal} alt="" /></button>
@@ -136,6 +140,7 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
       <button type="button" className="v2-toolbar-secondary" aria-label={t('ล็อก/ปลดล็อก', 'Lock / unlock')} title={t('ล็อก/ปลดล็อก', 'Lock / unlock')} aria-pressed={!!selected?.locked} disabled={disabled || !count} onClick={onLock}><img src={assets.imgSectionToolbarIconUnlockStateNormal} alt="" /></button>
       <button type="button" className="v2-toolbar-secondary" aria-label={t('ลบที่เลือก', 'Delete selection')} title={t('ลบที่เลือก', 'Delete selection')} disabled={blocked && count < 2 || disabled || !count} onClick={onDelete}><img src={assets.imgSectionToolbarIconTrashStateNormal} alt="" /></button>
       <button type="button" className="v2-toolbar-more" aria-label={t('เครื่องมือเพิ่มเติม', 'More tools')} title={t('เครื่องมือเพิ่มเติม', 'More tools')} aria-expanded={advanced} onClick={onAdvanced}>•••</button>
+      {popover === 'radius' && cornered && selected?.type === 'shape' && <div className="v2-toolbar-popover"><label>{t('ขอบมน', 'Corner radius')} <input type="range" min="0" max={shapeRadiusMax(selected.w, selected.h)} step="0.5" value={Math.min(selected.radius ?? 0, shapeRadiusMax(selected.w, selected.h))} onChange={e => { const radius = Number(e.target.value); onPatch(d => d.type === 'shape' ? { ...d, radius: radius > 0 ? radius : undefined } : d) }} />{Math.min(selected.radius ?? 0, shapeRadiusMax(selected.w, selected.h))} {t('มม.', 'mm')}</label></div>}
       {popover === 'opacity' && <div className="v2-toolbar-popover"><label>{t('ความทึบ', 'Opacity')} <input type="range" min="0" max="100" value={Math.round((selected?.opacity ?? 1) * 100)} onChange={e => onPatch(d => ({ ...d, opacity: Number(e.target.value) / 100 }))} />{Math.round((selected?.opacity ?? 1) * 100)}%</label></div>}
       {popover === 'align' && <div className="v2-toolbar-popover">{(['left', 'center', 'right'] as const).map((align, i) => <button key={align} type="button" aria-pressed={(text?.align ?? 'left') === align} onClick={() => { patchText({ align }); setPopover(null) }}>{[t('ชิดซ้าย', 'Left'), t('กึ่งกลาง', 'Center'), t('ชิดขวา', 'Right')][i]}</button>)}</div>}
     </div>

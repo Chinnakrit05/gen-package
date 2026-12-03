@@ -3,7 +3,7 @@ import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
-import { decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import { dimTextSize } from '../core/templates/shared'
@@ -190,7 +190,9 @@ function decoInner(e: Deco) {
     ) : null
     const cx = e.x + w / 2
     const cy = e.y + h / 2
-    const body = isPolyShape(e.shape) ? (
+    const body = isRounded(e) ? (
+      <path d={roundedShapeD({ ...e, w, h }, cx, cy)} fill={fill} strokeLinejoin="round" {...strokeProps} />
+    ) : isPolyShape(e.shape) ? (
       <polygon
         points={shapeVertices(e.shape, w, h, e.sides)
           .map((p) => `${cx + p.x},${cy + p.y}`)

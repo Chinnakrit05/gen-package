@@ -578,3 +578,6 @@
 [data-theme='dark'] .editor-v2 .v2-ts-grid button { border-color: var(--border); }
 [data-theme='dark'] .editor-v2 .v2-ts-grid button:is([aria-checked='true'], [aria-pressed='true']) { border-color: #00a896; background: #214d4a; }
 [data-theme='dark'] .v2-ts-grid button svg { background: #f3f6f7; border-radius: 6px; padding: 2px 4px; }
+/* แถบเครื่องมือรูปทรงที่มีมุม: สวอทช์แรกเป็นสี่เหลี่ยม + ปุ่มขอบมน */
+.editor-v2 .v2-toolbar .v2-package-color.is-square { border-radius: 4px; }
+.editor-v2 .v2-toolbar .v2-radius-btn { color: var(--v2-ink); }
