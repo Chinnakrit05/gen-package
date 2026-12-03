@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
 import { SquareRoundCorner } from 'lucide-react'
 import { FONTS, hasCorners, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
 import { useT } from '../../i18n'
@@ -140,8 +140,8 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
       <button type="button" className="v2-toolbar-secondary" aria-label={t('ล็อก/ปลดล็อก', 'Lock / unlock')} title={t('ล็อก/ปลดล็อก', 'Lock / unlock')} aria-pressed={!!selected?.locked} disabled={disabled || !count} onClick={onLock}><img src={assets.imgSectionToolbarIconUnlockStateNormal} alt="" /></button>
       <button type="button" className="v2-toolbar-secondary" aria-label={t('ลบที่เลือก', 'Delete selection')} title={t('ลบที่เลือก', 'Delete selection')} disabled={blocked && count < 2 || disabled || !count} onClick={onDelete}><img src={assets.imgSectionToolbarIconTrashStateNormal} alt="" /></button>
       <button type="button" className="v2-toolbar-more" aria-label={t('เครื่องมือเพิ่มเติม', 'More tools')} title={t('เครื่องมือเพิ่มเติม', 'More tools')} aria-expanded={advanced} onClick={onAdvanced}>•••</button>
-      {popover === 'radius' && cornered && selected?.type === 'shape' && <div className="v2-toolbar-popover"><label>{t('ขอบมน', 'Corner radius')} <input type="range" min="0" max={shapeRadiusMax(selected.w, selected.h)} step="0.5" value={Math.min(selected.radius ?? 0, shapeRadiusMax(selected.w, selected.h))} onChange={e => { const radius = Number(e.target.value); onPatch(d => d.type === 'shape' ? { ...d, radius: radius > 0 ? radius : undefined } : d) }} />{Math.min(selected.radius ?? 0, shapeRadiusMax(selected.w, selected.h))} {t('มม.', 'mm')}</label></div>}
-      {popover === 'opacity' && <div className="v2-toolbar-popover"><label>{t('ความทึบ', 'Opacity')} <input type="range" min="0" max="100" value={Math.round((selected?.opacity ?? 1) * 100)} onChange={e => onPatch(d => ({ ...d, opacity: Number(e.target.value) / 100 }))} />{Math.round((selected?.opacity ?? 1) * 100)}%</label></div>}
+      {popover === 'radius' && cornered && selected?.type === 'shape' && <div className="v2-toolbar-popover"><label>{t('ขอบมน', 'Corner radius')} <SmoothRange min={0} max={shapeRadiusMax(selected.w, selected.h)} step={0.1} value={Math.min(selected.radius ?? 0, shapeRadiusMax(selected.w, selected.h))} format={(v) => `${v.toFixed(1)} ${t('มม.', 'mm')}`} onChange={(radius) => onPatch(d => d.type === 'shape' ? { ...d, radius: radius > 0 ? radius : undefined } : d)} /></label></div>}
+      {popover === 'opacity' && <div className="v2-toolbar-popover"><label>{t('ความทึบ', 'Opacity')} <SmoothRange min={0} max={100} step={1} value={Math.round((selected?.opacity ?? 1) * 100)} format={(v) => `${Math.round(v)}%`} onChange={(v) => onPatch(d => ({ ...d, opacity: v / 100 }))} /></label></div>}
       {popover === 'align' && <div className="v2-toolbar-popover">{(['left', 'center', 'right'] as const).map((align, i) => <button key={align} type="button" aria-pressed={(text?.align ?? 'left') === align} onClick={() => { patchText({ align }); setPopover(null) }}>{[t('ชิดซ้าย', 'Left'), t('กึ่งกลาง', 'Center'), t('ชิดขวา', 'Right')][i]}</button>)}</div>}
     </div>
   )
@@ -225,4 +225,42 @@ function FontSizeInput({ label, value, disabled, onCommit }: { label: string; va
       )}
     </div>
   )
+}
+
+// แถบเลื่อนที่ลื่นแม้งานวาดใหม่หนัก (blueprint + texture 3D ~60 มส./ครั้ง): ปุ่มเลื่อน/ตัวเลขใช้ค่าร่างในคอมโพเนนต์ทันที
+// แล้วส่งค่าไปแก้งานไม่เกินเฟรมละครั้ง (requestAnimationFrame) แบบ transition ให้ React เลื่อนงานวาดไว้หลังการลาก;
+// ปล่อยเมาส์/คีย์บอร์ด (change) ส่งค่าสุดท้ายทันที
+function SmoothRange({ min, max, step, value, onChange, format }: {
+  min: number; max: number; step: number; value: number; onChange: (v: number) => void; format: (v: number) => string
+}) {
+  const [draft, setDraft] = useState<number | null>(null)
+  const pending = useRef<number | null>(null)
+  const frame = useRef(0)
+  const latest = useRef(onChange)
+  latest.current = onChange
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  // ค่าจริงตามทันค่าร่างแล้ว (หลัง transition commit) → เลิกใช้ค่าร่าง ไม่งั้นปุ่มเลื่อนเด้งกลับชั่วขณะ
+  useEffect(() => {
+    if (draft !== null && pending.current === null && Math.abs(value - draft) < step / 2) setDraft(null)
+  }, [value, draft, step])
+  const flush = () => {
+    frame.current = 0
+    const v = pending.current
+    pending.current = null
+    if (v !== null) startTransition(() => latest.current(v))
+  }
+  const shown = draft ?? value
+  return <>
+    <input type="range" min={min} max={max} step={step} value={shown}
+      onChange={(e) => {
+        const v = Number(e.target.value)
+        setDraft(v)
+        pending.current = v
+        if (!frame.current) frame.current = requestAnimationFrame(flush)
+      }}
+      onPointerUp={() => { cancelAnimationFrame(frame.current); flush() }}
+      onKeyUp={() => { cancelAnimationFrame(frame.current); flush() }}
+      onBlur={() => { if (pending.current === null) setDraft(null) }} />
+    <output>{format(shown)}</output>
+  </>
 }
