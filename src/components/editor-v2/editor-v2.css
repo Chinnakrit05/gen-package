@@ -627,6 +627,13 @@
 .v2-ts-label, .v2-ts-slider b { font-size: 14px; font-weight: 800; color: var(--v2-ink); }
 .v2-ts-slider { display: flex; flex-direction: column; gap: 4px; }
 .v2-ts-slider > div { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: #5b7a80; }
+.v2-ts-slider > .v2-ts-zero-track { display: block; position: relative; padding-bottom: 14px; }
+.v2-ts-zero-track input[type='range'] { position: relative; z-index: 1; display: block; margin: 0; }
+/* ขีด 0: กึ่งกลางปุ่มเลื่อนเดินจากขอบ 8px ถึงขอบ − 8px (ปุ่มกว้าง ~16px) → ตำแหน่ง = 8px + (100% − 16px)·สัดส่วนของ 0 */
+.v2-ts-zero { position: absolute; top: 2px; left: calc(8px + (100% - 16px) * var(--zero)); display: flex; flex-direction: column; align-items: center; transform: translateX(-50%); font-size: 11px; font-weight: 600; line-height: 1; color: #154049; pointer-events: none; }
+.v2-ts-zero i { display: block; width: 2px; height: 18px; margin-bottom: 2px; border-radius: 1px; background: #154049; opacity: .85; }
+[data-theme='dark'] .v2-ts-zero i { background: #e7f4f7; }
+[data-theme='dark'] .v2-ts-zero { color: #9fb8bd; }
 .v2-text-style input[type='range'] { width: 100%; accent-color: #154049; }
 .v2-ts-xy { display: grid; grid-template-columns: 14px 1fr 52px; align-items: center; gap: 8px; font-size: 13px; color: var(--v2-ink); }
 .editor-v2 .v2-ts-xy input[type='number'] { width: 52px; min-height: 26px; padding: 2px 6px; border: 1px solid #d5e0e2; border-radius: 6px; background: var(--v2-paper); color: var(--v2-ink); font-size: 12px; text-align: right; }

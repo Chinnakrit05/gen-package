@@ -946,9 +946,11 @@ function V2ColorDot({ value, label, disabled, onChange }: { value: string; label
   )
 }
 
-function V2Slider({ label, value, min, max, step = 1, unit = '%', disabled, onChange, compact }: {
+function V2Slider({ label, value, min, max, step = 1, unit = '%', disabled, onChange, compact, zeroMark }: {
   label: string; value: number; min: number; max: number; step?: number; unit?: string; disabled: boolean
   onChange: (v: number) => void; compact?: boolean
+  /** ช่วงที่มีทั้งค่าลบและบวก: ขีดบอกตำแหน่ง 0 ใต้แถบ + ดูดเข้า 0 เมื่อลากผ่านใกล้ ๆ (ตัวอักษรโค้ง — ผู้ใช้ขอ 4 ธ.ค. 2026) */
+  zeroMark?: boolean
 }) {
   const clamp = (v: number) => Math.min(max, Math.max(min, v))
   if (compact) {
@@ -965,8 +967,16 @@ function V2Slider({ label, value, min, max, step = 1, unit = '%', disabled, onCh
   return (
     <div className="v2-ts-slider">
       <div><b>{label}</b><span>{value} {unit}</span></div>
-      <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
-        onChange={(e) => onChange(Number(e.target.value))} />
+      {zeroMark && min < 0 && max > 0 ? (
+        <div className="v2-ts-zero-track" style={{ '--zero': (0 - min) / (max - min) } as CSSProperties}>
+          <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
+            onChange={(e) => { const v = Number(e.target.value); onChange(Math.abs(v) <= (max - min) * 0.02 ? 0 : v) }} />
+          <span className="v2-ts-zero" aria-hidden="true"><i />0</span>
+        </div>
+      ) : (
+        <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
+          onChange={(e) => onChange(Number(e.target.value))} />
+      )}
     </div>
   )
 }
@@ -1099,7 +1109,7 @@ function V2StylePanel({ selected, disabled, onClose, patch, tab, onTab }: {
             <span>{t('ตัวอักษรโค้ง', 'Curved text')}</span>
           </button>
         </div>
-        {curveVisible && <V2Slider label={t('ความโค้ง', 'Curve')} value={curvePct} min={-100} max={100} disabled={disabled}
+        {curveVisible && <V2Slider label={t('ความโค้ง', 'Curve')} value={curvePct} min={-100} max={100} disabled={disabled} zeroMark
           onChange={(v) => patchText((d) => ({ ...d, curve: Math.abs(v) >= 1 ? Math.round((v / 100) * 300) : undefined }))} />}
       </>}
       {selected && tab === 'print' && <>
