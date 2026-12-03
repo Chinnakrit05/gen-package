@@ -131,11 +131,9 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
         <button type="button" className="v2-text-color" title={t('สีตัวอักษร', 'Text color')} aria-label={t('สีตัวอักษร', 'Text color')} disabled={blocked}
           style={{ '--text-color': text.grad ? text.grad.from : text.color } as CSSProperties} onClick={() => onColor('fill')}><Baseline size={22} strokeWidth={2} aria-hidden="true" /></button>
         <button type="button" title={t('ตัวหนา ตัวเอียง ขีดเส้นใต้', 'Bold, italic, underline')} aria-label={t('ตัวหนา ตัวเอียง ขีดเส้นใต้', 'Bold, italic, underline')} aria-expanded={popover === 'textStyle'} disabled={blocked} onClick={(e) => togglePop('textStyle', e.currentTarget)}><img src={assets.imgSectionToolbarIconBoldStateNormal} alt="" /></button>
-        <button type="button" title={t('ระยะห่างและตำแหน่งข้อความ', 'Spacing & position')} aria-label={t('ระยะห่างและตำแหน่งข้อความ', 'Spacing & position')} aria-expanded={popover === 'spacing'} disabled={blocked} onClick={(e) => togglePop('spacing', e.currentTarget)}><img src={assets.imgSectionToolbarIconALargeSmallStateNormal} alt="" /></button>
+        <button type="button" title={t('ปรับแต่งตัวอักษรเพิ่มเติม', 'More text options')} aria-label={t('ปรับแต่งตัวอักษรเพิ่มเติม', 'More text options')} aria-expanded={advanced} disabled={blocked} onClick={onAdvanced}><img src={assets.imgSectionToolbarIconALargeSmallStateNormal} alt="" /></button>
         <button type="button" title={t('จัดชิดข้อความ', 'Text alignment')} aria-label={t('จัดชิดข้อความ', 'Text alignment')} aria-expanded={popover === 'align'} disabled={blocked} onClick={(e) => togglePop('align', e.currentTarget)}><img src={assets.imgSectionToolbarIconLeftAlignStateNormal} alt="" /></button>
-        <button type="button" className="v2-box-width" title={text.boxW ? t('กล่องข้อความกว้างคงที่ (ตัดบรรทัดตามกล่อง) — กดเพื่อให้กว้างพอดีข้อความ', 'Fixed-width text box (wraps) — click to fit the text') : t('กล่องข้อความกว้างพอดีข้อความ — กดเพื่อตรึงความกว้าง', 'Text box fits the text — click to fix its width')}
-          aria-label={t('ความกว้างกล่องข้อความ', 'Text box width')} aria-pressed={!!text.boxW} disabled={blocked}
-          onClick={() => onPatch(d => d.type !== 'text' ? d : d.boxW ? withTextW({ ...d, boxW: undefined }) : { ...d, boxW: d.w })}><BoxWidthIcon /></button>
+        <button type="button" className="v2-spacing-btn" title={t('ระยะห่างและตำแหน่งข้อความ', 'Spacing & position')} aria-label={t('ระยะห่างและตำแหน่งข้อความ', 'Spacing & position')} aria-expanded={popover === 'spacing'} disabled={blocked} onClick={(e) => togglePop('spacing', e.currentTarget)}><SpacingIcon /></button>
       </>}
       {!text && <><button type="button" className={`v2-color v2-package-color${cornered ? ' is-square' : ''}`} title={t('สีพื้นบรรจุภัณฑ์', 'Package base color')}
         aria-label={t('สีพื้นบรรจุภัณฑ์', 'Package base color')} disabled={disabled}
@@ -304,8 +302,8 @@ function toggleLinePrefix(e: TextEl, prefix: string): string {
   }).join('\n')
 }
 
-// ไอคอน "ความกว้างกล่องข้อความ": T เหนือลูกศรสองหัวมีขีดปลาย (ตามดีไซน์ผู้ใช้ 3 ธ.ค. 2026)
-function BoxWidthIcon() {
+// ไอคอน "ระยะห่าง": T เหนือลูกศรสองหัวมีขีดปลาย → การ์ดระยะห่างตัวอักษร/บรรทัด + ตำแหน่งกล่อง (ตามดีไซน์ผู้ใช้ 3–4 ธ.ค. 2026)
+function SpacingIcon() {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M6 3h12M12 3v11" /><path d="M3 16v6M21 16v6M5.5 19h13M8 16.5 5.5 19 8 21.5M16 16.5l2.5 2.5-2.5 2.5" />
   </svg>
