@@ -214,7 +214,7 @@ import { useImageDpi } from './components/useImageDpi'
 import { useStickerContour } from './components/useStickerContour'
 import { GOOD_DPI, LOW_DPI, imageDrawMm, pixelsNeeded } from './core/imageDpi'
 import { CMYK_PROOF_PROFILE } from './core/cmykProofLut'
-import { AiTrigger, CopilotDrawer, type AiArtworkResult } from './components/CopilotDrawer'
+import { AiTrigger, CopilotDrawer, type AiArtworkResult, type CopilotJob } from './components/CopilotDrawer'
 import { CopilotStage, type ArtworkSnapshot } from './components/CopilotStage'
 import { ColorField } from './components/ColorField'
 import { ProjectGallery, projectKind, projectTypeLabel } from './components/ProjectGallery'
@@ -4561,10 +4561,33 @@ export default function App({
     })
   }
 
+  // สรุปงานเป็นชื่อที่คนอ่านสำหรับข้อความทักทายของ Copilot (V2)
+  const copilotJob: CopilotJob = (() => {
+    const mm = t('มม.', 'mm')
+    const n = (v: number) => String(Math.round(v * 10) / 10)
+    const material = t(mat.nameTh, mat.nameEn)
+    if (kind === 'pouch') {
+      const ps = POUCH_STYLES.find((o) => o.id === pouchStyle)
+      const flat = pouchStyle === 'flat' || pouchStyle === 'pillow'
+      return { kind: 'pouch', name: ps ? t(ps.nameTh, ps.nameEn) : t('ถุง', 'Pouch'), material,
+        size: flat ? `${n(W)} x ${n(H)} ${mm}` : `${n(W)} x ${n(H)} ${t('ก้น', 'base')} ${n(D)} ${mm}` }
+    }
+    if (kind === 'vessel') {
+      return { kind: isTube ? 'tube' : 'vessel', name: isTube ? t('หลอดครีม', 'Cosmetic tube') : material, material,
+        size: `⌀${n(W)} x ${t('สูง', 'H')} ${n(H)} ${mm}` }
+    }
+    const jobKind = templateId === 'card' ? 'card' : templateId === 'sticker' ? 'sticker' : 'box'
+    // ชื่อเดียวกับการ์ดในแผงเลือกแบบ (boxOption)
+    const name = templateId === 'tuck-end' ? t('กล่องพับ', 'Folding box') : templateId === 'mailer' ? t('กล่องไปรษณีย์', 'Mailer box') : t(template.nameTh, template.nameEn)
+    return { kind: jobKind, name, material,
+      size: jobKind === 'box' ? `${n(W)} x ${n(D)} x ${n(H)} ${mm}` : `${n(W)} x ${n(H)} ${mm}` }
+  })()
+
   // แผง Copilot: V1 = ด้านขวา (drawer), V2 = แทนเนื้อหาแผงซ้ายเมื่อกดปุ่ม Copilot ในแถบซ้าย (panel)
   const renderCopilot = (variant: 'drawer' | 'panel') => (
           <CopilotDrawer
             variant={variant}
+            job={copilotJob}
             open
             onClose={() => setCopilotOpen(false)}
             current={{ template: templateId, materialId, W, D, H, handle }}

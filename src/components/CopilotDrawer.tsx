@@ -98,6 +98,21 @@ type Msg =
   | { id: string; role: 'ai'; kind: 'error'; text: string }
   | { id: string; role: 'ai'; kind: 'cancelled' }
 
+export type CopilotJobKind = 'box' | 'vessel' | 'tube' | 'pouch' | 'card' | 'sticker'
+export interface CopilotJob { kind: CopilotJobKind; name: string; size: string; material: string }
+
+// ตัวอย่างคำสั่งในแผงทักทาย V2 — กดแล้วเติมลงช่องพิมพ์ (ตัวอย่างกล่องตามดีไซน์ผู้ใช้ 3 ธ.ค. 2026)
+function copilotExample(kind: CopilotJobKind, t: (th: string, en: string) => string): string {
+  switch (kind) {
+    case 'vessel': return t('แบรนด์ ลมหาย น้ำดื่มแร่ธาตุ สไตล์สดชื่นเรียบง่าย โทนสีฟ้าใส', 'Lomhai mineral water — fresh, simple style in clear blue tones')
+    case 'tube': return t('แบรนด์ NARA ครีมบำรุงผิวหน้า สไตล์พรีเมียม โทนสีขาวทอง', 'NARA face cream — premium style in white and gold')
+    case 'pouch': return t('แบรนด์ ดอยบน กาแฟคั่วบด สไตล์ธรรมชาติ โทนสีน้ำตาลคราฟท์', 'Doi Bon ground coffee — natural style in kraft brown tones')
+    case 'card': return t('นามบัตรร้านกาแฟ Slow Bar สไตล์มินิมอล โทนสีครีม', 'Business card for Slow Bar café — minimal style in cream tones')
+    case 'sticker': return t('สติกเกอร์โลโก้ร้านขนม Honey Crumb สไตล์น่ารัก โทนสีพาสเทล', 'Logo sticker for Honey Crumb bakery — cute style in pastel tones')
+    default: return t('แบรนด์ HWH กล่องใส่เสื้อผ้า สไตล์อบอุ่นมินิมอล โทนสีน้ำเงินทะเล เหมาะกับทุกวัย', 'HWH clothing box — warm minimal style in sea-blue tones for all ages')
+  }
+}
+
 export interface CopilotDrawerProps {
   open: boolean
   onClose: () => void
@@ -120,6 +135,8 @@ export interface CopilotDrawerProps {
   modelChoice?: boolean
   // 'drawer' = แผงขวาเดิม (V1); 'panel' = แผงในแถบซ้ายของ V2 ตามดีไซน์ผู้ใช้ 3 ธ.ค. 2026
   variant?: 'drawer' | 'panel'
+  /** สรุปงานปัจจุบันเป็นชื่อที่คนอ่าน (แผง V2 ทักทาย: ชื่อบรรจุภัณฑ์/ขนาด/วัสดุ + ตัวอย่างคำสั่งตามชนิดงาน) */
+  job?: CopilotJob
 }
 
 let seq = 0
@@ -154,6 +171,7 @@ export function CopilotDrawer({
   onError,
   modelChoice = false,
   variant = 'drawer',
+  job,
 }: CopilotDrawerProps) {
   const t = useT()
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -393,7 +411,21 @@ export function CopilotDrawer({
         )}
         {showHistory && <AiHistoryPanel source={historySource} />}
         <div className="copilot-list cpp-list" ref={listRef} hidden={showHistory}>
-          {empty ? (
+          {job && artworkOn && (
+            <div className="cpp-greet">
+              <p>{t('สวัสดีครับ งานนี้คือ', 'Hi — this job is a')} <strong>{job.name}</strong></p>
+              <p>{t('ขนาด', 'Size')} {job.size}</p>
+              <p>{t('วัสดุ', 'Material')} {job.material}</p>
+              <p>{t('ต้องการให้ช่วยอย่างไรครับ ?', 'How can I help?')}</p>
+            </div>
+          )}
+          {job && artworkOn ? (empty ? (
+            <button type="button" className="cpp-example" disabled={!!busy}
+              title={t('ใช้ตัวอย่างนี้เป็นคำสั่ง', 'Use this example as the prompt')}
+              onClick={() => { setText(copilotExample(job.kind, t)); textRef.current?.focus() }}>
+              {copilotExample(job.kind, t)}
+            </button>
+          ) : messageNodes) : empty ? (
             <div className="cpp-empty">
               <h2>{t('เริ่มออกแบบแพคเกจของคุณได้ง่าย ๆ ที่นี่', 'Start designing your package right here')}</h2>
               <div className="cpp-modes" role="radiogroup" aria-label={t('โหมด AI', 'AI mode')}>
