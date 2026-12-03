@@ -430,6 +430,17 @@
   border-radius: 12px;
   box-shadow: none;
 }
+/* แถบข้อความ: กว้างตามเนื้อหา ปุ่มชิดกันระยะคงที่ กึ่งกลางพื้นที่วางแบบเหมือนแถบรูปทรง (เดิม space-between เต็มความกว้าง ปุ่มห่างเกิน — ผู้ใช้แจ้ง 4 ธ.ค. 2026) */
+.editor-v2 .v2-toolbar.v2-text-toolbar {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 210px);
+  justify-content: flex-start;
+  gap: 10px;
+}
+.editor-v2 .v2-toolbar.v2-text-toolbar.expanded { flex-wrap: wrap; }
 .v2-selection-tools {
   position: absolute;
   top: 0;
@@ -462,9 +473,9 @@
   pointer-events: none;
 }
 @container editor-canvas (max-width: 650px) {
-  .editor-v2 .v2-toolbar.v2-shape-toolbar {
+  .editor-v2 .v2-toolbar.v2-shape-toolbar, .editor-v2 .v2-toolbar.v2-text-toolbar {
     left: 0;
-    top: 60px;
+    top: 52px;
     right: 0;
     width: auto;
     max-width: none;
