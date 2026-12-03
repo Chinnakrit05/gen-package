@@ -4792,7 +4792,8 @@ export default function App({
       <div className="body">
         {isV2 && !readOnly && <EditorRail active={sideTab === 'design' ? 'model' : sideTab === 'export' ? 'export' : v2Tool} onSelect={chooseV2Tool}
           copilotOpen={copilotOpen} onCopilot={() => { setCopilotOpen((v) => !v); setV2PanelClosed(false) }}
-          copilotTitle={aiBlockedReason ? `${t('เปิดแผง Copilot', 'Open Copilot')} — ${aiBlockedReason}` : undefined} />}
+          copilotTitle={aiBlockedReason ? `${t('เปิดแผง Copilot', 'Open Copilot')} — ${aiBlockedReason}` : undefined}
+          onSwitchVersion={() => changeEditorVersion('v1')} />}
         <aside ref={asideRef} className={isV2 ? `v2-panel${copilotOpen && !readOnly ? ' copilot-on' : ''}` : undefined} data-tool={readOnly ? sideTab : isV2 ? v2Tool : undefined}>
           {isV2 && !readOnly && copilotOpen && renderCopilot('panel')}
           {(!isV2 || readOnly) && renderStepTabs('aside-tabbar')}

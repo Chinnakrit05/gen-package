@@ -7,9 +7,11 @@ export type EditorTool = 'model' | 'elements' | 'text' | 'images' | 'templates' 
 export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon'
 
 // แถบซ้าย V2 — ปุ่ม Copilot (เปิด/ปิดแผง AI) ต่อท้ายเครื่องมือ แทนปุ่ม "สั่ง AI" บนแถบบน (ดีไซน์ผู้ใช้ 2 ธ.ค. 2026)
-export function EditorRail({ active, onSelect, copilotOpen, onCopilot, copilotTitle }: {
+export function EditorRail({ active, onSelect, copilotOpen, onCopilot, copilotTitle, onSwitchVersion }: {
   active: EditorTool; onSelect: (tool: EditorTool) => void
   copilotOpen?: boolean; onCopilot?: () => void; copilotTitle?: string
+  /** ปุ่ม ⋯ ล่างสุด = สลับไปหน้าตา V1 ชั่วคราว (ผู้ใช้ขอ 3 ธ.ค. 2026; ส่งออกอยู่ที่ปุ่ม Export บนแถบบนแล้ว) */
+  onSwitchVersion?: () => void
 }) {
   const t = useT()
   const items = [
@@ -34,7 +36,9 @@ export function EditorRail({ active, onSelect, copilotOpen, onCopilot, copilotTi
       <div className="v2-rail-bottom">
         <img className="v2-rail-divider" src={assets.imgLine4} alt="" />
         <button type="button" title={t('พื้นที่ทำงาน', 'Workspace')} aria-label={t('พื้นที่ทำงาน', 'Workspace')} aria-pressed={active === 'account'} onClick={() => onSelect('account')}><img src={assets.imgIconButton6} alt="" /></button>
-        <button type="button" title={t('ส่งออกและไฟล์', 'Export & files')} aria-label={t('ส่งออกและไฟล์', 'Export & files')} aria-pressed={active === 'export'} onClick={() => onSelect('export')}><img src={assets.imgIconButton7} alt="" /></button>
+        {onSwitchVersion
+          ? <button type="button" className="v2-rail-version" title={t('สลับเป็นหน้าตา V1', 'Switch to the V1 layout')} aria-label={t('สลับเป็นหน้าตา V1', 'Switch to the V1 layout')} onClick={onSwitchVersion}><img src={assets.imgIconButton7} alt="" /></button>
+          : <button type="button" title={t('ส่งออกและไฟล์', 'Export & files')} aria-label={t('ส่งออกและไฟล์', 'Export & files')} aria-pressed={active === 'export'} onClick={() => onSelect('export')}><img src={assets.imgIconButton7} alt="" /></button>}
       </div>
     </nav>
   )
