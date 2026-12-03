@@ -5094,8 +5094,20 @@ export default function App({
               </EditorColorPanel>
               {fillImage && <div ref={setBgFloatEl} />}
             </div>}
+            {/* สีรูปร่าง / สีเส้นขอบ ตามดีไซน์ผู้ใช้ 3 ธ.ค. 2026: หัว + ✕ กลับแถบตกแต่ง → ความทึบแสง (→ ความหนา) → สีพื้น → สีแนะนำ */}
             {v2Tool === 'color' && <EditorColorPanel key={`${selectedPaint?.id ?? 'none'}-${paintIsStroke}`}
-              title={paintIsStroke ? t('สีเส้นขอบ', 'Stroke color') : t('สีพื้น', 'Fill color')}
+              title={paintIsStroke ? t('สีเส้นขอบ', 'Stroke color') : selectedPaint?.type === 'text' ? t('สีตัวอักษร', 'Text color') : t('สีรูปร่าง', 'Shape color')}
+              onClose={() => chooseV2Tool('elements')} suggested={BG_SUGGESTED_COLORS} maxSwatches={4}
+              swatchTitle={paintIsStroke ? t('สีเส้น', 'Line color') : t('สีพื้น', 'Fill color')}
+              controls={paintIsStroke && selectedPaint ? <div className="v2-cp-opacity"><div><strong>{t('ความหนา', 'Thickness')}</strong><span>{Math.round((selectedPaint.strokeW ?? 0) * 10) / 10} {t('มม.', 'mm')}</span></div>
+                <input type="range" min="0" max="20" step="0.1" value={selectedPaint.strokeW ?? 0} disabled={paintBlocked} aria-label={t('ความหนาเส้นขอบ', 'Stroke width')}
+                  onChange={(event) => {
+                    if (paintBlocked) return
+                    const strokeW = Number(event.target.value)
+                    patchSelected((deco) => deco.type === 'text' ? { ...deco, strokeW }
+                      : deco.type === 'shape' ? { ...deco, strokeW, ...(deco.shape === 'line' ? { h: strokeW } : {}) }
+                      : deco.type === 'path' ? { ...deco, strokeW } : deco)
+                  }} /></div> : undefined}
               value={paintValue === 'none' ? null : paintValue} onChange={changePaint} palette={palette} onSave={saveSwatch}
               disabled={paintBlocked} opacity={selectedPaint?.opacity ?? 1}
               onOpacityChange={(opacity) => { if (!paintBlocked) patchSelected((deco) => ({ ...deco, opacity })) }}
@@ -5105,14 +5117,6 @@ export default function App({
                 if (!paintBlocked) patchSelected((deco) => deco.type === 'text' || deco.type === 'shape' || deco.type === 'path'
                   ? { ...deco, grad: gradient } : deco)
               } : undefined}>
-              {paintIsStroke && selectedPaint && <DimField label={t('ความหนาเส้นขอบ', 'Stroke width')} value={selectedPaint.strokeW ?? 0}
-                min={0} max={20} step={.1} unit="mm" disabled={paintBlocked}
-                onChange={(strokeW) => {
-                  if (paintBlocked) return
-                  patchSelected((deco) => deco.type === 'text' ? { ...deco, strokeW }
-                    : deco.type === 'shape' ? { ...deco, strokeW, ...(deco.shape === 'line' ? { h: strokeW } : {}) }
-                    : deco.type === 'path' ? { ...deco, strokeW } : deco)
-                }} />}
               {!selectedPaint && <p className="hint">{t('เลือกข้อความหรือรูปทรงบนแบบเพื่อปรับสี', 'Select text or a shape to edit its color')}</p>}
             </EditorColorPanel>}
             {v2Tool === 'style' && <V2StylePanel selected={selected ?? null} disabled={aiBusy || projectBusy}

@@ -26,6 +26,9 @@ export interface EditorColorPanelProps {
   suggested?: string[]
   // จำนวนสีที่บันทึกไว้ที่โชว์ในแถวแรก (ค่าเริ่มต้น 2)
   maxSwatches?: number
+  // ตัวปรับค่าใต้ความทึบแสง (เช่น ความหนาเส้นขอบ) และหัวข้อเหนือแถวสี — ใช้กับแผงที่มี ✕ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026)
+  controls?: ReactNode
+  swatchTitle?: string
 }
 
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value))
@@ -105,7 +108,7 @@ function GradientColorField({ label, value, endpoint, onChange }: { label: strin
   }} /></label>
 }
 
-export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2 }: EditorColorPanelProps) {
+export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, swatchTitle }: EditorColorPanelProps) {
   const t = useT()
   const [open, setOpen] = useState(initialOpen)
   const [stop, setStop] = useState<'from' | 'to'>('from')
@@ -210,11 +213,14 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
     changeColor(hexFromRgb(channels.slice(0, 3).map(channel => (1 - channel) * (1 - channels[3]))))
   }
 
-  return <div className="v2-color-panel">
+  const head = onClose
+    ? <div className="v2-cp-head"><h3>{panelTitle}</h3><button type="button" className="v2-cp-head-close" aria-label={t('ปิด', 'Close')} title={t('ปิด', 'Close')} onClick={onClose}><X size={20} aria-hidden="true" /></button></div>
+    : <h3>{panelTitle}</h3>
+  return <div className={`v2-color-panel${onClose ? ' has-head' : ''}`}>
+    {onClose && head}
     {onOpacityChange && <div className="v2-cp-opacity"><div><strong>{t('ความทึบแสง', 'Opacity')}</strong><span>{Math.round(clamp(opacity) * 100)}%</span></div><input type="range" min="0" max="100" value={Math.round(clamp(opacity) * 100)} disabled={disabled} aria-label={t('ความทึบแสง', 'Opacity')} onChange={event => onOpacityChange(Number(event.target.value) / 100)} /></div>}
-    {onClose
-      ? <div className="v2-cp-head"><h3>{panelTitle}</h3><button type="button" className="v2-cp-head-close" aria-label={t('ปิด', 'Close')} title={t('ปิด', 'Close')} onClick={onClose}><X size={20} aria-hidden="true" /></button></div>
-      : <h3>{panelTitle}</h3>}
+    {controls}
+    {onClose ? swatchTitle && <h4 className="v2-cp-section">{swatchTitle}</h4> : head}
     <div className="v2-cp-swatches">
       <button ref={trigger} type="button" className="v2-cp-swatch v2-cp-add" aria-label={t('เลือกสีเพิ่มเติม', 'More colors')} title={t('เลือกสีเพิ่มเติม', 'More colors')} aria-haspopup="dialog" aria-controls={id} aria-expanded={open} disabled={disabled} onClick={() => open ? close() : setOpen(true)}><img src={imgSectionDefaultIconPlusStateNormal} alt="" /></button>
       {onClear && <button type="button" className="v2-cp-swatch v2-cp-clear" aria-label={t('ไม่มีสี', 'No color')} title={t('ไม่มีสี', 'No color')} aria-pressed={!value || value === 'none'} disabled={disabled} onClick={onClear} />}

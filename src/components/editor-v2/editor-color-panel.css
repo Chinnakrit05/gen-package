@@ -90,3 +90,9 @@
 .v2-bg-image.disabled {opacity:.45;cursor:not-allowed}
 .v2-bg-image>input {position:absolute;inset:0;opacity:0;cursor:inherit}
 .editor-v2 .v2-color-panel .v2-bg-remove {align-self:center;width:auto;min-height:28px;padding:2px 8px;border:0;background:none;box-shadow:none;color:#cf4a56;font-size:13px;cursor:pointer}
+/* แผงสีรูปร่าง/สีเส้นขอบ (มี ✕): ช่องห่างแบบดีไซน์ 3 ธ.ค. 2026 */
+.v2-color-panel.has-head .v2-cp-opacity {margin-bottom:14px}
+.v2-color-panel.has-head .v2-cp-opacity>div {margin-bottom:6px;font-size:13px}
+.v2-color-panel.has-head .v2-cp-opacity strong {font-weight:500}
+.v2-color-panel.has-head .v2-cp-opacity>input {accent-color:#154049}
+.v2-cp-section {margin:8px 0 12px;font-size:16px;font-weight:800}
