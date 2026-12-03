@@ -145,3 +145,9 @@
   .v2-layer-card {padding-inline: 8px}
   .v2-layer-card-tools {gap: 4px}
 }
+
+/* หัวแผง: ชื่อ + ✕ กลับแถบตกแต่ง (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) */
+.v2-layers-head {display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 12px}
+.v2-layers-head h2 {margin: 0; font: 700 16px/1.5 'Noto Sans Thai', sans-serif; color: inherit}
+.editor-v2 .v2-layers-panel .v2-layers-close {display: grid; place-items: center; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; cursor: pointer}
+.editor-v2 .v2-layers-panel .v2-layers-close:hover {background: #15404912}

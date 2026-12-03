@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { EyeOff, LockKeyhole, Ungroup } from 'lucide-react'
+import { EyeOff, LockKeyhole, Ungroup, X } from 'lucide-react'
 import {
   decoLabel, drawDecoPreview, elH, elW, ensureThaiFont, expandGroups, fontCss,
   layerRows, selectionBounds, transformSelection, withTextW,
@@ -39,6 +39,8 @@ export interface EditorLayersPanelProps {
   onAlign(mode: AlignMode): void
   onRestack(direction: 1 | -1, toEnd?: boolean): void
   onAdvanced?(): void
+  /** ✕ บนหัวแผง — กลับแถบตกแต่ง (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) */
+  onClose?(): void
 }
 
 const ALIGNMENTS: { mode: AlignMode; th: string; en: string; icon: string }[][] = [
@@ -147,6 +149,10 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
   }
 
   return <section className="v2-layers-panel" aria-label={t('เลเยอร์และการจัดวาง', 'Layers and layout')}>
+    {props.onClose && <div className="v2-layers-head">
+      <h2>{t('เลเยอร์', 'Layers')}</h2>
+      <button type="button" className="v2-layers-close" aria-label={t('ปิด', 'Close')} title={t('ปิด', 'Close')} onClick={props.onClose}><X size={20} aria-hidden="true" /></button>
+    </div>}
     <div className="v2-layers-tabs" role="tablist" aria-label={t('ปรับแต่งเลเยอร์', 'Layer properties')}>
       {tabs.map((item, index) => <button key={item.id} type="button" role="tab" id={`${tabId}-${item.id}`}
         aria-controls={`${tabId}-content`} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1}
@@ -161,7 +167,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
     </div>
     <div className="v2-layers-content" role="tabpanel" id={`${tabId}-content`} aria-labelledby={`${tabId}-${tab}`}>
       {tab === 'layers' ? <>
-        <h3>{t('เลเยอร์', 'Layers')}</h3>
+        {!props.onClose && <h3>{t('เลเยอร์', 'Layers')}</h3>}
         {props.decos.length === 0 && <p className="v2-layers-hint">{t('เพิ่มรูปทรง รูปภาพ หรือข้อความเพื่อเริ่มออกแบบ', 'Add a shape, image or text to start designing')}</p>}
         <ol className="v2-layers-list">
           {layerRows(props.decos).map((row) => {
