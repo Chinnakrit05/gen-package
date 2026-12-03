@@ -3,7 +3,7 @@ import './app.css'
 import './editorFonts'
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { ImagePlus, Link2, LogOut, Minus, Plus, Share } from 'lucide-react'
+import { ImagePlus, Link2, LogOut, Minus, Plus, Share, X } from 'lucide-react'
 import { EditorVersionSwitch, EDITOR_VERSION_KEY, loadEditorVersion, type EditorVersion } from './components/editor-v2/EditorVersionSwitch'
 import { EditorRail, ElementLibrary, type EditorTool } from './components/editor-v2/EditorSidebar'
 import { EditorToolbar } from './components/editor-v2/EditorToolbar'
@@ -101,7 +101,7 @@ import {
 } from './core/stickerContour'
 import { preflightSticker, type PreflightIssue } from './core/stickerPreflight'
 import { WHITE_SPOT, traceWhiteInk, whiteInkPath } from './core/whiteInk'
-import { FINISHES, finishDef, finishGroups, finishSmallText, printsCmyk, FINISH_MIN_TEXT_MM, type FinishKind, type FinishPlate } from './core/finish'
+import { FINISHES, finishDef, finishGroups, finishSmallText, printsCmyk, FINISH_MIN_TEXT_MM, type FinishDef, type FinishKind, type FinishPlate } from './core/finish'
 import { generateSticker, generateStickerContour, STICKER_BASIC_SHAPES, stickerOutline } from './core/templates/sticker'
 import {
   SHEET_GAP,
@@ -932,6 +932,214 @@ function TextFxControls({
         </div>
       )}
     </>
+  )
+}
+
+// แผง "สไตล์ตัวอักษร / ปรับแต่งการพิมพ์" ในแถบซ้าย V2 (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) — ✕ กลับแถบตกแต่ง
+// แท็บสไตล์ = เอฟเฟกต์ข้อความ (TEXT_FX_KINDS ชุดเดียวกับ V1) + ตัวอักษรโค้ง; แท็บการพิมพ์ = BaseEl.finish (ปั๊มนูน/จม · ฟอยล์ · Spot UV)
+function V2ColorDot({ value, label, disabled, onChange }: { value: string; label: string; disabled: boolean; onChange: (hex: string) => void }) {
+  return (
+    <label className={`v2-ts-color${disabled ? ' disabled' : ''}`} title={label}>
+      <input type="color" value={value} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.value)} />
+      <span style={{ background: value }} aria-hidden="true" />
+    </label>
+  )
+}
+
+function V2Slider({ label, value, min, max, step = 1, unit = '%', disabled, onChange, compact }: {
+  label: string; value: number; min: number; max: number; step?: number; unit?: string; disabled: boolean
+  onChange: (v: number) => void; compact?: boolean
+}) {
+  const clamp = (v: number) => Math.min(max, Math.max(min, v))
+  if (compact) {
+    return (
+      <div className="v2-ts-xy">
+        <span>{label}</span>
+        <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
+          onChange={(e) => onChange(Number(e.target.value))} />
+        <input type="number" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
+          onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onChange(clamp(v)) }} />
+      </div>
+    )
+  }
+  return (
+    <div className="v2-ts-slider">
+      <div><b>{label}</b><span>{value} {unit}</span></div>
+      <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
+        onChange={(e) => onChange(Number(e.target.value))} />
+    </div>
+  )
+}
+
+// ตัวอย่างงานพิมพ์พิเศษเป็นวงกลม: ฟอยล์ = ไล่แสงโลหะ, Spot UV = เงาเคลือบบนพื้นเข้ม, ปั๊มนูน/จม = เงาบน-ล่างกลับกัน
+function finishSwatch(f: FinishDef): CSSProperties {
+  if (f.foil) return { background: `radial-gradient(circle at 35% 30%, ${f.foil.light} 0%, ${f.foil.base} 45%, ${f.foil.dark} 100%)` }
+  if (f.id === 'spot-uv') return { background: 'radial-gradient(circle at 35% 28%, #f4f6f7 0%, #8e9497 30%, #2e3335 75%, #1b1f20 100%)' }
+  return { background: '#fff' }
+}
+
+// ตัวอย่าง "Ag" ขนาดเท่ากันทุกช่อง (ขอบเผื่อคงที่ ไม่ย่อตามระยะของเอฟเฟกต์แบบ TextFxPreview)
+function V2FxPreview({ base, fx }: { base: TextEl; fx: TextFx | undefined }) {
+  const size = 20
+  const sample: TextEl = { id: `v2fx-${fx?.kind ?? 'none'}`, type: 'text', text: 'Ag', size, color: '#111111', font: base.font,
+    weight: 700, w: measureText('Ag', size, base.font, 700), x: 0, y: 0, rot: 0, ...(fx ? { fx } : {}) }
+  const m = 4
+  return <svg viewBox={`${-m} ${-m} ${sample.w + 2 * m} ${size * 1.25 + 2 * m}`} aria-hidden="true"
+    dangerouslySetInnerHTML={{ __html: textInnerSVG(sample) }} />
+}
+
+function V2StylePanel({ selected, disabled, onClose, patch, tab, onTab }: {
+  selected: Deco | null
+  disabled: boolean
+  onClose: () => void
+  patch: (fn: (d: Deco) => Deco) => void
+  tab: 'style' | 'print'
+  onTab: (tab: 'style' | 'print') => void
+}) {
+  const t = useT()
+  const text = selected?.type === 'text' ? selected : null
+  const fx = text ? resolveTextFx(text) : undefined
+  const kind = fx?.kind ?? null
+  const [curveOn, setCurveOn] = useState(false)
+  const patchText = (fn: (d: TextEl) => TextEl) => patch((d) => (d.type === 'text' ? fn(d) : d))
+  const choose = (k: TextFxKind | null) =>
+    patchText((d) => {
+      const { shadow: _legacy, ...rest } = d
+      if (!k) return { ...rest, fx: undefined }
+      if (resolveTextFx(d)?.kind === k) return d
+      return { ...rest, fx: k === 'splice' ? { kind: k, color: lightenHex(d.color) } : { kind: k } }
+    })
+  const set = (vals: Partial<TextFx>) =>
+    patchText((d) => {
+      const cur = resolveTextFx(d)
+      if (!cur) return d
+      const { shadow: _legacy, ...rest } = d
+      return { ...rest, fx: { ...(d.fx ?? { kind: cur.kind }), ...vals } }
+    })
+  const range = (key: keyof typeof TEXT_FX_RANGE, label: string, unit = '%') =>
+    fx && <V2Slider key={key} label={label} value={Math.round(fx[key])} min={TEXT_FX_RANGE[key][0]} max={TEXT_FX_RANGE[key][1]}
+      unit={unit} disabled={disabled} onChange={(v) => set({ [key]: v })} />
+  const color = (key: 'color' | 'color2', label: string, auto = false) =>
+    fx && text && (
+      <div className="v2-ts-row" key={key}>
+        <span>{label}</span>
+        <V2ColorDot label={label} disabled={disabled} value={(key === 'color' && auto ? fx.color || textFxAutoColor(fx.kind, text) : fx[key]) || '#000000'}
+          onChange={(hex) => set({ [key]: hex })} />
+      </div>
+    )
+  // ระยะเยื้องเก็บเป็นระยะ+ทิศ (dist/angle) — แผงโชว์เป็น X/Y (% ขนาดฟอนต์) ตามดีไซน์ แล้วแปลงกลับ
+  const offset = (label: string) => {
+    if (!fx) return null
+    const rad = (fx.angle * Math.PI) / 180
+    const x = Math.round(fx.dist * Math.cos(rad))
+    const y = Math.round(fx.dist * Math.sin(rad))
+    const max = TEXT_FX_RANGE.dist[1]
+    const apply = (nx: number, ny: number) => {
+      const dist = Math.min(max, Math.hypot(nx, ny))
+      set(dist < 0.5 ? { dist: 0 } : { dist: Math.round(dist * 10) / 10, angle: Math.round((Math.atan2(ny, nx) * 180) / Math.PI) })
+    }
+    return (
+      <div className="v2-ts-group" key="offset">
+        <b className="v2-ts-label">{label}</b>
+        <V2Slider compact label="X" value={x} min={-max} max={max} disabled={disabled} onChange={(v) => apply(v, y)} />
+        <V2Slider compact label="Y" value={y} min={-max} max={max} disabled={disabled} onChange={(v) => apply(x, v)} />
+      </div>
+    )
+  }
+  const curveVisible = !!text && (curveOn || text.curve !== undefined)
+  const curvePct = text?.curve ? Math.round((text.curve / 300) * 100) : 0
+  const finish = selected?.finish ?? null
+  const pickFinish = (id: FinishKind) => patch((d) => ({ ...d, finish: d.finish === id ? undefined : id }))
+  const surfaces = FINISHES.filter((f) => f.id === 'emboss' || f.id === 'deboss')
+  const specials = ['foil-rose', 'foil-gold', 'foil-silver', 'spot-uv'].map((id) => FINISHES.find((f) => f.id === id)).filter((f): f is FinishDef => !!f)
+  const def = finish ? finishDef(finish) : undefined
+  const baseColor = selected?.type === 'text' ? selected.color : selected?.type === 'shape' && selected.fill !== 'none' ? selected.fill : null
+  const kinds: { id: TextFxKind | null; nameTh: string; nameEn: string }[] = [{ id: null, nameTh: 'ไม่มี', nameEn: 'None' }, ...TEXT_FX_KINDS]
+  return (
+    <section className="v2-text-style" aria-label={tab === 'style' ? t('สไตล์ตัวอักษร', 'Text style') : t('ปรับแต่งการพิมพ์', 'Print finish')}>
+      <div className="v2-cp-head">
+        <h3>{tab === 'style' ? t('สไตล์ตัวอักษร', 'Text style') : t('ปรับแต่งการพิมพ์', 'Print finish')}</h3>
+        <button type="button" className="v2-cp-head-close" aria-label={t('ปิด', 'Close')} title={t('ปิด', 'Close')} onClick={onClose}><X size={20} aria-hidden="true" /></button>
+      </div>
+      <div className="v2-ts-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'style'} onClick={() => onTab('style')}>{t('สไตล์', 'Style')}</button>
+        <button type="button" role="tab" aria-selected={tab === 'print'} onClick={() => onTab('print')}>{t('การพิมพ์', 'Print')}</button>
+      </div>
+      {!selected && <p className="hint">{t('เลือกข้อความหรือชิ้นงานบนแบบก่อน', 'Select text or an item on the design first')}</p>}
+      {selected && tab === 'style' && !text && <p className="hint">{t('สไตล์ใช้กับข้อความ — เลือกข้อความบนแบบ หรือใช้แท็บการพิมพ์กับชิ้นนี้', 'Styles apply to text — select some text, or use the Print tab for this item')}</p>}
+      {text && tab === 'style' && <>
+        <h4>{t('สไตล์', 'Style')}</h4>
+        <div className="v2-ts-grid" role="radiogroup" aria-label={t('เอฟเฟกต์ข้อความ', 'Text effect')}>
+          {kinds.map((k) => (
+            <button key={k.id ?? 'none'} type="button" role="radio" aria-checked={kind === k.id} disabled={disabled} onClick={() => choose(k.id)}>
+              <V2FxPreview base={text}
+                fx={k.id ? (k.id === 'splice' ? { kind: k.id, color: '#9adbd2' } : { kind: k.id }) : undefined} />
+              <span>{t(k.nameTh, k.nameEn)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="v2-ts-controls">
+          {kind === 'drop' && <>{color('color', t('สีเงา', 'Shadow color'))}{offset(t('ระยะห่างเงา', 'Shadow offset'))}{range('blur', t('ความเบลอ', 'Blur'))}</>}
+          {kind === 'background' && <>{color('color', t('สีพื้นหลัง', 'Background color'))}{range('pad', t('ระยะขอบ', 'Padding'))}{range('round', t('ความมนมุม', 'Roundness'))}{range('alpha', t('ความทึบ', 'Opacity'))}</>}
+          {kind === 'hollow' && range('width', t('ความหนาเส้น', 'Thickness'))}
+          {kind === 'splice' && <>{color('color', t('สีเงาทึบ', 'Offset color'))}{offset(t('ระยะเหลื่อม', 'Offset'))}{range('width', t('ความหนาเส้น', 'Thickness'))}</>}
+          {kind === 'double' && <>{color('color', t('สีขอบใน', 'Inner outline'))}{range('width', t('หนาขอบใน', 'Inner thickness'))}{color('color2', t('สีขอบนอก', 'Outer outline'))}{range('width2', t('หนาขอบนอก', 'Outer thickness'))}</>}
+          {kind === 'echo' && <>{color('color', t('สีเงา', 'Echo color'), true)}{offset(t('ระยะห่างเงา', 'Echo offset'))}</>}
+          {kind === 'glow' && <>{color('color', t('สีเรืองแสง', 'Glow color'), true)}{range('blur', t('ความฟุ้ง', 'Spread'))}{range('alpha', t('ความทึบ', 'Opacity'))}</>}
+          {kind === 'long' && <>{color('color', t('สีเงา', 'Shadow color'), true)}{offset(t('ทิศและความยาวเงา', 'Shadow direction & length'))}</>}
+        </div>
+        <h4>{t('การจัดบรรทัดอื่นๆ', 'More layout')}</h4>
+        <div className="v2-ts-grid">
+          <button type="button" aria-pressed={curveVisible} disabled={disabled}
+            onClick={() => {
+              if (curveVisible) { setCurveOn(false); patchText((d) => ({ ...d, curve: undefined })) }
+              else { setCurveOn(true); patchText((d) => ({ ...d, curve: 90 })) }
+            }}>
+            <svg viewBox="0 0 40 26" aria-hidden="true"><path id="v2-ts-arc" d="M3 24 Q20 0 37 24" fill="none" /><text fontSize="17" fontWeight="700" fill="#111"><textPath href="#v2-ts-arc" startOffset="50%" textAnchor="middle">Ag</textPath></text></svg>
+            <span>{t('ตัวอักษรโค้ง', 'Curved text')}</span>
+          </button>
+        </div>
+        {curveVisible && <V2Slider label={t('ความโค้ง', 'Curve')} value={curvePct} min={-100} max={100} disabled={disabled}
+          onChange={(v) => patchText((d) => ({ ...d, curve: Math.abs(v) >= 1 ? Math.round((v / 100) * 300) : undefined }))} />}
+      </>}
+      {selected && tab === 'print' && <>
+        <h4>{t('พื้นผิวการพิมพ์แบบพิเศษ', 'Special print texture')}</h4>
+        <div className="v2-ts-grid">
+          {surfaces.map((f) => (
+            <button key={f.id} type="button" aria-pressed={finish === f.id} disabled={disabled || !!selected.locked} onClick={() => pickFinish(f.id)}>
+              <i className={`v2-ts-dot ${f.id}`} aria-hidden="true" />
+              <span>{t(f.nameTh, f.nameEn)}</span>
+            </button>
+          ))}
+        </div>
+        {(finish === 'emboss' || finish === 'deboss') && baseColor && (
+          <div className="v2-ts-row">
+            <span>{t('สี', 'Color')}</span>
+            <V2ColorDot label={t('สีชิ้นงาน', 'Item color')} value={baseColor} disabled={disabled || !!selected.locked}
+              onChange={(hex) => patch((d) => (d.type === 'text' ? { ...d, color: hex } : d.type === 'shape' ? { ...d, fill: hex } : d))} />
+          </div>
+        )}
+        <h4>{t('พิมพ์สีพิเศษ', 'Special inks')}</h4>
+        <div className="v2-ts-grid">
+          {specials.map((f) => (
+            <button key={f.id} type="button" aria-pressed={finish === f.id} disabled={disabled || !!selected.locked} onClick={() => pickFinish(f.id)}>
+              <i className="v2-ts-dot" style={finishSwatch(f)} aria-hidden="true" />
+              <span>{f.id === 'spot-uv' ? 'Spot UV' : t(f.nameTh, f.nameEn)}</span>
+            </button>
+          ))}
+        </div>
+        {def && (
+          <p className="hint v2-ts-note">
+            {def.foil
+              ? t(`ฟอยล์ปั๊มแทนหมึก — ชิ้นนี้ไม่พิมพ์สี CMYK ไฟล์ส่งออกแยกเป็นเพลต ${def.spot}`, `Foil replaces ink — left out of the CMYK print, exported as plate ${def.spot}`)
+              : t(`ทำบนงานที่พิมพ์แล้ว — ชิ้นนี้ยังพิมพ์สีตามปกติ + เพลต ${def.spot} ในไฟล์ส่งออก`, `Applied on top of the print — still prints normally, plus plate ${def.spot}`)}
+            {text && finish && text.size < FINISH_MIN_TEXT_MM[finish] && (
+              <b>{t(` ⚠ ตัวอักษรเล็กกว่า ${FINISH_MIN_TEXT_MM[finish]} มม. อาจทำงานนี้ไม่ติด/ไม่คม`, ` ⚠ Text under ${FINISH_MIN_TEXT_MM[finish]} mm may not take this finish cleanly`)}</b>
+            )}
+          </p>
+        )}
+      </>}
+    </section>
   )
 }
 
@@ -1921,6 +2129,7 @@ export default function App({
   const [modelLightsOpen, setModelLightsOpen] = useState(false)
   const v2Model = isV2 && !readOnly && sideTab === 'design'
   const [v2Advanced, setV2Advanced] = useState(false)
+  const [v2StyleTab, setV2StyleTab] = useState<'style' | 'print'>('style')
   const [v2ColorTarget, setV2ColorTarget] = useState<'fill' | 'stroke'>('fill')
   const [v2PanelClosed, setV2PanelClosed] = useState(false)
   const changeEditorVersion = (version: EditorVersion) => {
@@ -4906,6 +5115,8 @@ export default function App({
                 }} />}
               {!selectedPaint && <p className="hint">{t('เลือกข้อความหรือรูปทรงบนแบบเพื่อปรับสี', 'Select text or a shape to edit its color')}</p>}
             </EditorColorPanel>}
+            {v2Tool === 'style' && <V2StylePanel selected={selected ?? null} disabled={aiBusy || projectBusy}
+              tab={v2StyleTab} onTab={setV2StyleTab} onClose={() => chooseV2Tool('elements')} patch={patchSelected} />}
             {v2Tool === 'layers' && <EditorLayersPanel decos={decos} selectedIds={selectedIds} disabled={aiBusy || projectBusy}
               lockAspect={lockAspect} onLockAspect={setLockAspect} onSelect={selectDeco}
               onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}
@@ -7669,7 +7880,8 @@ export default function App({
             ) : (
             <>
             {/* host แถบเครื่องมือ (Canva) — ลอยทับบน dieline (portal มาลงที่นี่เมื่อเลือกชิ้น) */}
-            {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar backgroundColor={fillColor} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode(true)} onMultiConfirm={confirmMultiMode} onMultiCancel={() => setMultiMode(false)} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
+            {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar backgroundColor={fillColor} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }}
+              onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode(true)} onMultiConfirm={confirmMultiMode} onMultiCancel={() => setMultiMode(false)} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
             {isV2 && sideTab === 'artwork' && softProof && <span className="v2-print-mode" role="status">{t('โหมดสีพิมพ์ CMYK', 'Print Mode · CMYK')}</span>}
             <div className="deco-topbar-host" ref={setDecoBar} />
             <div className="blueprint card">

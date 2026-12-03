@@ -11,6 +11,8 @@ interface Props {
   disabled: boolean
   advanced: boolean
   onAdvanced: () => void
+  /** ปุ่ม "สไตล์" → แผงสไตล์ตัวอักษร/การพิมพ์ในแถบซ้าย (ไม่ส่ง = เปิดแถบปรับแต่งเดิม) */
+  onStyle?: () => void
   onPatch: (update: (deco: Deco) => Deco) => void
   onDuplicate: () => void
   onLock: () => void
@@ -36,7 +38,7 @@ const ALIGN_MODES: { mode: AlignMode; th: string; en: string }[] = [
   { mode: 'bottom', th: 'ชิดล่าง', en: 'Bottom' },
 ]
 
-export function EditorToolbar({ selected, backgroundColor, onColor, count, disabled, advanced, onAdvanced, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiCancel, onAlign, grouped, onGroup, onUngroup }: Props) {
+export function EditorToolbar({ selected, backgroundColor, onColor, count, disabled, advanced, onAdvanced, onStyle, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiCancel, onAlign, grouped, onGroup, onUngroup }: Props) {
   const t = useT()
   const [popover, setPopover] = useState<'opacity' | 'align' | 'multiAlign' | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -128,7 +130,7 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
       </>}
       <button type="button" className="v2-toolbar-label v2-multi-enter" title={t('เลือกหลายรายการ — แตะชิ้นเพื่อเพิ่ม/เอาออก', 'Multi-select — tap items to add or remove')} disabled={disabled} onClick={onMultiMode}>{t('เลือกหลายรายการ', 'Multi-select')}</button>
       <button type="button" className="v2-toolbar-secondary v2-toolbar-label" onClick={onLayers}>{t('เลเยอร์', 'Layers')}</button>
-      <button type="button" className="v2-toolbar-secondary v2-toolbar-label" disabled={!count} onClick={onAdvanced}>{t('สไตล์', 'Style')}</button>
+      <button type="button" className="v2-toolbar-secondary v2-toolbar-label" disabled={!count} onClick={onStyle ?? onAdvanced}>{t('สไตล์', 'Style')}</button>
       <span className="v2-toolbar-divider v2-toolbar-secondary" />
       <button type="button" className="v2-toolbar-secondary" aria-label={t('ทำสำเนา', 'Duplicate')} title={t('ทำสำเนา', 'Duplicate')} disabled={disabled || !count} onClick={onDuplicate}><img src={assets.imgSectionToolbarIconCopyStateNormal} alt="" /></button>
       <button type="button" className="v2-toolbar-secondary" aria-label={t('ล็อก/ปลดล็อก', 'Lock / unlock')} title={t('ล็อก/ปลดล็อก', 'Lock / unlock')} aria-pressed={!!selected?.locked} disabled={disabled || !count} onClick={onLock}><img src={assets.imgSectionToolbarIconUnlockStateNormal} alt="" /></button>

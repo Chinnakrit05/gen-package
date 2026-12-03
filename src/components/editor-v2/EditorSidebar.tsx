@@ -3,7 +3,7 @@ import { useT } from '../../i18n'
 import type { ShapeKind } from '../../core/artwork'
 import * as assets from './assets'
 
-export type EditorTool = 'model' | 'elements' | 'text' | 'images' | 'templates' | 'layers' | 'background' | 'color' | 'account' | 'export'
+export type EditorTool = 'model' | 'elements' | 'text' | 'images' | 'templates' | 'layers' | 'background' | 'color' | 'account' | 'export' | 'style'
 export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon'
 
 // แถบซ้าย V2 — ปุ่ม Copilot (เปิด/ปิดแผง AI) ต่อท้ายเครื่องมือ แทนปุ่ม "สั่ง AI" บนแถบบน (ดีไซน์ผู้ใช้ 2 ธ.ค. 2026)
