@@ -200,6 +200,22 @@
 .v2-toolbar-popover { position: absolute; top: calc(100% + 10px); right: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--v2-paper); box-shadow: 0 6px 24px #15404920; font-size: 12px; }
 .v2-toolbar-popover label { display: flex; align-items: center; gap: 8px; }
 .editor-v2 .v2-toolbar-popover button { width: auto; min-width: 52px; padding: 4px 8px; }
+/* การ์ดแถบเลื่อนใต้แถบเครื่องมือ (ความทึบแสง/ขอบมน — ดีไซน์ผู้ใช้ 3 ธ.ค. 2026): ชิดซ้ายของแถบ หัว = ชื่อซ้าย ค่า % ขวา, แถบเลื่อนเต็มกว้างด้านล่าง */
+.v2-toolbar-popover.v2-slider-pop { left: 0; right: auto; width: 290px; max-width: calc(100% - 8px); padding: 12px 14px 10px; border: 0; border-radius: 12px; box-shadow: 0 3px 10px #1540492e; color: var(--v2-ink); }
+.v2-slider-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.v2-slider-head span { font-size: 13px; font-weight: 500; }
+.v2-slider-head output { font-size: 11px; color: var(--muted); }
+.editor-v2 .v2-slider-pop input[type='range'] { display: block; width: 100%; height: 16px; min-height: 16px; margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.editor-v2 .v2-slider-pop input[type='range']:disabled { opacity: .45; cursor: default; }
+.editor-v2 .v2-slider-pop input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #154049 var(--fill, 0%), #e4eaec var(--fill, 0%)); }
+.editor-v2 .v2-slider-pop input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: #e4eaec; }
+.editor-v2 .v2-slider-pop input[type='range']::-moz-range-progress { height: 4px; border-radius: 2px; background: #154049; }
+.editor-v2 .v2-slider-pop input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #154049; -webkit-appearance: none; appearance: none; }
+.editor-v2 .v2-slider-pop input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #154049; }
+[data-theme='dark'] .editor-v2 .v2-slider-pop input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(90deg, #7fd3c7 var(--fill, 0%), #ffffff26 var(--fill, 0%)); }
+[data-theme='dark'] .editor-v2 .v2-slider-pop input[type='range']::-webkit-slider-thumb { background: #7fd3c7; }
+[data-theme='dark'] .editor-v2 .v2-slider-pop input[type='range']::-moz-range-thumb { background: #7fd3c7; }
+[data-theme='dark'] .editor-v2 .v2-slider-pop input[type='range']::-moz-range-progress { background: #7fd3c7; }
 /* แท่งเครื่องมือมุมมอง (ปุ่มวงกลมขวาบน → แท่งแนวตั้ง) — แอนิเมชันเฉพาะตอนคลิก ไม่มี hover (ผู้ใช้กำหนด 2 ธ.ค. 2026):
    เปิด = ไอคอนหมุนคว่ำลง 180° พร้อมพื้นปุ่มค่อย ๆ เปลี่ยนจากขาวเป็นเขียวเข้ม และรายการค่อย ๆ ปรากฏ; ปิด = ย้อนกลับทั้งหมด */
 .v2-view-tools { position: absolute; right: 0; top: 0; z-index: 21; display: flex; flex-direction: column; align-items: center;
