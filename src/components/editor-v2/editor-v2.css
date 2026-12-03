@@ -149,11 +149,14 @@
 .editor-v2 .viewer-main { border: 0; box-shadow: none; background: var(--v2-paper); border-radius: 20px; }
 .editor-v2 .panels.show3d .viewer-main .fold-bar { padding-right: 12px; }
 .editor-v2 .v2-canvas-actions { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 12px; z-index: 12; }
-.v2-history-actions { display: flex; gap: 8px; padding: 12px; background: var(--v2-paper); border-radius: 20px; }
+.v2-history-actions { box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; background: var(--v2-paper); border-radius: 20px; }
 .editor-v2 .v2-history-actions button { display: flex; padding: 0; border: 0; background: none; width: 24px; height: 24px; }
-.editor-v2 .v2-proof { display: flex; width: 62.4px; height: 48px; padding: 0; border: 0; border-radius: 20px; background: none; }
+.editor-v2 .v2-proof { display: flex; width: 52px; height: 40px; padding: 0; border: 0; border-radius: 20px; background: none; }
+.editor-v2 .v2-proof img { width: 100%; height: 100%; }
 .editor-v2 .v2-proof[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 2px; }
-.editor-v2 .v2-toolbar { position: absolute; left: 190px; right: 64px; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 52px; padding: 10px 12px; border-radius: 20px; background: var(--v2-paper); box-shadow: 0 3px 6px #15404933; }
+.editor-v2 .v2-toolbar { position: absolute; left: 190px; right: 52px; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 8px; box-sizing: border-box; height: 40px; padding: 0 12px; border-radius: 20px; background: var(--v2-paper); box-shadow: 0 3px 6px #15404933; }
+/* แถบเครื่องมือหลักสูง 40 ทุกแบบ (ข้อความ/รูปทรง/รูป/เลือกหลายรายการ — ผู้ใช้กำหนด 4 ธ.ค. 2026); แถวบนสุดของพื้นที่วางแบบ (ย้อน/ทำซ้ำ, ดูสีแบบพิมพ์, เครื่องมือมุมมอง) สูง 40 เท่ากัน
+   — กางแถบปรับแต่ง/จอแคบมากที่ปุ่มขึ้นบรรทัดใหม่ สูงตามเนื้อหา */
 .editor-v2 .v2-toolbar button { display: inline-flex; justify-content: center; align-items: center; flex: 0 0 24px; width: 24px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; font-size: 12px; }
 .editor-v2 .v2-toolbar button:hover, .editor-v2 .v2-toolbar button[aria-pressed='true'] { background: var(--accent-weak); }
 .editor-v2 .v2-toolbar button:disabled { opacity: .45; }
@@ -188,10 +191,10 @@
 .v2-multi-title { white-space: nowrap; font-size: 13px; color: var(--v2-ink); }
 .v2-multi-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-3); }
 .v2-multi-spacer { flex: 1 1 0; min-width: 0; }
-.editor-v2 .v2-toolbar .v2-multi-act { flex: 0 0 auto; width: auto; height: 34px; gap: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
+.editor-v2 .v2-toolbar .v2-multi-act { flex: 0 0 auto; width: auto; height: 30px; gap: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
 .editor-v2 .v2-toolbar .v2-multi-act img { width: 18px; height: 18px; }
 .v2-multi-glyph { font-size: 18px; line-height: 1; font-weight: 400; color: var(--v2-ink); }
-.editor-v2 .v2-toolbar .v2-multi-cancel, .editor-v2 .v2-toolbar .v2-multi-confirm { flex: 0 0 auto; width: auto; height: 34px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+.editor-v2 .v2-toolbar .v2-multi-cancel, .editor-v2 .v2-toolbar .v2-multi-confirm { flex: 0 0 auto; width: auto; height: 30px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 600; }
 .editor-v2 .v2-toolbar .v2-multi-cancel { border: 1px solid var(--border); background: var(--v2-paper); }
 .editor-v2 .v2-toolbar .v2-multi-confirm { background: var(--accent); color: #fff; }
 .editor-v2 .v2-toolbar .v2-multi-confirm:hover { background: var(--accent); filter: brightness(1.08); }
@@ -248,11 +251,11 @@
 [data-theme='dark'] .editor-v2 .v2-toolbar-popover.v2-icon-pop button[aria-pressed='true'] { background: #2b5a5f; }
 /* แท่งเครื่องมือมุมมอง (ปุ่มวงกลมขวาบน → แท่งแนวตั้ง) — แอนิเมชันเฉพาะตอนคลิก ไม่มี hover (ผู้ใช้กำหนด 2 ธ.ค. 2026):
    เปิด = ไอคอนหมุนคว่ำลง 180° พร้อมพื้นปุ่มค่อย ๆ เปลี่ยนจากขาวเป็นเขียวเข้ม และรายการค่อย ๆ ปรากฏ; ปิด = ย้อนกลับทั้งหมด */
-.v2-view-tools { position: absolute; right: 0; top: 0; z-index: 21; display: flex; flex-direction: column; align-items: center;
+.v2-view-tools { position: absolute; right: -1px; top: -1px; z-index: 21; display: flex; flex-direction: column; align-items: center;
   border: 1px solid transparent; border-radius: 28px; background: transparent; box-shadow: none;
   transition: background .4s ease, box-shadow .4s ease, border-color .4s ease, top .3s ease, right .3s ease, padding .3s ease; }
-.v2-view-tools.open { top: -4px; right: -4px; padding: 4px; border-color: var(--border); background: var(--v2-paper); box-shadow: var(--v2-shadow); }
-.editor-v2 .v2-view-tools-toggle { width: 48px; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #b4c4c9; border-radius: 50%; background: var(--v2-paper); box-shadow: none; cursor: pointer;
+.v2-view-tools.open { top: -5px; right: -5px; padding: 4px; border-color: var(--border); background: var(--v2-paper); box-shadow: var(--v2-shadow); }
+.editor-v2 .v2-view-tools-toggle { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #b4c4c9; border-radius: 50%; background: var(--v2-paper); box-shadow: none; cursor: pointer;
   transition: background .5s ease, border-color .5s ease; }
 .editor-v2 .v2-view-tools-toggle:hover { background: var(--v2-paper); }
 .v2-view-tools-toggle img { transform: rotate(90deg); transition: transform .5s cubic-bezier(.65, 0, .35, 1); }
@@ -277,7 +280,7 @@
 .v2-view-tools-switch[aria-checked='true'] span { background: var(--accent); }
 .v2-view-tools-switch[aria-checked='true'] span::after { transform: translateX(12px); }
 .editor-v2 .v2-view-tools-list .v2-view-tools-switch:hover { background: none; }
-.editor-v2 .deco-topbar { position: absolute; top: 64px; left: 190px; right: 0; margin: 0; max-height: calc(100% - 130px); overflow-y: auto; padding: 12px 40px 12px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--v2-paper); z-index: 22; }
+.editor-v2 .deco-topbar { position: absolute; top: 52px; left: 190px; right: 0; margin: 0; max-height: calc(100% - 130px); overflow-y: auto; padding: 12px 40px 12px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--v2-paper); z-index: 22; }
 .editor-v2 .deco-topbar .deco-edit { flex-wrap: wrap; overflow: visible; gap: 8px; }
 .editor-v2 .viewer-pip:not(.expanded) { width: 212px; height: 202px; right: 0; bottom: 52px; opacity: 1; border: 0; border-radius: 20px; background: var(--v2-paper); box-shadow: var(--v2-shadow); }
 .editor-v2 .pip-bar { height: 38px; padding: 8px 12px; border: 0; background: var(--surface-2); font-size: 13px; }
@@ -287,9 +290,9 @@
 .editor-v2 .zoom-toolbar button { display: flex; align-items: center; justify-content: center; padding: 0; font-size: 13px; }
 @container editor-canvas (max-width: 1050px) {
   .editor-v2 .v2-toolbar .v2-toolbar-secondary { display: none; }
-  .editor-v2 .v2-toolbar.expanded { flex-wrap: wrap; justify-content: flex-start; }
+  .editor-v2 .v2-toolbar.expanded { height: auto; min-height: 40px; padding: 6px 12px; flex-wrap: wrap; justify-content: flex-start; }
   .editor-v2 .v2-toolbar.expanded .v2-toolbar-secondary { display: inline-flex; }
-  .editor-v2 .v2-toolbar.expanded ~ .deco-topbar-host .deco-topbar { top: 144px; }
+  .editor-v2 .v2-toolbar.expanded ~ .deco-topbar-host .deco-topbar { top: 128px; }
 }
 /* จอแคบ (iPad แนวตั้ง/หน้าต่างเล็ก): แถบโหมดเลือกหลายรายการเหลือไอคอน ไม่มีคำแนะนำ ให้ปุ่มยกเลิก/ยืนยันอยู่บรรทัดเดียว */
 @container editor-canvas (max-width: 1150px) {
@@ -297,13 +300,13 @@
   .editor-v2 .v2-toolbar .v2-multi-act { width: 38px; padding: 0; justify-content: center; }
 }
 @container editor-canvas (max-width: 650px) {
-  .editor-v2 .v2-toolbar { left: 0; top: 60px; right: 0; }
-  .editor-v2 .deco-topbar { left: 0; top: 124px; }
+  .editor-v2 .v2-toolbar { left: 0; top: 52px; right: 0; }
+  .editor-v2 .deco-topbar { left: 0; top: 104px; }
   .editor-v2 .v2-toolbar.expanded ~ .deco-topbar-host .deco-topbar { top: 244px; }
   .editor-v2 .dieline-svg { padding-top: 140px; }
 }
 @container editor-canvas (max-width: 340px) {
-  .editor-v2 .v2-toolbar { gap: 4px; padding: 8px; flex-wrap: wrap; justify-content: flex-start; }
+  .editor-v2 .v2-toolbar { height: auto; min-height: 40px; gap: 4px; padding: 6px 8px; flex-wrap: wrap; justify-content: flex-start; }
   .editor-v2 .v2-toolbar select { min-width: 50px; max-width: 70px; }
   .editor-v2 .v2-font-size input { width: 26px; }
   .editor-v2 .v2-toolbar-more { margin-left: auto; }
@@ -434,8 +437,8 @@
   z-index: 20;
 }
 .editor-v2 .v2-multi-start {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 16px;
@@ -497,7 +500,7 @@
 .v2-credit-upgrade { padding: 7px 20px; border-radius: 50px; background: #02c39a; color: white; font-weight: 700; }
 @media (max-width: 950px) { .v2-credit-upgrade { display: none; } .editor-v2 .v2-credit-chip { padding: 4px; } }
 .v2-selection-tools { display: flex; align-items: center; gap: 6px; }
-.editor-v2 .v2-layers-start { width: auto; height: 48px; padding: 0 10px; border: 0; border-radius: 16px; background: var(--v2-paper); font-size: 12px; font-weight: 600; }
+.editor-v2 .v2-layers-start { width: auto; height: 40px; padding: 0 10px; border: 0; border-radius: 16px; background: var(--v2-paper); font-size: 12px; font-weight: 600; }
 .editor-v2 .v2-panel .v2-color-panel { padding: 0; }
 
 /* ===== Copilot ในแผงซ้าย (V2, ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) — แทนเนื้อหาเครื่องมือทั้งแผงเมื่อกดปุ่ม Copilot ในแถบซ้าย ===== */
