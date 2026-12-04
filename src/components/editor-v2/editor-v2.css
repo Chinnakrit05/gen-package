@@ -187,20 +187,16 @@
 .editor-v2 .v2-toolbar .v2-opacity { height: 24px; background: linear-gradient(90deg, #15404988, #ffffff22), url('../../assets/editor-v2/4a32d.png') center / cover; }
 .editor-v2 .v2-toolbar .v2-toolbar-label { flex-basis: auto; width: auto; padding: 0 2px; white-space: nowrap; font-weight: 600; }
 .v2-selection-count { white-space: nowrap; font-size: 12px; }
-/* โหมดเลือกหลายรายการ: แถบคำสั่งแทนแถบปรับแต่ง — ปุ่มใหญ่พอให้แตะด้วยนิ้วบน iPad */
-.editor-v2 .v2-toolbar.v2-multi-bar { justify-content: flex-start; flex-wrap: nowrap; }
-.v2-multi-title { white-space: nowrap; font-size: 13px; color: var(--v2-ink); }
-.v2-multi-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-3); }
-.v2-multi-spacer { flex: 1 1 0; min-width: 0; }
-.editor-v2 .v2-toolbar .v2-multi-act { flex: 0 0 auto; width: auto; height: 30px; gap: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
-.editor-v2 .v2-toolbar .v2-multi-act img { width: 18px; height: 18px; }
-.v2-multi-glyph { font-size: 18px; line-height: 1; font-weight: 400; color: var(--v2-ink); }
-.editor-v2 .v2-toolbar .v2-multi-cancel, .editor-v2 .v2-toolbar .v2-multi-confirm { flex: 0 0 auto; width: auto; height: 30px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 600; }
-.editor-v2 .v2-toolbar .v2-multi-cancel { border: 1px solid var(--border); background: var(--v2-paper); }
-.editor-v2 .v2-toolbar .v2-multi-confirm { background: var(--accent); color: #fff; }
-.editor-v2 .v2-toolbar .v2-multi-confirm:hover { background: var(--accent); filter: brightness(1.08); }
+/* โหมดเลือกหลายรายการ: การ์ดใต้แถบเครื่องมือ ชิดขวา — ขั้นเลือก "เลือกหลายรายการ N ชิ้น · ยืนยัน",
+   ขั้นจัดการ "N องค์ประกอบ · จัดกลุ่ม · เสร็จสิ้น" (ดีไซน์ผู้ใช้ 5 ธ.ค. 2026); ยังไม่เลือกชิ้น = การ์ดเดี่ยวมุมขวาบน */
+.v2-multi-card { position: absolute; top: calc(100% + 8px); right: 0; z-index: 19; display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 44px; padding: 0 6px 0 16px; border-radius: 16px; background: var(--v2-paper); box-shadow: 0 3px 6px #15404933; color: var(--v2-ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.v2-multi-solo .v2-multi-card { position: static; }
+.editor-v2 .v2-multi-card .v2-multi-confirm { display: inline-flex; align-items: center; flex: none; width: auto; height: 32px; min-height: 32px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent); box-shadow: none; color: #fff; font-size: 14px; font-weight: 700; }
+.editor-v2 .v2-multi-card .v2-multi-confirm:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.editor-v2 .v2-multi-card .v2-multi-group { display: grid; place-items: center; flex: none; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--v2-ink); }
+.editor-v2 .v2-multi-card .v2-multi-group:hover:not(:disabled), .editor-v2 .v2-multi-card .v2-multi-group[aria-pressed='true'] { background: var(--accent-weak); }
+.editor-v2 .v2-multi-card button:disabled { opacity: .45; }
 .editor-v2 .v2-toolbar .v2-multi-enter { border: 1px solid var(--border); padding: 0 8px; }
-.v2-multi-align { left: auto; display: grid; grid-template-columns: repeat(3, auto); gap: 6px; }
 .v2-toolbar-popover { position: absolute; top: calc(100% + 10px); right: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--v2-paper); box-shadow: 0 6px 24px #15404920; font-size: 12px; }
 .v2-toolbar-popover label { display: flex; align-items: center; gap: 8px; }
 .editor-v2 .v2-toolbar-popover button { width: auto; min-width: 52px; padding: 4px 8px; }
@@ -293,11 +289,6 @@
   .editor-v2 .v2-toolbar.expanded { height: auto; min-height: 40px; padding: 6px 12px; flex-wrap: wrap; justify-content: flex-start; }
   .editor-v2 .v2-toolbar.expanded .v2-toolbar-secondary { display: inline-flex; }
   .editor-v2 .v2-toolbar.expanded ~ .deco-topbar-host .deco-topbar { top: 128px; }
-}
-/* จอแคบ (iPad แนวตั้ง/หน้าต่างเล็ก): แถบโหมดเลือกหลายรายการเหลือไอคอน ไม่มีคำแนะนำ ให้ปุ่มยกเลิก/ยืนยันอยู่บรรทัดเดียว */
-@container editor-canvas (max-width: 1150px) {
-  .editor-v2 .v2-toolbar .v2-multi-act span, .v2-multi-hint { display: none; }
-  .editor-v2 .v2-toolbar .v2-multi-act { width: 38px; padding: 0; justify-content: center; }
 }
 @container editor-canvas (max-width: 650px) {
   .editor-v2 .v2-toolbar { left: 0; top: 52px; right: 0; }

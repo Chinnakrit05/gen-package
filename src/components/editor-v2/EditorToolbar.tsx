@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Bold, FoldVertical, IndentIncrease, Italic, List, SquareRoundCorner, Underline } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Bold, FoldVertical, Group, IndentIncrease, Italic, List, SquareRoundCorner, Underline, Ungroup } from 'lucide-react'
 import { FONTS, gradCss, hasCorners, type GradientDef, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
 import { LETTER_SPACING_RANGE } from '../../core/textFx'
 import { useT } from '../../i18n'
@@ -36,27 +36,19 @@ interface Props {
   onLock: () => void
   onDelete: () => void
   onLayers: () => void
-  // โหมดเลือกหลายรายการ: แตะชิ้นเพื่อเพิ่ม/เอาออก แล้วสั่งกับทั้งชุด; ยืนยัน/ยกเลิก = ออกจากโหมด (คงการเลือก)
-  multiMode: boolean
+  // โหมดเลือกหลายรายการ (flow ผู้ใช้ 5 ธ.ค. 2026): 'pick' = เลือกชิ้น (แสดงจำนวน ขยับไม่ได้) → ยืนยัน →
+  // 'edit' = ย้าย/ย่อ/หมุน/จัดกลุ่มทั้งชุด → เสร็จสิ้น = กลับโหมดปกติและยกเลิกการเลือกทั้งหมด
+  multiMode: false | 'pick' | 'edit'
   onMultiMode: () => void
   onMultiConfirm: () => void
-  onMultiCancel: () => void
+  onMultiDone: () => void
   onAlign: (mode: AlignMode) => void
   grouped: boolean // ชุดที่เลือกเป็นกลุ่มเดียวครบอยู่แล้ว → ปุ่มกลายเป็น "แยกกลุ่ม" (iPad ไม่มีคีย์ลัด)
   onGroup: () => void
   onUngroup: () => void
 }
 
-const ALIGN_MODES: { mode: AlignMode; th: string; en: string }[] = [
-  { mode: 'left', th: 'ชิดซ้าย', en: 'Left' },
-  { mode: 'hcenter', th: 'กึ่งกลางแนวนอน', en: 'Center' },
-  { mode: 'right', th: 'ชิดขวา', en: 'Right' },
-  { mode: 'top', th: 'ชิดบน', en: 'Top' },
-  { mode: 'vcenter', th: 'กึ่งกลางแนวตั้ง', en: 'Middle' },
-  { mode: 'bottom', th: 'ชิดล่าง', en: 'Bottom' },
-]
-
-export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onColor, count, disabled, advanced, onAdvanced, onStyle, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiCancel, onAlign, grouped, onGroup, onUngroup }: Props) {
+export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onColor, count, disabled, advanced, onAdvanced, onStyle, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiDone, onAlign, grouped, onGroup, onUngroup }: Props) {
   const t = useT()
   const cornered = selected?.type === 'shape' && hasCorners(selected.shape)
   const [popover, setPopover] = useState<Pop | null>(null)
@@ -89,34 +81,25 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
   }, [popover])
   useEffect(() => { setPopover(null) }, [selected?.id, selected?.locked, disabled, multiMode])
   const finePointer = useFinePointer()
-  if (multiMode) {
-    const few = disabled || count < 2 // เมนูคำสั่งใช้ได้เมื่อเลือกตั้งแต่ 2 ชิ้น
-    return (
-      <div ref={root} className="v2-toolbar v2-multi-bar" role="toolbar" aria-label={t('เลือกหลายรายการ', 'Multi-select')}>
-        <span className="v2-multi-title">{t('เลือกหลายรายการ', 'Multi-select')} · <b>{t(`${count} ชิ้น`, `${count} items`)}</b></span>
-        {/* คอมขึ้น "คลิก" ทัชขึ้น "แตะ" (ผู้ใช้ขอ 5 ธ.ค. 2026) */}
-        <span className="v2-multi-hint">{finePointer ? t('คลิกชิ้นเพื่อเพิ่ม/เอาออก', 'Click items to add or remove') : t('แตะชิ้นเพื่อเพิ่ม/เอาออก', 'Tap items to add or remove')}</span>
-        <span className="v2-toolbar-divider" />
-        {grouped ? (
-          <button type="button" className="v2-multi-act" aria-label={t('แยกกลุ่ม', 'Ungroup')} title={t('แยกกลุ่ม', 'Ungroup')} disabled={disabled} onClick={onUngroup}><b className="v2-multi-glyph" aria-hidden="true">⊟</b><span>{t('แยกกลุ่ม', 'Ungroup')}</span></button>
-        ) : (
-          <button type="button" className="v2-multi-act" aria-label={t('จัดกลุ่ม', 'Group')} title={t('จัดกลุ่ม', 'Group')} disabled={few} onClick={onGroup}><b className="v2-multi-glyph" aria-hidden="true">⊞</b><span>{t('จัดกลุ่ม', 'Group')}</span></button>
-        )}
-        <button type="button" className="v2-multi-act" aria-label={t('ลบที่เลือก', 'Delete selection')} title={t('ลบ', 'Delete')} disabled={few} onClick={onDelete}><img src={assets.imgSectionToolbarIconTrashStateNormal} alt="" /><span>{t('ลบ', 'Delete')}</span></button>
-        <button type="button" className="v2-multi-act" aria-label={t('ทำสำเนา', 'Duplicate')} title={t('ทำสำเนา', 'Duplicate')} disabled={few} onClick={onDuplicate}><img src={assets.imgSectionToolbarIconCopyStateNormal} alt="" /><span>{t('ทำสำเนา', 'Duplicate')}</span></button>
-        <button type="button" className="v2-multi-act" aria-label={t('จัดแนว', 'Align')} title={t('จัดแนว', 'Align')} aria-expanded={popover === 'multiAlign'} disabled={few} onClick={() => setPopover(popover === 'multiAlign' ? null : 'multiAlign')}><img src={assets.imgSectionToolbarIconLeftAlignStateNormal} alt="" /><span>{t('จัดแนว', 'Align')}</span></button>
-        <button type="button" className="v2-multi-act" aria-label={t('ล็อก/ปลดล็อก', 'Lock / unlock')} title={t('ล็อก/ปลดล็อก', 'Lock / unlock')} aria-pressed={!!selected?.locked} disabled={few} onClick={onLock}><img src={assets.imgSectionToolbarIconUnlockStateNormal} alt="" /><span>{t('ล็อก', 'Lock')}</span></button>
-        <span className="v2-multi-spacer" />
-        <button type="button" className="v2-multi-cancel" onClick={onMultiCancel}>{t('ยกเลิก', 'Cancel')}</button>
-        <button type="button" className="v2-multi-confirm" title={t('ออกจากโหมดเลือกหลายรายการ', 'Finish multi-select')} onClick={onMultiConfirm}>{t('ยืนยัน', 'Confirm')}</button>
-        {popover === 'multiAlign' && (
-          <div className="v2-toolbar-popover v2-multi-align">
-            {ALIGN_MODES.map((a) => <button key={a.mode} type="button" onClick={() => { onAlign(a.mode); setPopover(null) }}>{t(a.th, a.en)}</button>)}
-          </div>
-        )}
-      </div>
-    )
-  }
+  // การ์ดใต้แถบเครื่องมือของโหมดเลือกหลายรายการ: ขั้นเลือก = "เลือกหลายรายการ N ชิ้น · ยืนยัน",
+  // ขั้นจัดการ = "N องค์ประกอบ · จัดกลุ่ม/แยกกลุ่ม · เสร็จสิ้น" (ดีไซน์ผู้ใช้ 5 ธ.ค. 2026)
+  const multiCard = multiMode && (
+    <div className="v2-multi-card" role="group" aria-label={t('เลือกหลายรายการ', 'Multi-select')}
+      title={multiMode === 'pick' ? (finePointer ? t('คลิกชิ้นเพื่อเพิ่ม/เอาออก', 'Click items to add or remove') : t('แตะชิ้นเพื่อเพิ่ม/เอาออก', 'Tap items to add or remove')) : undefined}>
+      {multiMode === 'pick' ? <>
+        <span className="v2-multi-count">{t('เลือกหลายรายการ', 'Multi-select')} {t(`${count} ชิ้น`, `${count} items`)}</span>
+        <button type="button" className="v2-multi-confirm" disabled={disabled} onClick={onMultiConfirm}>{t('ยืนยัน', 'Confirm')}</button>
+      </> : <>
+        <span className="v2-multi-count">{t(`${count} องค์ประกอบ`, `${count} elements`)}</span>
+        {grouped
+          ? <button type="button" className="v2-multi-group" aria-pressed="true" aria-label={t('แยกกลุ่ม', 'Ungroup')} title={t('แยกกลุ่ม', 'Ungroup')} disabled={disabled} onClick={onUngroup}><Ungroup size={20} strokeWidth={1.8} aria-hidden="true" /></button>
+          : <button type="button" className="v2-multi-group" aria-label={t('จัดกลุ่ม', 'Group')} title={t('จัดกลุ่ม', 'Group')} disabled={disabled || count < 2} onClick={onGroup}><Group size={20} strokeWidth={1.8} aria-hidden="true" /></button>}
+        <button type="button" className="v2-multi-confirm" onClick={onMultiDone}>{t('เสร็จสิ้น', 'Done')}</button>
+      </>}
+    </div>
+  )
+  // ยังไม่ได้เลือกชิ้นในขั้นเลือก = มีแต่การ์ด (มุมขวาบนแบบปุ่มเลเยอร์)
+  if (multiMode && !count) return <div className="v2-selection-tools v2-multi-solo">{multiCard}</div>
   if (!count) return (
     <div className="v2-selection-tools">
       <button type="button" className="v2-layers-start" onClick={onLayers}>{t('เลเยอร์', 'Layers')}</button>
@@ -144,7 +127,7 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
           <button type="button" aria-label={t('เพิ่มขนาดตัวอักษร', 'Increase font size')} disabled={blocked} onClick={() => changeSize((text?.size ?? 6) + .5)}><img src={assets.imgSectionDefaultIconPlusStateNormal} alt="" /></button>
         </div><span className="v2-toolbar-divider" />
       </>}
-      {count > 1 && <span className="v2-selection-count">{t(`${count} ชิ้น`, `${count} items`)}</span>}
+      {count > 1 && !multiMode && <span className="v2-selection-count">{t(`${count} ชิ้น`, `${count} items`)}</span>}
       {text && <>
         <button type="button" className="v2-text-color" title={t('สีตัวอักษร', 'Text color')} aria-label={t('สีตัวอักษร', 'Text color')} disabled={blocked}
           onClick={() => onColor('fill')}><TextColorIcon color={text.grad ? text.grad.from : text.color} /></button>
@@ -171,7 +154,7 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
       <button type="button" className="v2-opacity" title={t('ความทึบ', 'Opacity')} aria-label={t('ความทึบ', 'Opacity')} aria-expanded={popover === 'opacity'} disabled={blocked} onClick={(e) => togglePop('opacity', e.currentTarget)} />
       {/* รูปทรงที่มีมุม (สี่เหลี่ยม/สามเหลี่ยม/หลายเหลี่ยม/ดาว) ปรับขอบมนได้ — วงรี/เส้นไม่มีปุ่มนี้ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) */}
       {cornered && <button type="button" className="v2-radius-btn" title={t('ขอบมน', 'Corner radius')} aria-label={t('ขอบมน', 'Corner radius')} aria-expanded={popover === 'radius'} disabled={blocked} onClick={(e) => togglePop('radius', e.currentTarget)}><SquareRoundCorner size={20} strokeWidth={1.8} aria-hidden="true" /></button>}
-      {!text && <button type="button" className="v2-toolbar-label v2-multi-enter" title={t('เลือกหลายรายการ — แตะชิ้นเพื่อเพิ่ม/เอาออก', 'Multi-select — tap items to add or remove')} disabled={disabled} onClick={onMultiMode}>{t('เลือกหลายรายการ', 'Multi-select')}</button>}
+      {!text && !multiMode && <button type="button" className="v2-toolbar-label v2-multi-enter" title={t('เลือกหลายรายการ — แตะชิ้นเพื่อเพิ่ม/เอาออก', 'Multi-select — tap items to add or remove')} disabled={disabled} onClick={onMultiMode}>{t('เลือกหลายรายการ', 'Multi-select')}</button>}
       <button type="button" className="v2-toolbar-secondary v2-toolbar-label" onClick={onLayers}>{t('เลเยอร์', 'Layers')}</button>
       <button type="button" className="v2-toolbar-secondary v2-toolbar-label" disabled={!count} onClick={onStyle ?? onAdvanced}>{t('สไตล์', 'Style')}</button>
       <span className="v2-toolbar-divider v2-toolbar-secondary" />
@@ -179,6 +162,7 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
       <button type="button" className="v2-toolbar-secondary" aria-label={t('ล็อก/ปลดล็อก', 'Lock / unlock')} title={t('ล็อก/ปลดล็อก', 'Lock / unlock')} aria-pressed={!!selected?.locked} disabled={disabled || !count} onClick={onLock}><img src={assets.imgSectionToolbarIconUnlockStateNormal} alt="" /></button>
       <button type="button" className="v2-toolbar-secondary" aria-label={t('ลบที่เลือก', 'Delete selection')} title={t('ลบที่เลือก', 'Delete selection')} disabled={blocked && count < 2 || disabled || !count} onClick={onDelete}><img src={assets.imgSectionToolbarIconTrashStateNormal} alt="" /></button>
       <button type="button" className="v2-toolbar-more" aria-label={t('เครื่องมือเพิ่มเติม', 'More tools')} title={t('เครื่องมือเพิ่มเติม', 'More tools')} aria-expanded={advanced} onClick={onAdvanced}>•••</button>
+      {multiCard}
       {popover === 'radius' && cornered && selected?.type === 'shape' && (() => {
         // แสดงเป็น % ของรัศมีสูงสุด (ครึ่งด้านสั้น) ตามดีไซน์ — เก็บจริงเป็นมม.
         const rMax = shapeRadiusMax(selected.w, selected.h)
@@ -299,7 +283,7 @@ function FontSizeInput({ label, value, disabled, onCommit }: { label: string; va
   )
 }
 
-type Pop = 'opacity' | 'align' | 'multiAlign' | 'radius' | 'textStyle' | 'spacing'
+type Pop = 'opacity' | 'align' | 'radius' | 'textStyle' | 'spacing'
 const LINE_EXTRA_MIN = -45 // ระยะบรรทัด 0.8 เท่า
 const LINE_EXTRA_MAX = 175 // ระยะบรรทัด 3 เท่า
 // ย่อหน้า/รายการ = ใส่คำนำหน้าทุกบรรทัดที่มีตัวอักษร (em space ไม่ถูกยุบใน SVG เหมือนเว้นวรรคธรรมดา); กดซ้ำเมื่อครบทุกบรรทัด = เอาออก

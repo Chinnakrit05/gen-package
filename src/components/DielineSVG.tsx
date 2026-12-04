@@ -469,6 +469,7 @@ export const DielineSVG = memo(function DielineSVG({
   onSelectMany,
   onGroupTransform,
   multiSelect = false,
+  multiSelectOn,
   onMultiSelectToggle,
   guideKey,
   darkMarks = false,
@@ -516,9 +517,10 @@ export const DielineSVG = memo(function DielineSVG({
   guideKey?: string // จำเส้นไกด์ที่ลากเองในเบราว์เซอร์ต่อชิ้นงาน (id งาน) — ไม่ใส่ = ไม่จำ
   // โหมดมืด (V2): พื้น canvas เข้ม → เส้น/ตัวเลขของแบบ (ไม่ใช่ลาย) กลับความสว่างเป็นตรงข้าม คงเฉดสีเดิม
   darkMarks?: boolean
-  multiSelect?: boolean // โหมดเลือกหลายรายการ (ทัช/iPad): แตะชิ้น = เพิ่ม/เอาออก, แตะที่ว่างไม่ยกเลิกการเลือก
+  multiSelect?: boolean // โหมดเลือกหลายรายการขั้นเลือก: แตะ/คลิกชิ้น = เพิ่ม/เอาออก, ที่ว่างไม่ยกเลิกการเลือก, ขยับ/ย่อ/หมุนไม่ได้ (ไม่มีมือจับ)
   // ปุ่มสลับโหมดเลือกหลายรายการในแท่งเครื่องมือมุมมอง V2 — ทุกอุปกรณ์ (คอม/มือถือ/iPad; ผู้ใช้ขอ 4 ธ.ค. 2026)
   onMultiSelectToggle?: () => void
+  multiSelectOn?: boolean // อยู่ในโหมดเลือกหลายรายการ (ขั้นเลือกหรือขั้นจัดการ) — สถานะกดของปุ่ม (ไม่ส่ง = ตาม multiSelect)
   onMove?: (id: string, x: number, y: number) => void
   onRotate?: (id: string, deg: number) => void
   // anchor = มุมที่ตรึงไว้ (เครื่องหมายจากกึ่งกลาง) ให้ผู้รับวางชิ้นใหม่ได้เมื่อขนาดจริงไม่เท่ากรอบที่ขอ
@@ -762,7 +764,7 @@ export const DielineSVG = memo(function DielineSVG({
     // ถ้ากดข้อความที่ "เลือกอยู่ชิ้นเดียว" อยู่แล้ว และไม่ลาก → เข้าโหมดพิมพ์แก้ (จำไว้ ตัดสินตอนปล่อย)
     dragMoved.current = false
     editCandidate.current =
-      d.type === 'text' && selectedIds.length === 1 && selectedIds[0] === d.id ? d.id : null
+      !multiSelect && d.type === 'text' && selectedIds.length === 1 && selectedIds[0] === d.id ? d.id : null
     if (editing && editing !== d.id) setEditing(null)
     const additive = e.shiftKey || e.ctrlKey || e.metaKey || multiSelect
     if (additive) {
@@ -799,7 +801,7 @@ export const DielineSVG = memo(function DielineSVG({
 
   // กรอบรวมของชุดที่เลือก (รวมการหมุน) — มือจับย่อขยาย/หมุนทั้งชุด; ซ่อนเมื่อมีชิ้นล็อกในชุด
   const groupBox =
-    editable && onGroupTransform && selectedIds.length > 1 && !cropId && !decos.some((d) => selectedIds.includes(d.id) && d.locked)
+    editable && onGroupTransform && !multiSelect && selectedIds.length > 1 && !cropId && !decos.some((d) => selectedIds.includes(d.id) && d.locked)
       ? rotatedSelectionBounds(decos.filter((d) => !d.hidden), selectedIds)
       : null
   const startGroupScale = (e: React.PointerEvent, corner: 'nw' | 'ne' | 'sw' | 'se') => {
@@ -1750,7 +1752,7 @@ export const DielineSVG = memo(function DielineSVG({
           </button>
           {editable && onMultiSelectToggle && <>
             <span className="v2-view-tools-sep" />
-            <button type="button" aria-pressed={multiSelect} title={t('เลือกหลายรายการ', 'Multiple selection')}
+            <button type="button" aria-pressed={multiSelectOn ?? multiSelect} title={t('เลือกหลายรายการ', 'Multiple selection')}
               aria-label={t('โหมดเลือกหลายรายการ', 'Multiple selection mode')} onClick={onMultiSelectToggle}>
               <SquareDashed aria-hidden />
             </button>
@@ -1905,7 +1907,8 @@ export const DielineSVG = memo(function DielineSVG({
         const h = elH(d)
         const c = elCenter(d)
         const sel = selectedIds.includes(d.id)
-        const single = sel && selectedIds.length === 1 // ก้านหมุน/กากบาทลบ โชว์เฉพาะตอนเลือกชิ้นเดียว
+        // ก้านหมุน/กากบาทลบ โชว์เฉพาะตอนเลือกชิ้นเดียว — โหมดเลือกหลายรายการ (ขั้นเลือก) ขยับ/ย่อ/หมุนไม่ได้ จึงไม่มีมือจับ
+        const single = sel && selectedIds.length === 1 && !multiSelect
         const handleY = d.y - hpx(ROT_GAP_PX) // ก้านหมุนเหนือกล่อง (ระยะคงที่บนจอ)
         // พื้นที่กดของมุมหดลงเมื่อกล่องเล็กบนจอ (≥ ขนาดที่เห็น) — เหลือที่ให้มือจับกลางขอบของข้อความบรรทัดเดียว
         const cornerHitPx = Math.min(HANDLE_HIT_PX, Math.max(HANDLE_PX + 1, (Math.min(w, h) * (pxPerMm || 1)) / 4))

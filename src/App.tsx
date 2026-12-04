@@ -3763,13 +3763,26 @@ export default function App({
     const sel = new Set(selectedIds)
     setDecos((ds) => ds.map((d) => (sel.has(d.id) ? { ...d, groupId: undefined } : d)))
   }
-  // โหมดเลือกหลายรายการ (สำหรับทัช/iPad แต่เปิดทุกอุปกรณ์): แตะชิ้น = เพิ่ม/เอาออก, แตะที่ว่างไม่ล้างชุด;
-  // ยืนยัน/ยกเลิก = ออกจากโหมดโดยคงการเลือกไว้ (ไม่จัดกลุ่มให้เอง — จัดกลุ่มได้จากแถบคำสั่ง/Ctrl+G)
-  const [multiMode, setMultiMode] = useState(false)
+  // โหมดเลือกหลายรายการ V2 (flow ผู้ใช้ 5 ธ.ค. 2026; ปุ่มในแท่งเครื่องมือมุมมอง ทุกอุปกรณ์):
+  // 'pick' = แตะ/คลิกชิ้นเพิ่ม-เอาออก แสดงจำนวน ขยับ/ย่อ/หมุนไม่ได้ ที่ว่างไม่ออกจากโหมด → ยืนยัน →
+  // 'edit' = ชุดที่ยืนยันย้าย/ย่อ/หมุน/จัดกลุ่มได้ คลิกที่ว่างหรือ "เสร็จสิ้น" = กลับโหมดปกติและยกเลิกการเลือกทั้งหมด
+  const [multiMode, setMultiMode] = useState<false | 'pick' | 'edit'>(false)
+  const multiSet = useRef<Set<string>>(new Set())
   useEffect(() => {
     if (multiMode && (!isV2 || sideTab !== 'artwork' || readOnly)) setMultiMode(false)
   }, [multiMode, isV2, sideTab, readOnly])
-  const confirmMultiMode = () => setMultiMode(false)
+  useEffect(() => {
+    if (multiMode !== 'edit') return
+    // ขั้นจัดการ: ล้างการเลือก (คลิกที่ว่าง) หรือคลิกเลือกชิ้นเดียวนอกชุด = ออกจากโหมด; ทำสำเนา/จัดกลุ่มแล้วชุดเปลี่ยน = ตามชุดใหม่
+    if (!selectedIds.length || (selectedIds.length === 1 && !multiSet.current.has(selectedIds[0]))) setMultiMode(false)
+    else multiSet.current = new Set(selectedIds)
+  }, [multiMode, selectedIds])
+  const confirmMultiMode = () => {
+    if (!selectedIds.length) { setMultiMode(false); return }
+    multiSet.current = new Set(selectedIds)
+    setMultiMode('edit')
+  }
+  const finishMultiMode = () => { setMultiMode(false); setSelectedIds([]) }
 
   // สลับ ซ่อน/ล็อก ให้ทุกชิ้นที่เลือก (อิงค่าของชิ้นแรกเป็นตัวตั้ง)
   const toggleHiddenSelected = () => {
@@ -3869,12 +3882,13 @@ export default function App({
         e.preventDefault()
         e.shiftKey ? ungroupSelected() : groupSelected() // Ctrl+G = จัดกลุ่ม, Ctrl+Shift+G = แยกกลุ่ม
       } else if (e.key === 'Escape') {
-        if (multiMode) setMultiMode(false) // Esc ในโหมดเลือกหลายรายการ = ยกเลิกโหมด (คงชุดที่เลือก)
-        else setSelectedIds([])
+        // Esc: ขั้นเลือก = ออกจากโหมด (คงชุดที่เลือก); ขั้นจัดการ/ปกติ = ยกเลิกการเลือก
+        if (multiMode === 'pick') setMultiMode(false)
+        else { setMultiMode(false); setSelectedIds([]) }
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.length) {
         e.preventDefault()
         removeSelected()
-      } else if (selectedIds.length && e.key.startsWith('Arrow')) {
+      } else if (selectedIds.length && multiMode !== 'pick' && e.key.startsWith('Arrow')) { // ขั้นเลือกขยับไม่ได้
         e.preventDefault()
         const step = e.shiftKey ? 10 : 1
         if (e.key === 'ArrowLeft') nudgeSelected(-step, 0)
@@ -7987,7 +8001,7 @@ export default function App({
             <>
             {/* host แถบเครื่องมือ (Canva) — ลอยทับบน dieline (portal มาลงที่นี่เมื่อเลือกชิ้น) */}
             {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar backgroundColor={fillColor} backgroundGrad={fillGrad} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }}
-              onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode(true)} onMultiConfirm={confirmMultiMode} onMultiCancel={() => setMultiMode(false)} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
+              onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode('pick')} onMultiConfirm={confirmMultiMode} onMultiDone={finishMultiMode} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
             {isV2 && sideTab === 'artwork' && softProof && <span className="v2-print-mode" role="status">{t('โหมดสีพิมพ์ CMYK', 'Print Mode · CMYK')}</span>}
             <div className="deco-topbar-host" ref={setDecoBar} />
             <div className="blueprint card">
@@ -8008,8 +8022,9 @@ export default function App({
                   onSelect: selectDeco,
                   onSelectMany: selectMany,
                   onGroupTransform: transformGroupSel,
-                  multiSelect: multiMode,
-                  onMultiSelectToggle: () => setMultiMode((v) => !v),
+                  multiSelect: multiMode === 'pick',
+                  multiSelectOn: !!multiMode,
+                  onMultiSelectToggle: () => setMultiMode((v) => (v ? false : 'pick')),
                   onMove: moveDeco,
                   onRotate: rotateDeco,
                   onResize: resizeDeco,
