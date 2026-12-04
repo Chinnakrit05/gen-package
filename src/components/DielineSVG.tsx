@@ -3,7 +3,7 @@ import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
-import { decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import { dimTextSize } from '../core/templates/shared'
@@ -462,6 +462,7 @@ export const DielineSVG = memo(function DielineSVG({
   decos = [],
   guides,
   fillColor,
+  fillGrad,
   fillImage,
   selectedIds = [],
   onSelect,
@@ -504,6 +505,8 @@ export const DielineSVG = memo(function DielineSVG({
   guides?: Guides | null
   fillColor?: string | null
   fillImage?: FillImage | null
+  // ไล่สีพื้นแพ็กเกจ คลุมกรอบทุกแผง (panelsBBox) แบบเดียวกับรูปพื้น — ไฟล์ส่งออกใช้ fillSVGLayer สูตรเดียวกัน
+  fillGrad?: GradientDef | null
   selectedIds?: string[]
   onSelect?: (id: string | null, additive?: boolean) => void
   onSelectMany?: (ids: string[], additive: boolean) => void // ลากเมาส์คลุมพื้นที่ว่าง = เลือกทุกชิ้นที่กรอบแตะ
@@ -1429,6 +1432,7 @@ export const DielineSVG = memo(function DielineSVG({
   const DIM_TEXT_PX = 16
   const dimFs = pxPerMm > 0 ? hpx(DIM_TEXT_PX) : dimTextSize(dieline.width, dieline.height)
   const dimGlowId = `dim-glow-${useId().replace(/:/g, '')}`
+  const fillGradId = `fill-grad-${useId().replace(/:/g, '')}`
   const guideGlowId = `${dimGlowId}-guide` // เงาสว่าง GUIDE_GLOW รอบตัวเลขเส้นไกด์
   // โหมดมืด: ทุกชั้น "เส้นของแบบ" (เส้นตัด/พับ เผื่อตัด/ปลอดภัย กริด ป้ายขนาด ไม้บรรทัด ป้ายด้าน เส้นไกด์ ภาพอ้างอิง) ผ่าน filter
   // กลับความสว่างคงเฉดสี (= invert(1) แล้ว hue-rotate(180°) รวมเป็น matrix เดียว) — ลาย/สีพื้นแพ็กเกจไม่ผ่าน (ต้องเห็นสีพิมพ์จริง)
@@ -1831,10 +1835,11 @@ export const DielineSVG = memo(function DielineSVG({
           })()}
         </g>
       ) : (
-        fillColor && (
+        (fillColor || fillGrad) && (
           <g className="fill" pointerEvents="none">
+            {fillGrad && <defs dangerouslySetInnerHTML={{ __html: fillGradSVGDef(fillGrad, fillGradId, panelsBBox(dieline)) }} />}
             {dieline.panels.map((p, i) => (
-              <polygon key={i} points={p.outline.map((q) => `${q.x},${q.y}`).join(' ')} fill={fillColor} />
+              <polygon key={i} points={p.outline.map((q) => `${q.x},${q.y}`).join(' ')} fill={fillGrad ? `url(#${fillGradId})` : fillColor ?? undefined} />
             ))}
           </g>
         )

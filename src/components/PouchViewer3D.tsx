@@ -39,7 +39,7 @@ import {
   flatAt,
   TINTIE_INSET,
 } from '../core/pouch'
-import { drawDecoPreview, fillImageRect, type Deco, type FillImage } from '../core/artwork'
+import { drawDecoPreview, fillGradPaint, fillImageRect, type Deco, type FillImage, type GradientDef } from '../core/artwork'
 import { useFinishMaps, finishMaterialProps } from './useFinishMaps'
 import { DimBadge3D, type Dim3D } from './DimBadge3D'
 import { SceneLighting, type LightMode } from './SceneLighting'
@@ -160,6 +160,7 @@ function usePouchTexture(
   fillColor: string | null | undefined,
   fillImage: FillImage | null | undefined,
   watermark: string | null | undefined,
+  fillGrad?: GradientDef | null,
 ) {
   const { width, height } = pouch.label
   return useArtTexture({
@@ -169,12 +170,12 @@ function usePouchTexture(
     fillImage,
     enabled: true,
     watermark,
-    deps: [fillColor, fillImage],
+    deps: [fillColor, fillImage, fillGrad],
     configure: (t) => {
       t.flipY = false // UV คำนวณเป็นพิกัดแผ่นคลี่ตรง ๆ (y ลง) จึงไม่ต้องพลิก
     },
     draw: (ctx, s, imgOf) => {
-      ctx.fillStyle = fillColor || POUCH_PRINT_BACKGROUND
+      ctx.fillStyle = (fillGrad && fillGradPaint(ctx, fillGrad, { x0: 0, y0: 0, x1: width, y1: height }, s)) || fillColor || POUCH_PRINT_BACKGROUND
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
       // รูปพื้น (ถ้ามี) คลุมทั้งแผ่น (สี่เหลี่ยมเดียว ไม่ต้อง clip แผง) แล้วลายทับ
       const fimg = fillImage ? imgOf(fillImage.src) : undefined
@@ -887,6 +888,7 @@ function PouchModel({
   decos,
   fillColor,
   fillImage,
+  fillGrad,
   dims,
   lengthUnit,
   dimVariant,
@@ -897,12 +899,13 @@ function PouchModel({
   decos: Deco[]
   fillColor: string | null | undefined
   fillImage: FillImage | null | undefined
+  fillGrad?: GradientDef | null
   dims?: Dim3D[]
   lengthUnit?: LengthUnit
   dimVariant?: 'lines' | 'badge'
   watermark?: string | null
 }) {
-  const tex = usePouchTexture(pouch, decos, fillColor, fillImage, watermark)
+  const tex = usePouchTexture(pouch, decos, fillColor, fillImage, watermark, fillGrad)
   const maps = useFinishMaps({
     sheetW: pouch.label.width,
     sheetH: pouch.label.height,
@@ -1098,6 +1101,7 @@ export function PouchViewer3D({
   decos,
   fillColor,
   fillImage,
+  fillGrad,
   dims,
   lengthUnit,
   dimVariant,
@@ -1111,6 +1115,7 @@ export function PouchViewer3D({
   decos: Deco[]
   fillColor?: string | null
   fillImage?: FillImage | null
+  fillGrad?: GradientDef | null
   dims?: Dim3D[]
   lengthUnit?: LengthUnit
   dimVariant?: 'lines' | 'badge'
@@ -1132,7 +1137,7 @@ export function PouchViewer3D({
     >
       {!transparentBackground && <color attach="background" args={['#ffffff']} />}
       <SceneLighting mode={lightMode ?? 'soft'} />
-      <PouchModel pouch={pouch} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} dims={dims} lengthUnit={lengthUnit} dimVariant={dimVariant} watermark={watermark} />
+      <PouchModel pouch={pouch} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} dims={dims} lengthUnit={lengthUnit} dimVariant={dimVariant} watermark={watermark} />
       <OrbitControls makeDefault enableDamping />
       <FitViewerCamera fit={fit} />
       {extra}

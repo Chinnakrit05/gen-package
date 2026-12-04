@@ -1,6 +1,6 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Bold, FoldVertical, IndentIncrease, Italic, List, SquareRoundCorner, Underline } from 'lucide-react'
-import { FONTS, gradCss, hasCorners, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
+import { FONTS, gradCss, hasCorners, type GradientDef, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
 import { LETTER_SPACING_RANGE } from '../../core/textFx'
 import { useT } from '../../i18n'
 import * as assets from './assets'
@@ -8,6 +8,7 @@ import * as assets from './assets'
 interface Props {
   selected: Deco | undefined
   backgroundColor: string | null
+  backgroundGrad?: GradientDef | null
   onColor(target: 'background' | 'fill' | 'stroke'): void
   count: number
   disabled: boolean
@@ -40,7 +41,7 @@ const ALIGN_MODES: { mode: AlignMode; th: string; en: string }[] = [
   { mode: 'bottom', th: 'ชิดล่าง', en: 'Bottom' },
 ]
 
-export function EditorToolbar({ selected, backgroundColor, onColor, count, disabled, advanced, onAdvanced, onStyle, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiCancel, onAlign, grouped, onGroup, onUngroup }: Props) {
+export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onColor, count, disabled, advanced, onAdvanced, onStyle, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiCancel, onAlign, grouped, onGroup, onUngroup }: Props) {
   const t = useT()
   const cornered = selected?.type === 'shape' && hasCorners(selected.shape)
   const [popover, setPopover] = useState<Pop | null>(null)
@@ -137,7 +138,7 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
       </>}
       {!text && <><button type="button" className={`v2-color v2-package-color${cornered ? ' is-square' : ''}`} title={t('สีพื้นบรรจุภัณฑ์', 'Package base color')}
         aria-label={t('สีพื้นบรรจุภัณฑ์', 'Package base color')} disabled={disabled}
-        style={{ background: backgroundColor ?? '#154049' }} onClick={() => onColor('background')} />
+        style={{ background: backgroundGrad ? gradCss(backgroundGrad) : backgroundColor ?? '#154049' }} onClick={() => onColor('background')} />
       {/* เส้นกั้น: สีพื้นแพ็กเกจ | สีชิ้น/เส้นขอบ/ความทึบ/เลเยอร์/สไตล์ | ทำสำเนา/ล็อก/ลบ (ดีไซน์ผู้ใช้ 4 ธ.ค. 2026) */}
       <span className="v2-toolbar-divider" />
       <button type="button" className="v2-color" title={t('สีองค์ประกอบ', 'Element color')}

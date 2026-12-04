@@ -187,10 +187,19 @@ export const affMul = (A: Affine, B: Affine): Affine => [
 ]
 
 // ค่า t (0..1) ของจุด (u, v) ในกรอบหน่วย [0,1]² — สูตรเดียวที่ทั้งภาพ canvas และ SVG ใช้
+// linear/radial ใช้กับสีพื้นแพ็กเกจที่วาดเป็นภาพเท่านั้น (ชิ้นลายใช้ gradient ของ canvas ตรง ๆ)
 export function gradBoxT(g: GradientDef, u: number, v: number): number {
   const x = u - 0.5
   const y = v - 0.5
-  if (g.kind === 'angular') {
+  const kind = gradKind(g)
+  if (kind === 'linear') {
+    const gv = gradVec(g.angle)
+    const dx = gv.x2 - gv.x1
+    const dy = gv.y2 - gv.y1
+    return Math.min(1, Math.max(0, ((u - gv.x1) * dx + (v - gv.y1) * dy) / (dx * dx + dy * dy || 1)))
+  }
+  if (kind === 'radial') return Math.min(1, Math.hypot(x, y) * 2)
+  if (kind === 'angular') {
     const deg = (Math.atan2(x, -y) * 180) / Math.PI - (g.angle || 0)
     return (((deg % 360) + 360) % 360) / 360
   }
@@ -236,7 +245,7 @@ const BOX_RASTER_PAD = 2
 const boxRasterCache = new Map<string, HTMLCanvasElement>()
 function gradBoxRaster(g: GradientDef): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null
-  const key = JSON.stringify([g.kind, g.angle, gradStops(g)])
+  const key = JSON.stringify([gradKind(g), g.angle, gradStops(g)])
   const hit = boxRasterCache.get(key)
   if (hit) return hit
   const N = BOX_RASTER_N
@@ -270,6 +279,30 @@ function gradBoxRaster(g: GradientDef): HTMLCanvasElement | null {
   boxRasterCache.set(key, canvas)
   return canvas
 }
+// ---- ไล่สีพื้นแพ็กเกจ (Project.fillGrad) — คลุมกรอบ box (มม.) แบบ objectBoundingBox ทุกชนิด ----
+type MmBox = { x0: number; y0: number; x1: number; y1: number }
+const boxAffine = (b: MmBox): Affine => [b.x1 - b.x0, 0, 0, b.y1 - b.y0, b.x0, b.y0]
+// SVG: paint server ใน user space ของแผ่น (กรอบหน่วย → box ด้วย gradientTransform/patternTransform)
+export function fillGradSVGDef(g: GradientDef, id: string, box: MmBox): string {
+  const m = boxAffine(box)
+  const tr = `matrix(${m.map(fmt).join(' ')})`
+  const stops = gradStopsSVG(g)
+  switch (gradKind(g)) {
+    case 'linear': {
+      const v = gradVec(g.angle)
+      return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${fmt(v.x1)}" y1="${fmt(v.y1)}" x2="${fmt(v.x2)}" y2="${fmt(v.y2)}" gradientTransform="${tr}">${stops}</linearGradient>`
+    }
+    case 'radial':
+      return `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.5" r="0.5" gradientTransform="${tr}">${stops}</radialGradient>`
+    default:
+      return gradBoxPatternSVG(g, id, m)
+  }
+}
+// canvas (พิกัดแผ่น × s): ภาพไล่สีแคชเดียวกับ angular/diamond — ทุกชนิดใช้สูตร gradBoxT จึงตรงกับ SVG
+export function fillGradPaint(ctx: CanvasRenderingContext2D, g: GradientDef, box: MmBox, s: number): CanvasPattern | null {
+  return gradBoxPattern(ctx, g, affMul([s, 0, 0, s, 0, 0], boxAffine(box)))
+}
+
 // m = กรอบหน่วย → พิกัดผู้ใช้ของ ctx ตอนเติมสี
 export function gradBoxPattern(ctx: CanvasRenderingContext2D, g: GradientDef, m: Affine): CanvasPattern | null {
   const img = gradBoxRaster(g)
@@ -1667,15 +1700,17 @@ const xmlEsc = (s: string) =>
 
 // สีพื้นทั้งแผ่น (flood color) = เติมสีลงพื้นที่ของทุกแผงจริง (ไม่ใช่ทั้งสี่เหลี่ยม)
 // เพราะช่องว่างระหว่างแฟลปไม่ใช่กระดาษ ไม่ควรมีสี — แผงต่อกันสนิทจึงคลุมทั้งชิ้นพอดี
-export function fillSVGLayer(dieline: Dieline, color: string | null): string {
-  if (!color) return ''
+export function fillSVGLayer(dieline: Dieline, color: string | null, grad?: GradientDef | null): string {
+  if (!color && !grad) return ''
+  const paint = grad ? 'url(#fill-grad)' : color
+  const defs = grad ? `    <defs>${fillGradSVGDef(grad, 'fill-grad', panelsBBox(dieline))}</defs>\n` : ''
   const polys = dieline.panels
     .map(
       (p) =>
-        `    <polygon points="${p.outline.map((q) => `${q.x},${q.y}`).join(' ')}" fill="${color}"/>`,
+        `    <polygon points="${p.outline.map((q) => `${q.x},${q.y}`).join(' ')}" fill="${paint}"/>`,
     )
     .join('\n')
-  return `  <g id="fill" inkscape:groupmode="layer" inkscape:label="fill">\n${polys}\n  </g>\n`
+  return `  <g id="fill" inkscape:groupmode="layer" inkscape:label="fill">\n${defs}${polys}\n  </g>\n`
 }
 
 // วาดพื้นสีลง canvas (พิกัดแผ่นคลี่ × s) — ใช้ทั้ง texture 3D และ export PDF
@@ -1684,8 +1719,9 @@ export function drawFill(
   dieline: Dieline,
   color: string,
   s: number,
+  grad?: GradientDef | null,
 ) {
-  ctx.fillStyle = color
+  ctx.fillStyle = (grad && fillGradPaint(ctx, grad, panelsBBox(dieline), s)) || color
   for (const p of dieline.panels) {
     ctx.beginPath()
     p.outline.forEach((q, i) => (i ? ctx.lineTo(q.x * s, q.y * s) : ctx.moveTo(q.x * s, q.y * s)))
@@ -2307,14 +2343,14 @@ export async function renderArtworkCanvas(
   dpi: number,
   // พื้นใต้ลาย: รูปพื้น (fillImage) หรือสีพื้น (fillColor) ครอปตามแผงจริง — ภาพลายใน PDF เป็น JPEG ทึบ
   // จึงต้อง bake สีพื้นลงภาพด้วย ไม่งั้นพื้นขาวของภาพทับเลเยอร์สีพื้นเวกเตอร์ที่อยู่ข้างใต้จนมองไม่เห็น
-  base?: { dieline: Dieline; fillImage?: FillImage | null; fillColor?: string | null } | null,
+  base?: { dieline: Dieline; fillImage?: FillImage | null; fillColor?: string | null; fillGrad?: GradientDef | null } | null,
   // 'print' = เพลต CMYK สำหรับไฟล์ผลิต (ชิ้นฟอยล์ไม่พิมพ์หมึก → ข้าม; ฟอยล์ไปอยู่เพลต spot แยก)
   // 'preview' = ภาพดูดีไซน์ (ใบสเปก/ภาพย่อ) — ฟอยล์วาดเป็นสีโลหะ
   mode: 'print' | 'preview' = 'preview',
 ): Promise<HTMLCanvasElement | null> {
   const visible = decos.filter((d) => !d.hidden && (mode === 'preview' || printsCmyk(d)))
   // ไม่มีทั้งลายและรูปพื้น → ไม่ต้อง raster (สีพื้นทึบล้วนวาดเป็น vector ใน PDF เอง)
-  if (!visible.length && !base?.fillImage) return null
+  if (!visible.length && !base?.fillImage && !base?.fillGrad) return null
   await ensureThaiFont(visible) // ให้ตัวอักษรที่ฝังลง PDF ตรงกับที่เห็นบนจอ
   const s = dpi / 25.4
   const canvas = document.createElement('canvas')
@@ -2342,9 +2378,9 @@ export async function renderArtworkCanvas(
     ),
   )
   // สีพื้น/รูปพื้นเป็นชั้นล่างสุด (ครอปตามแผงจริง) แล้วค่อยลายทับ
-  if (base?.fillColor && !base.fillImage) {
+  if ((base?.fillColor || base?.fillGrad) && !base.fillImage) {
     ctx.save()
-    ctx.fillStyle = base.fillColor
+    ctx.fillStyle = (base.fillGrad && fillGradPaint(ctx, base.fillGrad, panelsBBox(base.dieline), s)) || base.fillColor || '#ffffff'
     ctx.beginPath()
     for (const p of base.dieline.panels) {
       if (p.outline.length < 3) continue

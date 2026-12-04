@@ -82,6 +82,11 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
   วาดจาก "กรอบหน่วย" [0,1]² ของชิ้น (ยืดตามสัดส่วนชิ้นแบบ objectBoundingBox) ด้วยสูตรเดียว `gradBoxT` (angular = ตามเข็มจากด้านบนเริ่มที่ angle, diamond = |x|+|y| แตะกึ่งกลางขอบที่ t=1);
   SVG (blueprint/ไฟล์) = `<pattern>` เวกเตอร์ `gradBoxContentSVG`: diamond สี่ส่วน linearGradient (ตรงเป๊ะ), angular ลิ่มสีทึบ 144 ชิ้น — ทั้งคู่ shape-rendering crispEdges กันรอยต่อ antialias;
   canvas (3D/PDF/contour/เพลต) = ภาพ 512² แคช → `gradBoxPattern` (CanvasPattern.setTransform); ข้อความใช้กรอบ `textGradBox` (+ `runAffine` สำหรับอักษรโค้ง) — Affine แบบ DOMMatrix, `affMul`
+  ไล่สีพื้นแพ็กเกจ `Project.fillGrad` (PROJECT_FILE_VERSION 33 + schema cloud `fillGrad` + `CloudProjectDocumentV1`; ผู้ใช้ขอ 4 ธ.ค. 2026): แผงเติมสีพื้นหลัง V2 ใช้การ์ดไล่สีเดียวกับสีรูปทรง (`gradient`/`onGradientChange` → `changeFillGrad`);
+  มีค่า = `fillColor` เป็นสีต้นทาง (from) เสมอ — ทางที่รู้จักแค่สีเดียว (ซีลถุง, ไวต์อิงก์, ภาพย่อแผ่นสติกเกอร์) ยังได้สีใกล้เคียง; เลือกสีทึบ/ไม่มีสี/AI ตั้งสี-รูปพื้น = ล้างไล่สี (`setSolidFill`);
+  คลุม "กรอบทุกแผง" `panelsBBox` ทั้งแผ่นแบบรูปพื้น (ไม่ใช่ต่อแผง; ภาชนะ/ถุง = ทั้งแผ่นฉลาก) ทุกชนิดแบบ objectBoundingBox: SVG `fillGradSVGDef` (gradientTransform/patternTransform — blueprint + `fillSVGLayer` ของไฟล์),
+  canvas `fillGradPaint` (ภาพกรอบหน่วยชุดเดียวกับ angular/diamond — `gradBoxT` รองรับ linear/radial ด้วย) ใน `drawFill`/`renderArtworkCanvas` base/texture ภาชนะ-ถุง;
+  PDF: ไล่สีพื้นอยู่ในภาพลาย 300 dpi (renderArtworkCanvas วาดแม้ไม่มีลาย) และไม่ส่งเลเยอร์สีพื้นเวกเตอร์ทึบ; thread แบบ fillImage ทุกจุด (snapshot/sameSnap/sync/flushInto/openProject/soft-proof/designPalette/ใบสเปก)
   ป๊อปอัปเลือกสี `.v2-color-popover` portal ไปที่ body (ไม่อยู่ใต้ `.editor-v2` จึงไม่ได้ตัวแปร `--v2-*`) — โหมดมืดเขียนสีตรงใน `[data-theme='dark'] .v2-color-popover` ท้าย editor-color-panel.css (ผู้ใช้ขอ 4 ธ.ค. 2026)
 - เอฟเฟกต์ข้อความ `TextEl.fx` (`src/core/textFx.ts`, pure): drop/background/hollow/splice/double/echo/glow/long — `textFxPlan` แปลงเป็นชั้น
   (กล่องพื้นหลัง → ชั้นใต้ตัวอักษร เยื้อง/เบลอ/ทึบ → ตัวอักษร) แล้วตัววาดทุกทางวาดตามรายการเดียว: `textInnerSVG` (artwork.ts)

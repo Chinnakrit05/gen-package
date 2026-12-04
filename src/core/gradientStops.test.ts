@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addGradStops, gradBoxT, gradKind, gradWithKind, gradColorAt, gradCss, gradientSVGString, gradStops, gradWithStops, parseGrad, type GradientDef } from './artwork'
+import { fillSVGLayer, fillGradSVGDef, addGradStops, gradBoxT, gradKind, gradWithKind, gradColorAt, gradCss, gradientSVGString, gradStops, gradWithStops, parseGrad, type GradientDef } from './artwork'
 import { proofDeco } from './softProof'
 
 const base: GradientDef = { from: '#ffffff', to: '#061fa6', angle: 90 }
@@ -96,5 +96,30 @@ describe('ไล่สีหลายจุด + ความทึบต่อ�
     const dia = gradCss({ ...base, kind: 'diamond' })
     expect(dia.split('linear-gradient(to ')).toHaveLength(5)
     expect(dia).toContain('#ffffff 0%, #061fa6 50%, #061fa6 100%) top left / 50% 50% no-repeat')
+  })
+
+  it('ไล่สีพื้นแพ็กเกจ: เลเยอร์ fill ของไฟล์ SVG อ้าง paint ที่คลุมกรอบทุกแผง (กรอบหน่วย → panelsBBox)', () => {
+    const d = { width: 100, height: 60, segments: [], dims: [], panels: [
+      { id: 'a', outline: [{ x: 10, y: 5 }, { x: 50, y: 5 }, { x: 50, y: 45 }, { x: 10, y: 45 }] },
+      { id: 'b', outline: [{ x: 50, y: 5 }, { x: 90, y: 5 }, { x: 90, y: 45 }, { x: 50, y: 45 }] },
+    ] } as never
+    const layer = fillSVGLayer(d, '#ffffff', { ...base, angle: 0 })
+    expect(layer).toContain('gradientTransform="matrix(80 0 0 40 10 5)"')
+    expect(layer.match(/fill="url\(#fill-grad\)"/g)).toHaveLength(2)
+    expect(fillSVGLayer(d, '#ffffff')).not.toContain('url(')
+    expect(fillGradSVGDef({ ...base, radial: true }, 'g', { x0: 0, y0: 0, x1: 10, y1: 20 })).toContain('<radialGradient id="g" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.5" r="0.5" gradientTransform="matrix(10 0 0 20 0 0)">')
+    expect(fillGradSVGDef({ ...base, kind: 'diamond' }, 'g', { x0: 0, y0: 0, x1: 10, y1: 20 })).toContain('<pattern id="g" patternUnits="userSpaceOnUse" x="0" y="0" width="1" height="1" patternTransform="matrix(10 0 0 20 0 0)">')
+  })
+
+  it('linear/radial ในกรอบหน่วย (ภาพพื้นแพ็กเกจบน canvas) ตรงกับ gradient ของ SVG', () => {
+    const lin = { ...base, angle: 0 } // ซ้าย → ขวา
+    expect(gradBoxT(lin, 0, 0.3)).toBeCloseTo(0)
+    expect(gradBoxT(lin, 0.25, 0.9)).toBeCloseTo(0.25)
+    expect(gradBoxT(lin, 1, 0.5)).toBeCloseTo(1)
+    expect(gradBoxT({ ...base, angle: 90 }, 0.2, 0.75)).toBeCloseTo(0.75) // บน → ล่าง
+    const rad = { ...base, radial: true }
+    expect(gradBoxT(rad, 0.5, 0.5)).toBe(0)
+    expect(gradBoxT(rad, 0.5, 0.25)).toBeCloseTo(0.5)
+    expect(gradBoxT(rad, 1, 1)).toBe(1)
   })
 })

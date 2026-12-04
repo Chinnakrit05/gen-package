@@ -24,6 +24,7 @@ export interface DesignColorInput {
   decos: readonly Deco[]
   fillColor?: string | null
   fillImage?: FillImage | null
+  fillGrad?: GradientDef | null // ไล่สีพื้นแพ็กเกจ — ทุกจุดสี (fillColor = จุดแรกอยู่แล้ว)
   capColor?: string | null // สีฝาภาชนะ (เฉพาะเมื่อมีฝา) — ภาพ 3D ไม่อยู่ในไฟล์พิมพ์
   // 'count' (ค่าเริ่มต้น, ใบสเปก) = ใช้บ่อยก่อน; 'order' = ตามที่พบ: สีพื้นแพ็กเกจ/รูปพื้น แล้วชิ้นตามลำดับที่ใส่ —
   // แผงสี V2 ใช้แบบนี้ให้วงสีไม่สลับที่ตอนเปลี่ยนสี (ผู้ใช้ขอ 4 ธ.ค. 2026)
@@ -109,6 +110,7 @@ export function designPalette(input: DesignColorInput): DesignPalette {
   }
 
   add(input.fillColor, 'สีพื้นแพ็กเกจ')
+  if (input.fillGrad) for (const st of gradStops(input.fillGrad)) add(st.color, 'สีพื้นแพ็กเกจ (ไล่สี)')
   let rasterImages = 0
   if (input.fillImage) {
     const svg = svgDataUrlColors(input.fillImage.src)

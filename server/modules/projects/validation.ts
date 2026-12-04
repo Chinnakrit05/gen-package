@@ -233,6 +233,7 @@ export const cloudProjectDocumentSchema = z.object({
   qty: z.number().int().min(1).max(1_000_000),
   fillColor: color.nullable(),
   fillImage: fillImageSchema.nullable().optional(),
+  fillGrad: gradientSchema.optional(),
   labelStyle: z.enum(['body', 'full', 'band', 'neck']).optional(),
   neckH: finite.min(1).max(300).optional(),
   rectDepth: finite.min(1).max(300).optional(),

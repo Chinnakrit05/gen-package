@@ -217,3 +217,12 @@ describe('projectFile: ชื่อไฟล์', () => {
     expect(projectFileName('a<b>c|d')).toBe('a_b_c_d.genpkg.json')
   })
 })
+
+it('ไล่สีพื้นแพ็กเกจ (fillGrad) ไป-กลับไฟล์งานครบทุกจุดสี/ชนิด; งานไม่มีไล่สีไม่มีฟิลด์', () => {
+  const p = sampleProject()
+  p.fillGrad = { from: '#0f6e56', to: '#ffffff', angle: 30, kind: 'diamond', stops: [{ color: '#0f6e56', at: 0 }, { color: '#ffcc00', at: 0.4, alpha: 0.5 }, { color: '#ffffff', at: 1 }] }
+  const result = parseProjectFile(serializeProject(p))
+  expect(result.ok).toBe(true)
+  if (result.ok) expect(result.project.fillGrad).toEqual(p.fillGrad)
+  expect(JSON.parse(serializeProject(sampleProject())).project.fillGrad).toBeUndefined()
+})

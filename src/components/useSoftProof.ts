@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef } from 'react'
-import type { Deco, FillImage } from '../core/artwork'
-import { proofDeco, proofHex, proofImageSrc } from '../core/softProof'
+import type { Deco, FillImage, GradientDef } from '../core/artwork'
+import { proofDeco, proofGrad, proofHex, proofImageSrc } from '../core/softProof'
 
 // สำเนา "ลาย/สีพื้น/รูปพื้น" ที่จำลองสีงานพิมพ์ CMYK สำหรับส่งเข้า blueprint เท่านั้น
 // enabled=false → คืนค่าเดิมทุกตัว (ไม่มีค่าใช้จ่าย); รูปภาพแปลงแบบ async ทีละรูปแล้วแคช
@@ -10,6 +10,7 @@ export function useSoftProof(
   decos: Deco[],
   fillColor: string | null,
   fillImage: FillImage | null,
+  fillGrad: GradientDef | null = null,
 ) {
   const urls = useRef(new Map<string, string>()) // src เดิม → blob URL ที่จำลองแล้ว
   const [ready, bump] = useReducer((n: number) => n + 1, 0)
@@ -38,14 +39,15 @@ export function useSoftProof(
   }, [srcKey])
 
   return useMemo(() => {
-    if (!enabled) return { decos, fillColor, fillImage }
+    if (!enabled) return { decos, fillColor, fillImage, fillGrad }
     const img = (src: string) => urls.current.get(src) ?? src
     return {
       decos: decos.map((d) => (d.type === 'image' ? { ...d, src: img(d.src) } : proofDeco(d))),
       fillColor: fillColor ? proofHex(fillColor) : fillColor,
+      fillGrad: fillGrad ? proofGrad(fillGrad) : fillGrad,
       fillImage: fillImage ? { ...fillImage, src: img(fillImage.src) } : fillImage,
     }
     // ready = มีรูปแปลงเสร็จเพิ่ม → คำนวณใหม่ให้ได้ URL ล่าสุด
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, decos, fillColor, fillImage, ready])
+  }, [enabled, decos, fillColor, fillImage, fillGrad, ready])
 }

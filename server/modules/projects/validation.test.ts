@@ -24,6 +24,13 @@ describe('cloud project validation', () => {
     expect(cloudProjectDocumentSchema.parse(validDocument())).toEqual(validDocument())
   })
 
+  it('accepts the package background gradient and rejects malformed stops', () => {
+    const fillGrad = { from: '#ffffff', to: '#061fa6', angle: 0, kind: 'angular', stops: [{ color: '#ffffff', at: 0, alpha: 0.5 }, { color: '#061fa6', at: 1 }] }
+    expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), fillColor: '#ffffff', fillGrad }).success).toBe(true)
+    expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), fillGrad: { ...fillGrad, kind: 'spiral' } }).success).toBe(false)
+    expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), fillGrad: { ...fillGrad, stops: [{ color: '#fff', at: 2 }] } }).success).toBe(false)
+  })
+
   it('rejects unknown fields, unsupported registry values, and out-of-range dimensions', () => {
     expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), hiddenPayload: true }).success).toBe(false)
     expect(cloudProjectDocumentSchema.safeParse({

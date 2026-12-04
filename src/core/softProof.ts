@@ -88,7 +88,7 @@ function proofTextFx(fx: TextFx): TextFx {
   return { ...fx, color: color ? proofHex(color) : color, color2: proofHex(fx.color2 ?? def.color2) }
 }
 
-function proofGrad(g: GradientDef): GradientDef {
+export function proofGrad(g: GradientDef): GradientDef {
   return { ...g, from: proofHex(g.from), to: proofHex(g.to), ...(g.stops ? { stops: g.stops.map((st) => ({ ...st, color: proofHex(st.color) })) } : {}) }
 }
 

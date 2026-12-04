@@ -24,6 +24,7 @@ import {
   sheetUV,
   type Deco,
   type FillImage,
+  type GradientDef,
 } from '../core/artwork'
 import { computeMatrices, rollBeads } from '../core/fold'
 import { assignOuterFaceGroups, dropHingeEdges } from '../core/panelFaces'
@@ -97,6 +98,7 @@ function useSheetTexture(
   fillColor: string | null | undefined,
   fillImage: FillImage | null | undefined,
   watermark: string | null | undefined,
+  fillGrad?: GradientDef | null,
 ) {
   return useArtTexture({
     sheetW: dieline.width,
@@ -107,7 +109,7 @@ function useSheetTexture(
     // ฟิล์มโฮโลแกรม/กระดาษมุก: พื้นรุ้งอยู่ใน texture จึงต้องมีแม้ยังไม่มีลาย
     enabled: decos.length > 0 || !!fillColor || !!fillImage || !!watermark || mat.surface === 'holo' || mat.surface === 'pearl',
     watermark,
-    deps: [fillColor, fillImage, mat.color, mat.id, dieline],
+    deps: [fillColor, fillImage, fillGrad, mat.color, mat.id, dieline],
     draw: (ctx, s, imgOf) => {
       // พื้นสีวัสดุก่อน (ช่องว่าง/ขอบ) แล้วทับด้วยสีพื้นแพ็กเกจเฉพาะพื้นที่แผงจริง
       // ฟิล์มใส: เริ่มจากโปร่งใส — ใส่เนื้อฟิล์มทีหลังใน inkOnClearFilm
@@ -124,7 +126,7 @@ function useSheetTexture(
       const fimg = fillImage ? imgOf(fillImage.src) : undefined
       try {
         if (fillImage && fimg) drawFillImage(ctx, dieline, fimg, fillImage, s)
-        else if (fillColor) drawFill(ctx, dieline, fillColor, s)
+        else if (fillColor) drawFill(ctx, dieline, fillColor, s, fillGrad)
       } catch (err) {
         console.warn('วาดพื้นแพ็กเกจลง texture ไม่สำเร็จ', err)
       }
@@ -290,6 +292,7 @@ interface ModelProps {
   decos?: Deco[]
   fillColor?: string | null
   fillImage?: FillImage | null
+  fillGrad?: GradientDef | null // ไล่สีพื้นแพ็กเกจ (fillColor = สีต้นทาง)
   dims?: Dim3D[]
   lengthUnit?: LengthUnit
   dimVariant?: 'lines' | 'badge'
@@ -300,8 +303,8 @@ interface ModelProps {
   extra?: ReactNode // ของเสริมใน <Canvas> (เช่นตัวถ่ายภาพย่อแกลเลอรี)
 }
 
-function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillColor, fillImage, dims, lengthUnit, dimVariant, watermark }: ModelProps) {
-  const tex = useSheetTexture(dieline, mat, decos ?? [], fillColor, fillImage, watermark)
+function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillColor, fillImage, fillGrad, dims, lengthUnit, dimVariant, watermark }: ModelProps) {
+  const tex = useSheetTexture(dieline, mat, decos ?? [], fillColor, fillImage, watermark, fillGrad)
   const maps = useFinishMaps({
     sheetW: dieline.width,
     sheetH: dieline.height,
@@ -413,8 +416,8 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
 // นามบัตรใน 3D = การ์ดใบเดียว (แผ่นบาง) พิมพ์ลายหน้าที่ +Z และลายหลังที่ -Z
 // ลายมาจาก texture แผ่นคลี่ผืนเดียวกับ blueprint (หน้าอยู่ช่วง x ซ้าย, หลังอยู่ช่วง x ขวา)
 // จึงคำนวณ UV ของแต่ละหน้าให้ชี้ไปช่วง x ของหน้านั้น ๆ — หลังกลับ (หมุนรอบแกน Y) ให้อ่านถูกด้าน
-function CardModel({ dieline, mat, decos, fillColor, fillImage, dims, lengthUnit, dimVariant, watermark }: ModelProps) {
-  const tex = useSheetTexture(dieline, mat, decos ?? [], fillColor, fillImage, watermark)
+function CardModel({ dieline, mat, decos, fillColor, fillImage, fillGrad, dims, lengthUnit, dimVariant, watermark }: ModelProps) {
+  const tex = useSheetTexture(dieline, mat, decos ?? [], fillColor, fillImage, watermark, fillGrad)
   const maps = useFinishMaps({
     sheetW: dieline.width,
     sheetH: dieline.height,

@@ -22,7 +22,7 @@ import {
   type RectSection,
   type Vessel,
 } from '../core/vessel'
-import { drawDecoPreview, fillImageRect, type Deco, type FillImage } from '../core/artwork'
+import { drawDecoPreview, fillGradPaint, fillImageRect, type Deco, type FillImage, type GradientDef } from '../core/artwork'
 import { useFinishMaps, finishMaterialProps } from './useFinishMaps'
 import { DimBadge3D, type Dim3D } from './DimBadge3D'
 import { SceneLighting, type LightMode } from './SceneLighting'
@@ -39,6 +39,7 @@ function useLabelTexture(
   fillColor: string | null | undefined,
   fillImage: FillImage | null | undefined,
   watermark: string | null | undefined,
+  fillGrad?: GradientDef | null,
 ) {
   const { width, height } = vessel.label
   return useArtTexture({
@@ -48,13 +49,13 @@ function useLabelTexture(
     fillImage,
     enabled: true,
     watermark,
-    deps: [fillColor, fillImage, vessel.labelR, vessel.labelArc],
+    deps: [fillColor, fillImage, fillGrad, vessel.labelR, vessel.labelArc],
     // พันรอบ: โชว์เฉพาะช่วงเส้นรอบวงจริง — หางทับซ้อน (กาว) มุดใต้รอยต่อ มองไม่เห็นบนขวด
     // ฉลากแผ่นหน้า: ทั้งแผ่นเต็มช่วงมุมที่หุ้ม
     configure: (t) => labelTextureConfigure(vessel, t),
     // ผิวทรงกระบอกมองจากด้านนอก UV อ่านตรง — ไม่ต้องมิเรอร์แบบกล่อง; ฉลากพื้นขาว (กระดาษพิมพ์)
     draw: (ctx, s, imgOf) => {
-      ctx.fillStyle = fillColor || '#ffffff'
+      ctx.fillStyle = (fillGrad && fillGradPaint(ctx, fillGrad, { x0: 0, y0: 0, x1: width, y1: height }, s)) || fillColor || '#ffffff'
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
       // รูปพื้น (ถ้ามี) คลุมทั้งแผ่น (สี่เหลี่ยมเดียว ไม่ต้อง clip แผง) แล้วลายทับ
       const fimg = fillImage ? imgOf(fillImage.src) : undefined
@@ -161,6 +162,7 @@ function VesselModel({
   decos,
   fillColor,
   fillImage,
+  fillGrad,
   dims,
   lengthUnit,
   watermark,
@@ -172,13 +174,14 @@ function VesselModel({
   decos: Deco[]
   fillColor: string | null | undefined
   fillImage: FillImage | null | undefined
+  fillGrad?: GradientDef | null
   dims?: Dim3D[]
   lengthUnit?: LengthUnit
   watermark?: string | null
   capStyle?: CapStyle
   capColor?: string | null
 }) {
-  const tex = useLabelTexture(vessel, decos, fillColor, fillImage, watermark)
+  const tex = useLabelTexture(vessel, decos, fillColor, fillImage, watermark, fillGrad)
   const maps = useFinishMaps({
     sheetW: vessel.label.width,
     sheetH: vessel.label.height,
@@ -458,6 +461,7 @@ export function VesselViewer3D({
   decos,
   fillColor,
   fillImage,
+  fillGrad,
   dims,
   lengthUnit,
   lightMode,
@@ -472,6 +476,7 @@ export function VesselViewer3D({
   decos: Deco[]
   fillColor?: string | null
   fillImage?: FillImage | null
+  fillGrad?: GradientDef | null
   dims?: Dim3D[]
   lengthUnit?: LengthUnit
   lightMode?: LightMode
@@ -494,7 +499,7 @@ export function VesselViewer3D({
     >
       {!transparentBackground && <color attach="background" args={['#ffffff']} />}
       <SceneLighting mode={lightMode ?? 'soft'} />
-      <VesselModel vessel={vessel} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} dims={dims} lengthUnit={lengthUnit} watermark={watermark} capStyle={capStyle} capColor={capColor} />
+      <VesselModel vessel={vessel} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} dims={dims} lengthUnit={lengthUnit} watermark={watermark} capStyle={capStyle} capColor={capColor} />
       <OrbitControls makeDefault enableDamping />
       <FitViewerCamera fit={fit} />
       {extra}

@@ -12,6 +12,7 @@ export interface CloudProjectDocumentV1 {
   qty: number
   fillColor: string | null
   fillImage?: Record<string, unknown> | null
+  fillGrad?: Record<string, unknown>
   labelStyle?: string
   neckH?: number
   shoulderH?: number

@@ -1,7 +1,7 @@
 import type { Dieline } from './types'
 import type { VentConfig } from './vents'
 import { pathToPolylines } from './dxf'
-import { ensureThaiFont, drawFill, drawFillImage, drawDecoPreview, type Deco, type FillImage } from './artwork'
+import { ensureThaiFont, drawFill, drawFillImage, drawDecoPreview, type Deco, type FillImage, type GradientDef } from './artwork'
 import type { DesignPalette } from './designColors'
 
 // ใบสรุปสเปก 1 หน้า (A4) สำหรับส่งโรงงานขอราคา — ไม่ใช่ไฟล์ผลิต
@@ -32,6 +32,7 @@ export interface SpecSheetInput {
   decos?: Deco[]
   fillColor?: string | null
   fillImage?: FillImage | null
+  fillGrad?: GradientDef | null
   // ชุดสีที่ใช้ในงาน (designPalette) — มีสี/ฟอยล์/รูป = เพิ่มหน้าตารางรหัสสีต่อท้าย
   palette?: DesignPalette
   // ภาษาของข้อความในใบสเปก (ตามภาษา UI) — ไม่ใส่ = ไทย
@@ -110,7 +111,7 @@ function drawDielinePreview(
   y: number,
   w: number,
   h: number,
-  art?: { decos: Deco[]; fillColor?: string | null; fillImage?: FillImage | null; imgs: Map<string, HTMLImageElement> },
+  art?: { decos: Deco[]; fillColor?: string | null; fillImage?: FillImage | null; fillGrad?: GradientDef | null; imgs: Map<string, HTMLImageElement> },
 ) {
   const pad = 6
   const s = Math.min((w - pad * 2) / d.width, (h - pad * 2) / d.height)
@@ -123,7 +124,7 @@ function drawDielinePreview(
   ctx.lineCap = 'round'
   // ลายเป็นชั้นล่าง (พิกัดแผ่นคลี่ มม. เพราะ ctx ถูกสเกลด้วย s แล้ว จึงส่ง s=1) แล้ววาดเส้น dieline ทับเป็นไกด์
   if (art) {
-    if (art.fillColor) drawFill(ctx, d, art.fillColor, 1)
+    if (art.fillColor) drawFill(ctx, d, art.fillColor, 1, art.fillGrad)
     const fimg = art.fillImage ? art.imgs.get(art.fillImage.src) : undefined
     if (art.fillImage && fimg) drawFillImage(ctx, d, fimg, art.fillImage, 1)
     for (const e of art.decos) if (!e.hidden) drawDecoPreview(ctx, e, 1, (src) => art.imgs.get(src))
@@ -273,7 +274,7 @@ function renderCanvas(input: SpecSheetInput, imgs: Map<string, HTMLImageElement>
   const decos = (input.decos ?? []).filter((e) => !e.hidden)
   const art =
     decos.length || input.fillColor || input.fillImage
-      ? { decos, fillColor: input.fillColor, fillImage: input.fillImage, imgs }
+      ? { decos, fillColor: input.fillColor, fillImage: input.fillImage, fillGrad: input.fillGrad, imgs }
       : undefined
   drawDielinePreview(ctx, input.dieline, M, y + 14, CW - M * 2, previewH, art)
 

@@ -175,6 +175,7 @@ export async function dehydrateProject(input: DehydrateProjectInput): Promise<De
     qty: project.qty,
     fillColor: project.fillColor,
     ...(fillImage !== undefined ? { fillImage: fillImage as unknown as Record<string, unknown> | null } : {}),
+    ...(project.fillGrad ? { fillGrad: structuredClone(project.fillGrad) as unknown as Record<string, unknown> } : {}),
     ...(project.labelStyle ? { labelStyle: project.labelStyle } : {}),
     ...(project.neckH !== undefined ? { neckH: project.neckH } : {}),
     ...(project.shoulderH !== undefined ? { shoulderH: project.shoulderH } : {}),

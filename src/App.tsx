@@ -80,6 +80,7 @@ import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
   type Deco,
   type TextEl,
   type FillImage,
+  type GradientDef,
   type ShapeKind,
   type NutriRow,
   gradKind,
@@ -1287,6 +1288,7 @@ function dielineSVGString(
   sheet: { piece: Dieline; layout: SheetLayout } | null = null,
   white: Vec2[][] | null = null,
   finishes: FinishPlate[] = [],
+  fillGrad: GradientDef | null = null,
 ): string {
   const pathsOf = (kind: 'cut' | 'crease') =>
     d.segments
@@ -1327,7 +1329,7 @@ function dielineSVGString(
 
   // สีพื้นอยู่ล่างสุด แล้วลาย แล้วเส้น cut/crease โชว์ทับเป็นไกด์ — ตรงกับที่เห็นบนจอ
   // รูปพื้น (ถ้ามี) มาก่อนสีพื้น — ครอปตามแผงจริงเหมือนกัน
-  let fillLayer = fillImage ? fillImageSVGLayer(d, fillImage) : fillSVGLayer(d, fillColor)
+  let fillLayer = fillImage ? fillImageSVGLayer(d, fillImage) : fillSVGLayer(d, fillColor, fillGrad)
   // ชิ้นฟอยล์ไม่พิมพ์หมึก CMYK — อยู่ในเลเยอร์ Foil_* แทน
   decos = decos.filter((e) => printsCmyk(e))
   let artLayer = svgArtworkLayer(decos)
@@ -1335,7 +1337,7 @@ function dielineSVGString(
     // แผ่นหลายดวง: สีพื้น+ลายของดวงเดียวเก็บใน defs แล้ววางซ้ำตามตำแหน่ง (คลิปกรอบเส้นตัด + เผื่อสี)
     const piece = sheet.piece
     const one =
-      (fillImage ? fillImageSVGLayer(piece, fillImage) : fillSVGLayer(piece, fillColor)) + svgArtworkLayer(decos)
+      (fillImage ? fillImageSVGLayer(piece, fillImage) : fillSVGLayer(piece, fillColor, fillGrad)) + svgArtworkLayer(decos)
     const c = artClipBox(cutBox(piece))
     const uses = sheet.layout.placements
       .map((pl) => `    <g transform="${placementSVG(pl)}"><use href="#sticker-one" xlink:href="#sticker-one" clip-path="url(#sticker-clip)"/></g>`)
@@ -1434,6 +1436,7 @@ interface EditSnapshot {
   qty: number
   fillColor: string | null
   fillImage: FillImage | null
+  fillGrad: GradientDef | null
   labelStyle: LabelStyle
   neckH: number | undefined
   shoulderH: number | undefined
@@ -1468,6 +1471,7 @@ const sameSnap = (a: EditSnapshot, b: EditSnapshot) =>
   a.qty === b.qty &&
   a.fillColor === b.fillColor &&
   a.fillImage === b.fillImage &&
+  a.fillGrad === b.fillGrad &&
   a.labelStyle === b.labelStyle &&
   a.neckH === b.neckH &&
   a.shoulderH === b.shoulderH &&
@@ -1797,6 +1801,11 @@ export default function App({
   const [handle, setHandle] = useState(initialActive.live.handle)
   const [qty, setQty] = useState(initialActive.qty)
   const [fillColor, setFillColor] = useState<string | null>(initialActive.fillColor)
+  // ไล่สีพื้นแพ็กเกจ — มีค่า = fillColor เป็นสีต้นทางเสมอ (ทางที่ยังรู้จักแค่สีเดียว เช่นซีลถุง/ใบสเปก เห็นสีใกล้เคียง)
+  const [fillGrad, setFillGrad] = useState<GradientDef | null>(initialActive.fillGrad ?? null)
+  // สีพื้นทึบ = เลิกไล่สี (กติกาเดียวกับสีรูปทรง: เลือกสีเดี่ยวแล้วไล่สีหาย)
+  const setSolidFill = (c: string | null) => { setFillColor(c); setFillGrad(null) }
+  const changeFillGrad = (g: GradientDef | undefined) => { setFillGrad(g ?? null); if (g) setFillColor(g.from) }
   const [fillImage, setFillImage] = useState<FillImage | null>(initialActive.fillImage ?? null)
   // พรีวิวสีงานพิมพ์ CMYK บน blueprint (soft-proof) — ตั้งใจไม่จำค่าข้ามรอบ กันลืมเปิดค้างแล้วนึกว่าสีลายเพี้ยน
   const [softProof, setSoftProof] = useState(false)
@@ -2004,6 +2013,7 @@ export default function App({
     const nextDecos = r.mode === 'replace' ? r.decos : [...decos, ...r.decos]
     const nextFill = r.fillColor ?? fillColor
     const nextFillImage = r.fillImage ?? (r.mode === 'replace' && r.fillColor ? null : fillImage)
+    if (r.fillColor || r.fillImage) setFillGrad(null) // AI ตั้งสี/รูปพื้นเอง → เลิกไล่สีพื้นเดิม
     setDecos(nextDecos)
     setFillColor(nextFill)
     setFillImage(nextFillImage)
@@ -2460,7 +2470,7 @@ export default function App({
     }
     let alive = true
     const tm = setTimeout(async () => {
-      const base = fillImage ? { dieline: sheetOut.piece, fillImage } : null
+      const base = fillImage ? { dieline: sheetOut.piece, fillImage } : fillGrad ? { dieline: sheetOut.piece, fillGrad } : null
       const c = await renderArtworkCanvas(decos, sheetOut.piece.width, sheetOut.piece.height, 96, base)
       if (alive) setStickerThumb(c ? c.toDataURL('image/png') : null)
     }, 300)
@@ -2507,6 +2517,7 @@ export default function App({
               && p.qty === qty
               && p.fillColor === fillColor
               && p.fillImage === fillImage
+              && (p.fillGrad ?? null) === fillGrad
               && (p.labelStyle ?? 'body') === labelStyle
               && p.neckH === neckH
               && p.shoulderH === shoulderH
@@ -2532,6 +2543,7 @@ export default function App({
                     qty,
                     fillColor,
                     fillImage,
+                    fillGrad: fillGrad ?? undefined,
                     labelStyle,
                     neckH,
                     shoulderH,
@@ -2556,7 +2568,7 @@ export default function App({
       )
     }, 300)
     return () => clearTimeout(t)
-  }, [history, histIdx, templateId, materialId, W, D, H, handle, qty, fillColor, fillImage, labelStyle, neckH, shoulderH, rectDepth, vesselPolygon, shoulderStyle, labelBox, capStyle, capColor, bleed, pouchStyle, zipper, pouchAddons, vents, stickerCut, decos, activeId])
+  }, [history, histIdx, templateId, materialId, W, D, H, handle, qty, fillColor, fillImage, fillGrad, labelStyle, neckH, shoulderH, rectDepth, vesselPolygon, shoulderStyle, labelBox, capStyle, capColor, bleed, pouchStyle, zipper, pouchAddons, vents, stickerCut, decos, activeId])
 
   // local demo เขียน localStorage; cloud ส่ง active project เข้า durable IndexedDB/save queue
   useEffect(() => {
@@ -2592,7 +2604,7 @@ export default function App({
   }
 
   // สีที่ใช้อยู่บนแบบ (แผงสี V2 แสดงต่อจากปุ่มดูดสี) — สูตรเดียวกับชุดสีในใบสเปก ไม่รวมสีฝาภาชนะ (อยู่แค่ภาพ 3D ไม่อยู่บนแบบ)
-  const usedColors = useMemo(() => designPalette({ decos, fillColor, fillImage, sort: 'order' }).colors.map((c) => c.hex.toLowerCase()), [decos, fillColor, fillImage])
+  const usedColors = useMemo(() => designPalette({ decos, fillColor, fillImage, fillGrad, sort: 'order' }).colors.map((c) => c.hex.toLowerCase()), [decos, fillColor, fillImage, fillGrad])
 
   // ปิด popup 3D ด้วย Esc
   useEffect(() => {
@@ -2640,6 +2652,7 @@ export default function App({
     qty,
     fillColor,
     fillImage,
+    fillGrad,
     labelStyle,
     neckH,
     shoulderH,
@@ -2768,7 +2781,7 @@ export default function App({
     }, 350)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, templateId, materialId, W, D, H, handle, qty, fillColor, fillImage, labelStyle, neckH, shoulderH, rectDepth, vesselPolygon, shoulderStyle, labelBox, capStyle, capColor, bleed, pouchStyle, zipper, pouchAddons, vents, stickerCut, decos])
+  }, [activeId, templateId, materialId, W, D, H, handle, qty, fillColor, fillImage, fillGrad, labelStyle, neckH, shoulderH, rectDepth, vesselPolygon, shoulderStyle, labelBox, capStyle, capColor, bleed, pouchStyle, zipper, pouchAddons, vents, stickerCut, decos])
 
   const applySnapshot = (s: EditSnapshot) => {
     endSizeEdit()
@@ -2782,6 +2795,7 @@ export default function App({
     setQty(s.qty)
     setFillColor(s.fillColor)
     setFillImage(s.fillImage ?? null)
+    setFillGrad(s.fillGrad ?? null)
     setLabelStyle(s.labelStyle ?? 'body')
     setNeckH(s.neckH)
     setShoulderH(s.shoulderH)
@@ -2894,6 +2908,7 @@ export default function App({
           && p.qty === qty
           && p.fillColor === fillColor
           && p.fillImage === fillImage
+              && (p.fillGrad ?? null) === fillGrad
           && (p.labelStyle ?? 'body') === labelStyle
           && p.neckH === neckH
           && p.shoulderH === shoulderH
@@ -2913,7 +2928,7 @@ export default function App({
           && p.history === history
           && p.histIdx === histIdx
             ? p
-            : { ...p, live: liveSpec(), qty, fillColor, fillImage, labelStyle, neckH, shoulderH, rectDepth, vesselPolygon: vesselPolygon || undefined, shoulderStyle, labelBox, capStyle, capColor: capColor ?? undefined, bleed: bleed !== BLEED_MM ? bleed : undefined, pouchStyle, zipper, pouchAddons, vents, stickerCut: storedStickerCut(stickerCut), decos, history, histIdx, updatedAt: Date.now() }
+            : { ...p, live: liveSpec(), qty, fillColor, fillImage, fillGrad: fillGrad ?? undefined, labelStyle, neckH, shoulderH, rectDepth, vesselPolygon: vesselPolygon || undefined, shoulderStyle, labelBox, capStyle, capColor: capColor ?? undefined, bleed: bleed !== BLEED_MM ? bleed : undefined, pouchStyle, zipper, pouchAddons, vents, stickerCut: storedStickerCut(stickerCut), decos, history, histIdx, updatedAt: Date.now() }
         : p,
     )
 
@@ -2930,6 +2945,7 @@ export default function App({
     setQty(p.qty)
     setFillColor(p.fillColor)
     setFillImage(p.fillImage ?? null)
+    setFillGrad(p.fillGrad ?? null)
     setLabelStyle(p.labelStyle ?? 'body')
     setNeckH(p.neckH)
     setShoulderH(p.shoulderH)
@@ -3244,7 +3260,7 @@ export default function App({
     const white = await whiteInkForExport()
     // แผ่นหลายดวง: ไม่ใส่เส้นเผื่อตัด 3 มม. ของดวงเดียว (ดวงเรียงชิดกันตามกติกาเว้น 2 มม. อยู่แล้ว)
     saveFile(
-      dielineSVGString(exportDieline, showDims, decos, sheetOut ? null : guides, fillColor, fillImage, sheetOut, white, await finishPlatesForExport()),
+      dielineSVGString(exportDieline, showDims, decos, sheetOut ? null : guides, fillColor, fillImage, sheetOut, white, await finishPlatesForExport(), fillGrad),
       'image/svg+xml',
       'svg',
     )
@@ -3265,7 +3281,7 @@ export default function App({
     let art
     // รูปพื้น/สีพื้น baked เข้า raster เป็นชั้นล่างสุด — ภาพลายเป็น JPEG ทึบ ถ้าไม่ bake สีพื้นลงไป
     // พื้นขาวของภาพจะทับเลเยอร์สีพื้นเวกเตอร์ข้างใต้จนสีพื้นหายจาก PDF
-    const base = fillImage ? { dieline, fillImage } : fillColor ? { dieline, fillColor } : null
+    const base = fillImage ? { dieline, fillImage } : fillColor || fillGrad ? { dieline, fillColor, fillGrad } : null
     // 'print' = เพลต CMYK: ชิ้นฟอยล์ไม่อยู่ในภาพลาย (ไปอยู่เพลต spot ของตัวเอง)
     let canvas = await renderArtworkCanvas(decos, dieline.width, dieline.height, 300, base, 'print')
     if (canvas && sheetOut) {
@@ -3307,7 +3323,8 @@ export default function App({
         showDims,
         art,
         sheetOut ? null : guides,
-        fillImage ? null : fillColor,
+        // ไล่สีพื้นอยู่ในภาพลาย (raster) แล้ว — เลเยอร์สีพื้นเวกเตอร์ทึบจะขัดกับไล่สี
+        fillImage || fillGrad ? null : fillColor,
         await whiteInkForExport(),
         // ป้ายบอกขนาดภาษาไทย (ฉลาก/ถุง) → ภาพ 1 บิต — Helvetica ใน PDF ไม่มีอักษรไทย
         showDims
@@ -3382,11 +3399,13 @@ export default function App({
       decos,
       fillColor,
       fillImage,
+      fillGrad,
       finishes: finishGroups(decos).map((g) => t(`${g.def.nameTh} (${g.items.length} ชิ้น) · เพลต ${g.def.spot}`, `${g.def.nameEn} (${g.items.length} item(s)) · plate ${g.def.spot}`)),
       palette: designPalette({
         decos,
         fillColor,
         fillImage,
+        fillGrad,
         // ฝาภาชนะ (ภาพ 3D) — หลอดครีมใช้ capStyle เป็นทรงฝาและมีฝาเสมอ
         capColor: kind === 'vessel' && (capStyle !== 'none' || isTubeMat(mat)) ? (capColor ?? defaultCapColor(capStyle)) : null,
       }),
@@ -3867,7 +3886,7 @@ export default function App({
   ) : null
 
   // สำเนาลาย/สีพื้นที่จำลองสีพิมพ์ CMYK ส่งให้ blueprint (ปิดอยู่ = ค่าเดิม)
-  const proofed = useSoftProof(softProof, decos, fillColor, fillImage)
+  const proofed = useSoftProof(softProof, decos, fillColor, fillImage, fillGrad)
   // ความละเอียดรูปตามขนาดที่วางจริง — ป้ายเตือนบน blueprint, ค่าในแผงปรับแต่ง, และสรุปก่อนส่งออก
   const imgDpi = useImageDpi(decos, fillImage, dieline, lang)
   const lowResMap = useMemo(
@@ -4011,14 +4030,15 @@ export default function App({
             spin={template.spin}
             decos={decos}
             fillColor={fillColor}
+            fillGrad={fillGrad}
             fillImage={fillImage}
             watermark={watermark}
             extra={thumbCapture}
           />
         ) : kind === 'vessel' && vessel ? (
-          <VesselViewer3D vessel={vessel} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} watermark={watermark} capStyle={capStyle} capColor={capColor} extra={thumbCapture} />
+          <VesselViewer3D vessel={vessel} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} watermark={watermark} capStyle={capStyle} capColor={capColor} extra={thumbCapture} />
         ) : kind === 'pouch' && pouch ? (
-          <PouchViewer3D pouch={pouch} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} watermark={watermark} extra={thumbCapture} />
+          <PouchViewer3D pouch={pouch} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} watermark={watermark} extra={thumbCapture} />
         ) : null}
       </Suspense>
     </div>
@@ -4037,6 +4057,7 @@ export default function App({
             spin={template.spin}
             decos={decos}
             fillColor={fillColor}
+            fillGrad={fillGrad}
             fillImage={fillImage}
             dims={dims3dOn}
             lengthUnit={unit}
@@ -4046,9 +4067,9 @@ export default function App({
             watermark={watermark}
           />
         ) : kind === 'vessel' ? (
-          <VesselViewer3D vessel={vessel!} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} dims={dims3dOn} lengthUnit={unit} transparentBackground={v2Model || (isV2 && expand3d)} lightMode={lightMode3d} watermark={watermark} capStyle={capStyle} capColor={capColor} />
+          <VesselViewer3D vessel={vessel!} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} dims={dims3dOn} lengthUnit={unit} transparentBackground={v2Model || (isV2 && expand3d)} lightMode={lightMode3d} watermark={watermark} capStyle={capStyle} capColor={capColor} />
         ) : (
-          <PouchViewer3D pouch={pouch!} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} dims={dims3dOn} lengthUnit={unit} dimVariant="lines" transparentBackground={v2Model || (isV2 && expand3d)} lightMode={lightMode3d} watermark={watermark} />
+          <PouchViewer3D pouch={pouch!} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} dims={dims3dOn} lengthUnit={unit} dimVariant="lines" transparentBackground={v2Model || (isV2 && expand3d)} lightMode={lightMode3d} watermark={watermark} />
         )}
       </Suspense>
       {/* V2: แท็บโมเดล + มุมมอง 3D ที่ขยายจากจอเล็ก ใช้แถบพับ/เครื่องมือขนาด-แสงชุดเดียวกัน (ดีไซน์ผู้ใช้ 4 ธ.ค. 2026) */}
@@ -5096,7 +5117,7 @@ export default function App({
           )}
           {isV2 && !readOnly && sideTab === 'artwork' && <>
             {v2Tool === 'elements' && <ElementLibrary disabled={aiBusy || projectBusy} onShape={addShape} onNutrition={addNutrition} onNext={() => chooseV2Tool('export')}
-              backgroundColor={fillColor} onBackground={() => openV2Color('background')}
+              backgroundColor={fillColor} backgroundGrad={fillGrad} onBackground={() => openV2Color('background')}
               onFreeShape={kind => { const deco = makeLibraryShape(dieline, kind); if (deco) { setDecos(ds => [...ds, deco]); setSelectedIds([deco.id]) } }} />}
             {v2Tool === 'text' && <div className="v2-insertion-panel">
               <h2>{t('ตัวอักษร', 'Text')}</h2><p className="hint">{t('เพิ่มข้อความ แล้วคลิกบนแบบเพื่อพิมพ์', 'Add text, then click it on the canvas to edit.')}</p>
@@ -5112,7 +5133,8 @@ export default function App({
                 สวิตช์แสดงพื้นที่ระยะตัดตก, ระยะตัดตก −/+, ปุ่มเพิ่มรูปพื้นหลัง (มีรูปแล้ว → แผงครอปรูปด้านล่าง) */}
             {v2Tool === 'background' && <div className="v2-background-host">
               <EditorColorPanel title={t('เติมสีพื้นหลัง', 'Background fill')} value={fillColor}
-                onChange={setFillColor} palette={palette} onSave={saveSwatch} onClear={() => setFillColor(null)}
+                onChange={setSolidFill} palette={palette} onSave={saveSwatch} onClear={() => setSolidFill(null)}
+                gradient={fillGrad ?? undefined} onGradientChange={changeFillGrad}
                 disabled={aiBusy || projectBusy} onClose={() => chooseV2Tool('elements')}
                 suggested={BG_SUGGESTED_COLORS} colors={usedColors}>
                 <div className="v2-bg-options">
@@ -6089,13 +6111,13 @@ export default function App({
                 <div className="fill-color-row" hidden={isV2}>
                   <ColorField
                     value={fillColor ?? '#2f8a99'}
-                    onChange={setFillColor}
+                    onChange={setSolidFill}
                     palette={palette}
                     onSave={saveSwatch}
                     disabled={aiBusy}
                     label={t('สีพื้นแพ็กเกจ', 'Package base color')}
                   />
-                  <button className="fill-none-btn" disabled={aiBusy || !fillColor} onClick={() => setFillColor(null)}>
+                  <button className="fill-none-btn" disabled={aiBusy || !fillColor} onClick={() => setSolidFill(null)}>
                     {t('ไม่มีสี', 'No colour')}
                   </button>
                 </div>
@@ -7934,7 +7956,7 @@ export default function App({
             ) : (
             <>
             {/* host แถบเครื่องมือ (Canva) — ลอยทับบน dieline (portal มาลงที่นี่เมื่อเลือกชิ้น) */}
-            {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar backgroundColor={fillColor} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }}
+            {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar backgroundColor={fillColor} backgroundGrad={fillGrad} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }}
               onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode(true)} onMultiConfirm={confirmMultiMode} onMultiCancel={() => setMultiMode(false)} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
             {isV2 && sideTab === 'artwork' && softProof && <span className="v2-print-mode" role="status">{t('โหมดสีพิมพ์ CMYK', 'Print Mode · CMYK')}</span>}
             <div className="deco-topbar-host" ref={setDecoBar} />
@@ -7948,6 +7970,7 @@ export default function App({
                 decos={proofed.decos}
                 guides={guides}
                 fillColor={proofed.fillColor}
+                fillGrad={proofed.fillGrad}
                 fillImage={proofed.fillImage}
                 previewControls={readOnly}
                 {...(!readOnly && {

@@ -1,6 +1,6 @@
 import { MATERIALS } from './materials'
 import { TEMPLATES, templateMaxD } from './templates'
-import { parseDecos, parseFillImage, type Deco, type FillImage } from './artwork'
+import { parseDecos, parseFillImage, parseGrad, type Deco, type FillImage, type GradientDef } from './artwork'
 import { CAP_STYLES, LABEL_STYLES, SHOULDER_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle } from './vessel'
 import { POUCH_STYLES, ZIP_AT_MAX, type PouchStyle, type PouchAddons } from './pouch'
 import { parseVents, type VentConfig } from './vents'
@@ -51,6 +51,7 @@ export interface Project {
   qty: number
   fillColor: string | null
   fillImage?: FillImage | null // รูปพื้นแพ็กเกจ (ถ้ามี = ใช้แทน/ทับ fillColor)
+  fillGrad?: GradientDef | null // ไล่สีพื้นแพ็กเกจ (PROJECT_FILE_VERSION 33) — คลุมทั้งแผ่นแบบรูปพื้น; มีค่า = fillColor เป็นสีต้นทาง (from) เสมอ
   labelStyle?: LabelStyle // รูปแบบฉลาก (เฉพาะโหมดภาชนะ) — ไม่ใส่ = 'body'
   neckH?: number // ความสูงคอขวด มม. (เฉพาะโหมดภาชนะ; H = สูงรวม) — ไม่ใส่ = สัดส่วนมาตรฐานตามวัสดุ
   shoulderH?: number // ความสูงไหล่ มม. (อยู่ในความสูงตัว) — ไม่ใส่ = สัดส่วนมาตรฐานตามวัสดุ
@@ -175,6 +176,7 @@ export function parseProject(v: unknown, idx: number): Project | null {
     qty: parseQty(o.qty),
     fillColor: typeof o.fillColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(o.fillColor) ? o.fillColor : null,
     fillImage: parseFillImage(o.fillImage),
+    fillGrad: parseGrad(o.fillGrad) ?? undefined,
     labelStyle: LABEL_STYLES.some((s) => s.id === o.labelStyle) ? (o.labelStyle as LabelStyle) : undefined,
     neckH: typeof o.neckH === 'number' && Number.isFinite(o.neckH) ? clamp(Math.round(o.neckH * 2) / 2, 1, 300) : undefined,
     shoulderH: typeof o.shoulderH === 'number' && Number.isFinite(o.shoulderH) ? clamp(Math.round(o.shoulderH * 2) / 2, 1, 300) : undefined,

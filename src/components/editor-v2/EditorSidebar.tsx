@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useT } from '../../i18n'
-import type { ShapeKind } from '../../core/artwork'
+import { gradCss, gradKind, gradWithKind, type GradientDef, type ShapeKind } from '../../core/artwork'
 import * as assets from './assets'
 
 export type EditorTool = 'model' | 'elements' | 'text' | 'images' | 'templates' | 'layers' | 'background' | 'color' | 'account' | 'export' | 'style'
@@ -48,9 +48,10 @@ function ElementGroup({ title, children }: { title: string; children: ReactNode 
   return <details className="v2-element-group" open><summary>{title}<img src={assets.imgSectionDefaultIconDropdownStateNormal} alt="" /></summary><div>{children}</div></details>
 }
 
-export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, onNext, backgroundColor, onBackground }: {
+export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, onNext, backgroundColor, backgroundGrad, onBackground }: {
   disabled: boolean; onShape: (kind: ShapeKind) => void; onFreeShape: (kind: FreeShape) => void; onNutrition: () => void; onNext: () => void
   backgroundColor: string | null
+  backgroundGrad?: GradientDef | null
   onBackground(): void
 }) {
   const t = useT()
@@ -74,7 +75,7 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
       <div className="v2-library-head">
         <button type="button" className="v2-background-trigger" onClick={onBackground} disabled={disabled}>
           {t('สีพื้นบรรจุภัณฑ์', 'Package base color')}
-          <span className="v2-background-swatch" style={{ '--swatch-color': backgroundColor ?? '#ffffff' } as CSSProperties} />
+          <span className="v2-background-swatch" style={{ '--swatch-color': backgroundColor ?? '#ffffff', ...(backgroundGrad ? { '--swatch-paint': gradCss(gradKind(backgroundGrad) === 'diamond' ? gradWithKind(backgroundGrad, 'radial') : backgroundGrad) } : {}) } as CSSProperties} />
         </button>
         <label className="v2-search"><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('ค้นหาองค์ประกอบ', 'Search elements')} aria-label={t('ค้นหาองค์ประกอบ', 'Search elements')} /><img src={assets.imgIconButton12} alt="" /></label>
         <div className="v2-categories" role="group" aria-label={t('หมวดองค์ประกอบ', 'Element categories')}>
