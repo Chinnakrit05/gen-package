@@ -209,17 +209,17 @@
 .v2-slider-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .v2-slider-head span { font-size: 13px; font-weight: 500; }
 .v2-slider-head output { font-size: 11px; color: var(--muted); }
-.editor-v2 .v2-slider-pop input[type='range'] { display: block; width: 100%; height: 16px; min-height: 16px; margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
-.editor-v2 .v2-slider-pop input[type='range']:disabled { opacity: .45; cursor: default; }
-.editor-v2 .v2-slider-pop input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #154049 var(--fill, 0%), #e4eaec var(--fill, 0%)); }
-.editor-v2 .v2-slider-pop input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: #e4eaec; }
-.editor-v2 .v2-slider-pop input[type='range']::-moz-range-progress { height: 4px; border-radius: 2px; background: #154049; }
-.editor-v2 .v2-slider-pop input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #154049; -webkit-appearance: none; appearance: none; }
-.editor-v2 .v2-slider-pop input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #154049; }
-[data-theme='dark'] .editor-v2 .v2-slider-pop input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(90deg, #7fd3c7 var(--fill, 0%), #ffffff26 var(--fill, 0%)); }
-[data-theme='dark'] .editor-v2 .v2-slider-pop input[type='range']::-webkit-slider-thumb { background: #7fd3c7; }
-[data-theme='dark'] .editor-v2 .v2-slider-pop input[type='range']::-moz-range-thumb { background: #7fd3c7; }
-[data-theme='dark'] .editor-v2 .v2-slider-pop input[type='range']::-moz-range-progress { background: #7fd3c7; }
+.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range'] { display: block; width: 100%; height: 16px; min-height: 16px; margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']:disabled { opacity: .45; cursor: default; }
+.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #154049 var(--fill, 0%), #e4eaec var(--fill, 0%)); }
+.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: #e4eaec; }
+.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-moz-range-progress { height: 4px; border-radius: 2px; background: #154049; }
+.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #154049; -webkit-appearance: none; appearance: none; }
+.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #154049; }
+[data-theme='dark'] .editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(90deg, #7fd3c7 var(--fill, 0%), #ffffff26 var(--fill, 0%)); }
+[data-theme='dark'] .editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-webkit-slider-thumb { background: #7fd3c7; }
+[data-theme='dark'] .editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-moz-range-thumb { background: #7fd3c7; }
+[data-theme='dark'] .editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-moz-range-progress { background: #7fd3c7; }
 /* แถบข้อความ V2 (ดีไซน์ผู้ใช้ 3–4 ธ.ค. 2026): A สีตัวอักษร · B → การ์ดตัวหนา/เอียง/ขีดเส้นใต้ · AA → แถบปรับแต่งเดิม
    · จัดชิด → การ์ดจัดชิด/ย่อหน้า/รายการ · T↔ → การ์ดระยะห่าง+ตำแหน่งกล่อง — ทุกการ์ดกึ่งกลางตรงปุ่มที่กด (left จาก JS) */
 .editor-v2 .v2-toolbar .v2-text-color, .editor-v2 .v2-toolbar .v2-spacing-btn { color: var(--v2-ink); }

@@ -29,6 +29,8 @@ export interface EditorColorPanelProps {
   // ตัวปรับค่าใต้ความทึบแสง (เช่น ความหนาเส้นขอบ) และหัวข้อเหนือแถวสี — ใช้กับแผงที่มี ✕ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026)
   controls?: ReactNode
   swatchTitle?: string
+  // สีที่ใช้อยู่บนแบบทั้งหมด (แผงที่มี ✕) — แสดงต่อจากปุ่มดูดสีแทนสีที่บันทึกไว้ ลำดับตามที่ส่งมา (designPalette: ใช้บ่อยก่อน) ไม่ยกสีที่เลือกขึ้นหน้า (ผู้ใช้ขอ 4 ธ.ค. 2026)
+  colors?: string[]
 }
 
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value))
@@ -108,7 +110,7 @@ function GradientColorField({ label, value, endpoint, onChange }: { label: strin
   }} /></label>
 }
 
-export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, swatchTitle }: EditorColorPanelProps) {
+export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, swatchTitle, colors }: EditorColorPanelProps) {
   const t = useT()
   const [open, setOpen] = useState(initialOpen)
   const [stop, setStop] = useState<'from' | 'to'>('from')
@@ -126,7 +128,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
   const hue = hsv.saturation === 0 || hsv.brightness === 0 ? lastHue : hsv.hue
   const cmyk = cmykFromHex(activeHex)
   const panelTitle = title ?? t('สีพื้น', 'Fill color')
-  const visibleColors = [...new Set([...(normalizeHex(value) ? [normalizeHex(value)!] : []), ...palette.map(normalizeHex).filter((color): color is string => color !== null)])].slice(0, maxSwatches)
+  const visibleColors = colors ? [...new Set(colors.map(normalizeHex).filter((color): color is string => color !== null))] : [...new Set([...(normalizeHex(value) ? [normalizeHex(value)!] : []), ...palette.map(normalizeHex).filter((color): color is string => color !== null)])].slice(0, maxSwatches)
 
   const changeColor = (hex: string) => {
     dirtyColor.current = hex
@@ -218,7 +220,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
     : <h3>{panelTitle}</h3>
   return <div className={`v2-color-panel${onClose ? ' has-head' : ''}`}>
     {onClose && head}
-    {onOpacityChange && <div className="v2-cp-opacity"><div><strong>{t('ความทึบแสง', 'Opacity')}</strong><span>{Math.round(clamp(opacity) * 100)}%</span></div><input type="range" min="0" max="100" value={Math.round(clamp(opacity) * 100)} disabled={disabled} aria-label={t('ความทึบแสง', 'Opacity')} onChange={event => onOpacityChange(Number(event.target.value) / 100)} /></div>}
+    {onOpacityChange && <div className="v2-cp-opacity"><div><strong>{t('ความทึบแสง', 'Opacity')}</strong><span>{Math.round(clamp(opacity) * 100)} %</span></div><input type="range" min="0" max="100" value={Math.round(clamp(opacity) * 100)} disabled={disabled} style={{ '--fill': `${Math.round(clamp(opacity) * 100)}%` } as CSSProperties} aria-label={t('ความทึบแสง', 'Opacity')} onChange={event => onOpacityChange(Number(event.target.value) / 100)} /></div>}
     {controls}
     {onClose ? swatchTitle && <h4 className="v2-cp-section">{swatchTitle}</h4> : head}
     <div className="v2-cp-swatches">

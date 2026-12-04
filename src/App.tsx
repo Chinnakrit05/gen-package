@@ -2555,6 +2555,9 @@ export default function App({
     setPalette((p) => [c, ...p.filter((x) => x !== c)].slice(0, 16))
   }
 
+  // สีที่ใช้อยู่บนแบบ (แผงสี V2 แสดงต่อจากปุ่มดูดสี) — สูตรเดียวกับชุดสีในใบสเปก ไม่รวมสีฝาภาชนะ (อยู่แค่ภาพ 3D ไม่อยู่บนแบบ)
+  const usedColors = useMemo(() => designPalette({ decos, fillColor, fillImage }).colors.map((c) => c.hex.toLowerCase()), [decos, fillColor, fillImage])
+
   // ปิด popup 3D ด้วย Esc
   useEffect(() => {
     if (!expand3d) return
@@ -5075,7 +5078,7 @@ export default function App({
               <EditorColorPanel title={t('เติมสีพื้นหลัง', 'Background fill')} value={fillColor}
                 onChange={setFillColor} palette={palette} onSave={saveSwatch} onClear={() => setFillColor(null)}
                 disabled={aiBusy || projectBusy} onClose={() => chooseV2Tool('elements')}
-                suggested={BG_SUGGESTED_COLORS} maxSwatches={4}>
+                suggested={BG_SUGGESTED_COLORS} colors={usedColors}>
                 <div className="v2-bg-options">
                   <div className="v2-bg-row">
                     <span>{t('แสดงพื้นที่ระยะตัดตก', 'Show bleed area')}</span>
@@ -5108,10 +5111,10 @@ export default function App({
             {/* สีรูปร่าง / สีเส้นขอบ ตามดีไซน์ผู้ใช้ 3 ธ.ค. 2026: หัว + ✕ กลับแถบตกแต่ง → ความทึบแสง (→ ความหนา) → สีพื้น → สีแนะนำ */}
             {v2Tool === 'color' && <EditorColorPanel key={`${selectedPaint?.id ?? 'none'}-${paintIsStroke}`}
               title={paintIsStroke ? t('สีเส้นขอบ', 'Stroke color') : selectedPaint?.type === 'text' ? t('สีตัวอักษร', 'Text color') : t('สีรูปร่าง', 'Shape color')}
-              onClose={() => chooseV2Tool('elements')} suggested={BG_SUGGESTED_COLORS} maxSwatches={4}
+              onClose={() => chooseV2Tool('elements')} suggested={BG_SUGGESTED_COLORS} colors={usedColors}
               swatchTitle={paintIsStroke ? t('สีเส้น', 'Line color') : t('สีพื้น', 'Fill color')}
               controls={paintIsStroke && selectedPaint ? <div className="v2-cp-opacity"><div><strong>{t('ความหนา', 'Thickness')}</strong><span>{Math.round((selectedPaint.strokeW ?? 0) * 10) / 10} {t('มม.', 'mm')}</span></div>
-                <input type="range" min="0" max="20" step="0.1" value={selectedPaint.strokeW ?? 0} disabled={paintBlocked} aria-label={t('ความหนาเส้นขอบ', 'Stroke width')}
+                <input type="range" min="0" max="20" step="0.1" value={selectedPaint.strokeW ?? 0} disabled={paintBlocked} style={{ '--fill': `${Math.min(100, (selectedPaint.strokeW ?? 0) * 5)}%` } as CSSProperties} aria-label={t('ความหนาเส้นขอบ', 'Stroke width')}
                   onChange={(event) => {
                     if (paintBlocked) return
                     const strokeW = Number(event.target.value)

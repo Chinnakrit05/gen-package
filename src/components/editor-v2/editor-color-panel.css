@@ -11,6 +11,8 @@
 .v2-cp-sub {margin:20px 0 12px;font-size:13px;font-weight:500;color:#5b7a80}
 .v2-cp-opacity>div {display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .v2-cp-opacity strong {font-size:14px}
+.v2-color-panel.has-head .v2-cp-opacity strong {font-weight:400}
+.v2-color-panel.has-head .v2-cp-opacity>div {margin-bottom:6px}
 .v2-cp-opacity>input {width:100%;accent-color:#00a896}
 .v2-cp-swatches {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .editor-v2 .v2-color-panel .v2-cp-swatch {
@@ -20,7 +22,11 @@
 .v2-color-panel .v2-cp-swatch[aria-pressed=true] {outline:2px solid #00a896;outline-offset:2px}
 .editor-v2 .v2-color-panel .v2-cp-add {background:conic-gradient(#f35368,#f1d451,#64cd70,#40bfd2,#615cd7,#d65ba6,#f35368);border:0}
 .v2-cp-add img {display:block;width:24px;height:24px}
-.editor-v2 .v2-color-panel .v2-cp-clear {background:repeating-conic-gradient(#e5e5e5 0% 25%,#fff 0% 50%) 50%/12px 12px;overflow:hidden}
+/* แผงที่มี ✕: วงสีรุ้งมีวงขาวด้านในรองเครื่องหมาย + ตามดีไซน์ */
+.v2-color-panel.has-head .v2-cp-add img {box-sizing:border-box;width:28px;height:28px;padding:3px;border-radius:50%;background:#fff}
+/* ไม่มีสี / ดูดสี: วงกลมพื้นเทาอ่อนตามดีไซน์ผู้ใช้ 4 ธ.ค. 2026 (เดิมลายหมากรุก/พื้นขาว) */
+.editor-v2 .v2-color-panel :is(.v2-cp-clear,.v2-cp-pipette) {border:0;background:#f1f3f3;overflow:hidden}
+[data-theme='dark'] .editor-v2 .v2-color-panel :is(.v2-cp-clear,.v2-cp-pipette) {background:#ffffff1f;color:inherit}
 .v2-cp-clear:after {content:'';position:absolute;width:52px;height:2px;background:#cf4a56;transform:rotate(-45deg)}
 .v2-cp-native {position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .v2-color-popover {
