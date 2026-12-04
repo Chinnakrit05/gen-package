@@ -1,7 +1,7 @@
 // สไตล์/ฟอนต์ของ Editor โหลดพร้อม chunk นี้ — หน้าเบาใช้ shell.css ใน entry
 import './app.css'
 import './editorFonts'
-import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { Suspense, createContext, lazy, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { ImagePlus, Link2, LogOut, Minus, Plus, Share, X } from 'lucide-react'
 import { EditorVersionSwitch, EDITOR_VERSION_KEY, loadEditorVersion, type EditorVersion } from './components/editor-v2/EditorVersionSwitch'
@@ -946,6 +946,38 @@ function V2ColorDot({ value, label, disabled, onChange }: { value: string; label
   )
 }
 
+// แถบเลื่อนที่ลื่นแม้งานวาดใหม่หนัก (หลักเดียวกับ SmoothRange ใน EditorToolbar): ปุ่มเลื่อน/ตัวเลขตามค่าร่างทันที
+// ส่วนการแก้งานรวบเหลือเฟรมละครั้งแบบ transition แล้วส่งค่าสุดท้ายตอนปล่อย — อักษรโค้งจัดตำแหน่งทีละตัวอักษร
+// + วาด blueprint/texture 3D ใหม่ทุก patch ถ้าส่งทุก input ปุ่มกระตุก (ผู้ใช้แจ้ง 4 ธ.ค. 2026)
+function useSmoothSlider(value: number, onChange: (v: number) => void) {
+  const [draft, setDraft] = useState<number | null>(null)
+  const pending = useRef<number | null>(null)
+  const frame = useRef(0)
+  const latest = useRef(onChange)
+  latest.current = onChange
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  const push = (v: number) => {
+    setDraft(v)
+    pending.current = v
+    if (frame.current) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      const p = pending.current
+      pending.current = null
+      if (p !== null) startTransition(() => latest.current(p))
+    })
+  }
+  const commit = () => {
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+    const p = pending.current
+    pending.current = null
+    if (p !== null) latest.current(p)
+    setDraft(null)
+  }
+  return { shown: draft ?? value, push, commit }
+}
+
 function V2Slider({ label, value, min, max, step = 1, unit = '%', disabled, onChange, compact, zeroMark }: {
   label: string; value: number; min: number; max: number; step?: number; unit?: string; disabled: boolean
   onChange: (v: number) => void; compact?: boolean
@@ -953,29 +985,31 @@ function V2Slider({ label, value, min, max, step = 1, unit = '%', disabled, onCh
   zeroMark?: boolean
 }) {
   const clamp = (v: number) => Math.min(max, Math.max(min, v))
+  const { shown, push, commit } = useSmoothSlider(value, onChange)
+  const release = { onPointerUp: commit, onKeyUp: commit, onBlur: commit }
   if (compact) {
     return (
       <div className="v2-ts-xy">
         <span>{label}</span>
-        <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
-          onChange={(e) => onChange(Number(e.target.value))} />
-        <input type="number" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
+        <input type="range" min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
+          onChange={(e) => push(Number(e.target.value))} {...release} />
+        <input type="number" min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
           onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onChange(clamp(v)) }} />
       </div>
     )
   }
   return (
     <div className="v2-ts-slider">
-      <div><b>{label}</b><span>{value} {unit}</span></div>
+      <div><b>{label}</b><span>{shown} {unit}</span></div>
       {zeroMark && min < 0 && max > 0 ? (
         <div className="v2-ts-zero-track" style={{ '--zero': (0 - min) / (max - min) } as CSSProperties}>
-          <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
-            onChange={(e) => { const v = Number(e.target.value); onChange(Math.abs(v) <= (max - min) * 0.02 ? 0 : v) }} />
+          <input type="range" min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
+            onChange={(e) => { const v = Number(e.target.value); push(Math.abs(v) <= (max - min) * 0.02 ? 0 : v) }} {...release} />
           <span className="v2-ts-zero" aria-hidden="true"><i />0</span>
         </div>
       ) : (
-        <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
-          onChange={(e) => onChange(Number(e.target.value))} />
+        <input type="range" min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
+          onChange={(e) => push(Number(e.target.value))} {...release} />
       )}
     </div>
   )
