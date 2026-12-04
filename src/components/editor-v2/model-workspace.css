@@ -108,8 +108,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: auto;
+  width: 48px;
   min-width: 48px;
+  height: 48px;
   min-height: 48px;
   padding: 8px;
   border: 0;
@@ -135,13 +136,23 @@
   box-shadow: var(--v2-shadow);
 }
 
+/* ปุ่มรูปแบบแสง 48×48 เท่าปุ่มขนาด/แสง ทั้งแท็บโมเดลและมุมมอง 3D ที่ขยาย (ผู้ใช้กำหนด 4 ธ.ค. 2026) */
 .editor-v2 .v2-model-light-options button {
   flex-direction: column;
-  gap: 3px;
-  width: 60px;
-  min-height: 60px;
+  gap: 2px;
+  width: 48px;
+  min-width: 48px;
+  height: 48px;
+  min-height: 48px;
+  padding: 4px 0;
   font-size: 10px;
+  line-height: 1.2;
   white-space: nowrap;
+}
+
+.editor-v2 .v2-model-light-options button img {
+  width: 20px;
+  height: 20px;
 }
 
 .v2-model-fields {
