@@ -138,6 +138,8 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
       {!text && <><button type="button" className={`v2-color v2-package-color${cornered ? ' is-square' : ''}`} title={t('สีพื้นบรรจุภัณฑ์', 'Package base color')}
         aria-label={t('สีพื้นบรรจุภัณฑ์', 'Package base color')} disabled={disabled}
         style={{ background: backgroundColor ?? '#154049' }} onClick={() => onColor('background')} />
+      {/* เส้นกั้น: สีพื้นแพ็กเกจ | สีชิ้น/เส้นขอบ/ความทึบ/เลเยอร์/สไตล์ | ทำสำเนา/ล็อก/ลบ (ดีไซน์ผู้ใช้ 4 ธ.ค. 2026) */}
+      <span className="v2-toolbar-divider" />
       <button type="button" className="v2-color" title={t('สีองค์ประกอบ', 'Element color')}
         aria-label={t('สีองค์ประกอบ', 'Element color')} disabled={blocked || color === undefined}
         style={{ background: selected && 'grad' in selected && selected.grad
