@@ -82,6 +82,8 @@ import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
   type FillImage,
   type ShapeKind,
   type NutriRow,
+  gradKind,
+  gradWithKind,
 } from './core/artwork'
 import { TEXT_FX_KINDS, TEXT_FX_RANGE, LETTER_SPACING_RANGE, MIN_PRINT_LINE_MM, lightenHex, resolveTextFx, textFxAutoColor, textFxReach, type TextFx, type TextFxKind } from './core/textFx'
 import { BLEED_MAX, BLEED_MIN, BLEED_MM, clampBleed, computeGuides, guidesSVGLayer, type Guides } from './core/guides'
@@ -6818,13 +6820,13 @@ export default function App({
                               className="tb-ic"
                               title={t('ไล่สีแบบวงกลม (radial)', 'Radial gradient')}
                               aria-label={t('ไล่สีแบบวงกลม (radial)', 'Radial gradient')}
-                              aria-pressed={!!selected.grad.radial}
+                              aria-pressed={gradKind(selected.grad) === 'radial'}
                               disabled={aiBusy}
-                              onClick={() => patchSelected((d) => ((d.type === 'shape' || d.type === 'path') && d.grad ? { ...d, grad: { ...d.grad, radial: !d.grad.radial || undefined } } : d))}
+                              onClick={() => patchSelected((d) => ((d.type === 'shape' || d.type === 'path') && d.grad ? { ...d, grad: gradWithKind(d.grad, gradKind(d.grad) === 'radial' ? 'linear' : 'radial') } : d))}
                             >
                               <IconRadial />
                             </button>
-                            {!selected.grad.radial && (
+                            {(gradKind(selected.grad) === 'linear' || gradKind(selected.grad) === 'angular') && (
                               <DimField
                                 label={t('มุมไล่สี (องศา)', 'Gradient angle (°)')}
                                 icon={<IconAngle />}
@@ -6990,16 +6992,16 @@ export default function App({
                                 <label className="check">
                                   <input
                                     type="checkbox"
-                                    checked={!!selected.grad.radial}
+                                    checked={gradKind(selected.grad) === 'radial'}
                                     disabled={aiBusy}
                                     onChange={(e) => {
                                       const radial = e.target.checked
-                                      patchSelected((d) => (d.type === 'text' && d.grad ? { ...d, grad: { ...d.grad, radial: radial || undefined } } : d))
+                                      patchSelected((d) => (d.type === 'text' && d.grad ? { ...d, grad: gradWithKind(d.grad, radial ? 'radial' : 'linear') } : d))
                                     }}
                                   />
                                   {t('แบบวงกลม (จากกลางออก)', 'Radial (from the centre)')}
                                 </label>
-                                {!selected.grad.radial && (
+                                {(gradKind(selected.grad) === 'linear' || gradKind(selected.grad) === 'angular') && (
                                   <DimField
                                     label={t('มุมไล่สี', 'Angle')}
                                     value={selected.grad.angle}

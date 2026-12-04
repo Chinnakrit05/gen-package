@@ -39,6 +39,8 @@ import {
   textLocalBounds,
   textRuns,
   textGradGeom,
+  textGradBox,
+  runAffine,
   textGradId,
   runGradGeom,
   textSpacing,
@@ -777,6 +779,26 @@ describe('ระยะห่างตัวอักษร + ไล่สีต�
     expect(svg).toContain(`fill="url(#${textGradId('s')})"`)
     const g = textGradGeom({ ...e, grad: { from: '#000000', to: '#ffffff', angle: 0, radial: true } })
     expect(g).toEqual({ radial: true, cx: 0, cy: 0, r: e.w / 2 })
+  })
+
+  it('ไล่สีรอบจุด/ข้าวหลามตัด: ข้อความใช้ pattern วางกรอบหน่วยลงกรอบตัวอักษร; อักษรโค้งแปลงกรอบเข้าพิกัดอักษร', () => {
+    const e = withTextW(t({ x: 10, y: 20, grad: { from: '#ff0000', to: '#0000ff', angle: 0, kind: 'angular' } }))
+    const svg = textInnerSVG(e)
+    expect(svg).toContain(`<pattern id="${textGradId('s')}" patternUnits="userSpaceOnUse" x="0" y="0" width="1" height="1" patternTransform="matrix(${e.w} 0 0 12.5 10 20)">`)
+    expect(svg).toContain(`fill="url(#${textGradId('s')})"`)
+    const curved = withTextW(t({ curve: 120, grad: { from: '#ff0000', to: '#0000ff', angle: 0, kind: 'diamond' } }))
+    const runs = textRuns(curved)
+    const box = textGradBox(curved)
+    const lin = textGradGeom({ ...curved, grad: { ...curved.grad!, kind: undefined } })
+    if (lin.radial) throw new Error('linear expected')
+    for (const r of runs.filter((x) => x.rot)) {
+      // มุมซ้ายกรอบ (0, 0.5) = จุดเริ่มเส้นไล่ linear มุม 0 → ทั้งสองทางต้องได้จุดเดียวกันในพิกัดอักษร
+      const m = runAffine(box, r)
+      const g = runGradGeom(lin, r)
+      if (g.radial) throw new Error('linear expected')
+      expect(m[2] * 0.5 + m[4]).toBeCloseTo(g.x1, 6)
+      expect(m[3] * 0.5 + m[5]).toBeCloseTo(g.y1, 6)
+    }
   })
 
   it('ไล่สี + เงาซ้อน: ชั้นเยื้องใช้ไล่สีเดียวกัน (เลื่อนไปกับชั้น), ชั้นเบลอใช้สีทึบแรก', () => {

@@ -48,6 +48,7 @@ const gradientSchema = z.object({
   to: color,
   angle: finite.min(-36_000).max(36_000),
   radial: z.boolean().optional(),
+  kind: z.enum(['angular', 'diamond']).optional(),
   stops: z.array(z.object({ color, at: finite.min(0).max(1), alpha: finite.min(0).max(1).optional() }).strict()).min(2).max(8).optional(),
 }).strict()
 

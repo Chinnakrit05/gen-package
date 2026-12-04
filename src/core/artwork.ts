@@ -106,12 +106,23 @@ export interface GradientStop {
   at: number // ตำแหน่ง 0..1
   alpha?: number // ความทึบ 0..1 (ไม่ใส่ = 1)
 }
+// kind (PROJECT_FILE_VERSION 32): 'angular' ไล่รอบจุดกลาง (เริ่มที่ angle องศา ตามเข็มจากด้านบน) / 'diamond' ข้าวหลามตัดจากกลาง
+// — มีค่า = ชนะ radial; linear/radial ยังเก็บแบบเดิม (ไม่มี kind) ให้ตัวอ่านรุ่นเก่าเปิดได้
 export interface GradientDef {
   from: string
   to: string
   angle: number
   radial?: boolean
+  kind?: 'angular' | 'diamond'
   stops?: GradientStop[]
+}
+export type GradKind = 'linear' | 'radial' | 'angular' | 'diamond'
+export const gradKind = (g: GradientDef): GradKind => g.kind ?? (g.radial ? 'radial' : 'linear')
+// ไล่สีที่วาดจากกรอบหน่วย (unit box) แทน gradient ของเบราว์เซอร์ — SVG = pattern เวกเตอร์, canvas = pattern ภาพ
+export const gradIsBox = (g: GradientDef) => g.kind === 'angular' || g.kind === 'diamond'
+export function gradWithKind(g: GradientDef, kind: GradKind): GradientDef {
+  const { radial: _r, kind: _k, ...rest } = g
+  return kind === 'radial' ? { ...rest, radial: true } : kind === 'linear' ? rest : { ...rest, kind }
 }
 export const GRADIENT_MAX_STOPS = 8
 
@@ -151,9 +162,124 @@ export function addGradStops(cg: CanvasGradient, g: GradientDef): CanvasGradient
   return cg
 }
 // CSS gradient (ตัวอย่างบน UI)
+// diamond ใช้ได้กับ `background` (shorthand) เท่านั้น — สี่ส่วนไล่แนวทแยงออกจากกลาง
 export function gradCss(g: GradientDef, angle = g.angle): string {
-  const list = gradStops(g).map((st) => `${st.alpha !== undefined ? rgbaOf(st.color, st.alpha) : st.color} ${Math.round(st.at * 1000) / 10}%`).join(', ')
-  return g.radial ? `radial-gradient(circle, ${list})` : `linear-gradient(${angle}deg, ${list})`
+  const list = (k = 1) => gradStops(g).map((st) => `${st.alpha !== undefined ? rgbaOf(st.color, st.alpha) : st.color} ${Math.round(st.at * 1000 * k) / 10}%`).join(', ')
+  switch (gradKind(g)) {
+    case 'radial': return `radial-gradient(circle, ${list()})`
+    case 'angular': return `conic-gradient(from ${angle}deg, ${list()})`
+    case 'diamond': {
+      const last = gradStops(g).at(-1)!
+      const end = `${last.alpha !== undefined ? rgbaOf(last.color, last.alpha) : last.color} 100%`
+      return (['top left', 'top right', 'bottom left', 'bottom right'] as const).map((to) => `linear-gradient(to ${to}, ${list(0.5)}, ${end}) ${to} / 50% 50% no-repeat`).join(', ')
+    }
+    default: return `linear-gradient(${angle}deg, ${list()})`
+  }
+}
+
+// ---- ไล่สีแบบกรอบหน่วย (angular / diamond) ----
+// affine [a b c d e f] แบบ DOMMatrix: x' = a·x + c·y + e, y' = b·x + d·y + f
+export type Affine = [number, number, number, number, number, number]
+export const affMul = (A: Affine, B: Affine): Affine => [
+  A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1],
+  A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3],
+  A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5],
+]
+
+// ค่า t (0..1) ของจุด (u, v) ในกรอบหน่วย [0,1]² — สูตรเดียวที่ทั้งภาพ canvas และ SVG ใช้
+export function gradBoxT(g: GradientDef, u: number, v: number): number {
+  const x = u - 0.5
+  const y = v - 0.5
+  if (g.kind === 'angular') {
+    const deg = (Math.atan2(x, -y) * 180) / Math.PI - (g.angle || 0)
+    return (((deg % 360) + 360) % 360) / 360
+  }
+  return Math.min(1, (Math.abs(x) + Math.abs(y)) * 2) // diamond: แตะกึ่งกลางขอบกรอบที่ t = 1
+}
+
+const ANGULAR_WEDGES = 144
+// เนื้อหา SVG ของไล่สีในกรอบหน่วย (ใส่ใน <pattern> ที่แปลงกรอบหน่วยไปกรอบชิ้น) — เวกเตอร์ล้วน ไฟล์ผลิตคมทุกขนาด:
+// diamond = สี่ส่วน linearGradient (เส้นสีเดียวกันขนานแนวทแยง → ตรงเป๊ะ), angular = ลิ่มสีทึบละเอียด 2.5°;
+// crispEdges กันรอยต่อขอบลิ่ม/ส่วนโปร่งเป็นเส้นบาง ๆ (antialias สองชิ้นชนกัน) — ขอบนอกตัดด้วยรูปชิ้นซึ่งยัง antialias ตามปกติ
+export function gradBoxContentSVG(g: GradientDef, idPrefix: string): string {
+  if (g.kind === 'diamond') {
+    const stops = gradStopsSVG(g)
+    const q = [[0, 0, 0.25, 0.25], [0.5, 0, 0.75, 0.25], [0, 0.5, 0.25, 0.75], [0.5, 0.5, 0.75, 0.75]] as const
+    return (
+      `<defs>${q.map(([, , x2, y2], i) => `<linearGradient id="${idPrefix}-q${i}" gradientUnits="userSpaceOnUse" x1="0.5" y1="0.5" x2="${x2}" y2="${y2}">${stops}</linearGradient>`).join('')}</defs>` +
+      q.map(([x, y], i) => `<rect x="${x}" y="${y}" width="0.5" height="0.5" fill="url(#${idPrefix}-q${i})" shape-rendering="crispEdges"/>`).join('')
+    )
+  }
+  const R = 0.75 // ครอบมุมกรอบ (0.707)
+  const pt = (deg: number) => {
+    const r = (deg * Math.PI) / 180
+    return `${fmt(0.5 + R * Math.sin(r))} ${fmt(0.5 - R * Math.cos(r))}`
+  }
+  const step = 360 / ANGULAR_WEDGES
+  const start = g.angle || 0
+  let out = ''
+  for (let i = 0; i < ANGULAR_WEDGES; i++) {
+    const a0 = start + i * step
+    const { color, alpha } = gradColorAt(g, (i + 0.5) / ANGULAR_WEDGES)
+    out += `<path d="M0.5 0.5L${pt(a0)}L${pt(a0 + step)}Z" fill="${color}"${alpha < 1 ? ` fill-opacity="${fmt(alpha)}"` : ''} shape-rendering="crispEdges"/>`
+  }
+  return out
+}
+// <pattern> ที่วางกรอบหน่วยลงกรอบ m (พิกัดผู้ใช้) — ข้อความ/อักษรโค้ง
+export function gradBoxPatternSVG(g: GradientDef, id: string, m: Affine): string {
+  return `<pattern id="${id}" patternUnits="userSpaceOnUse" x="0" y="0" width="1" height="1" patternTransform="matrix(${m.map(fmt).join(' ')})">${gradBoxContentSVG(g, id)}</pattern>`
+}
+
+// canvas: ภาพไล่สีในกรอบหน่วย (แคช) → CanvasPattern ที่ setTransform ลงกรอบชิ้น — 3D/PDF/contour ใช้เส้นทางนี้
+const BOX_RASTER_N = 512
+const BOX_RASTER_PAD = 2
+const boxRasterCache = new Map<string, HTMLCanvasElement>()
+function gradBoxRaster(g: GradientDef): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null
+  const key = JSON.stringify([g.kind, g.angle, gradStops(g)])
+  const hit = boxRasterCache.get(key)
+  if (hit) return hit
+  const N = BOX_RASTER_N
+  const S = N + 2 * BOX_RASTER_PAD
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = S
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const LUT = 1024
+  const lut = new Uint8ClampedArray((LUT + 1) * 4)
+  for (let i = 0; i <= LUT; i++) {
+    const { color, alpha } = gradColorAt(g, i / LUT)
+    const n = parseInt(color.replace('#', '').slice(0, 6), 16)
+    lut.set([(n >> 16) & 255, (n >> 8) & 255, n & 255, Math.round(alpha * 255)], i * 4)
+  }
+  const img = ctx.createImageData(S, S)
+  for (let py = 0; py < S; py++) {
+    const v = (py + 0.5 - BOX_RASTER_PAD) / N
+    for (let px = 0; px < S; px++) {
+      const t = gradBoxT(g, (px + 0.5 - BOX_RASTER_PAD) / N, v)
+      const k = Math.round(t * LUT) * 4
+      const o = (py * S + px) * 4
+      img.data[o] = lut[k]
+      img.data[o + 1] = lut[k + 1]
+      img.data[o + 2] = lut[k + 2]
+      img.data[o + 3] = lut[k + 3]
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  if (boxRasterCache.size > 24) boxRasterCache.delete(boxRasterCache.keys().next().value!)
+  boxRasterCache.set(key, canvas)
+  return canvas
+}
+// m = กรอบหน่วย → พิกัดผู้ใช้ของ ctx ตอนเติมสี
+export function gradBoxPattern(ctx: CanvasRenderingContext2D, g: GradientDef, m: Affine): CanvasPattern | null {
+  const img = gradBoxRaster(g)
+  const pat = img && ctx.createPattern(img, 'no-repeat')
+  if (!pat) return null
+  const k = 1 / BOX_RASTER_N
+  const o = -BOX_RASTER_PAD / BOX_RASTER_N
+  const t = affMul(m, [k, 0, 0, k, o, o])
+  pat.setTransform?.(new DOMMatrix(t))
+  return pat
 }
 // สีที่ตำแหน่ง t (ใช้ตอนเพิ่มจุดสีใหม่ระหว่างจุดเดิม) — ผสมแบบ sRGB เหมือน gradient ของเบราว์เซอร์
 export function gradColorAt(g: GradientDef, t: number): { color: string; alpha: number } {
@@ -570,6 +696,20 @@ export function runGradGeom(g: TextGradGeom, r: { x: number; y: number; rot: num
   return { radial: false, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y }
 }
 
+// angular/diamond ของข้อความ: กรอบหน่วย → กรอบตัวอักษร (พิกัดท้องถิ่นรอบกึ่งกลางชิ้น) — กรอบเดียวกับ textGradGeom
+export function textGradBox(e: TextEl): Affine {
+  const b = textLocalBounds(e)
+  return [b.w, 0, 0, b.h, b.x, b.y]
+}
+// แปลงกรอบเข้าพิกัดอักษรโค้งที่หมุน (สูตรเดียวกับ runGradGeom: p' = R(−rot)(p − r))
+export function runAffine(m: Affine, r: { x: number; y: number; rot: number }): Affine {
+  if (!r.rot) return m
+  const a = (-r.rot * Math.PI) / 180
+  const c = Math.cos(a)
+  const sn = Math.sin(a)
+  return affMul([c, sn, -sn, c, 0, 0], affMul([1, 0, 0, 1, -r.x, -r.y], m))
+}
+
 const fmt = (v: number) => String(Math.round(v * 1000) / 1000)
 
 // ข้อความหนึ่งชั้น (ลงสีชุดเดียว) เป็นสตริง SVG — พิกัดสัมบูรณ์ของแผ่น ไม่รวมการหมุน/พลิก/ความทึบของชิ้น
@@ -622,13 +762,17 @@ function textInnerSVGNatural(e: TextEl): string {
     const base = textGradGeom(e)
     const stops = gradStopsSVG(e.grad)
     // พิกัดสัมบูรณ์สำหรับข้อความตรง (tspan อยู่ในพิกัดแผ่น); พิกัดอักษรสำหรับข้อความโค้ง
-    const def = (id: string, g: TextGradGeom, ox: number, oy: number) =>
-      g.radial
+    const box = gradIsBox(e.grad) ? textGradBox(e) : null
+    const grad = e.grad
+    const def = (id: string, g: TextGradGeom, ox: number, oy: number, run?: TextRun) =>
+      box
+        ? gradBoxPatternSVG(grad, id, run ? runAffine(box, run) : affMul([1, 0, 0, 1, ox, oy], box))
+        : g.radial
         ? `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${fmt(ox + g.cx)}" cy="${fmt(oy + g.cy)}" r="${fmt(g.r)}">${stops}</radialGradient>`
         : `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${fmt(ox + g.x1)}" y1="${fmt(oy + g.y1)}" x2="${fmt(ox + g.x2)}" y2="${fmt(oy + g.y2)}">${stops}</linearGradient>`
     out.push(
       rotated
-        ? `<defs>${runs.map((r, k) => def(gradIdOf(k), runGradGeom(base, r), 0, 0)).join('')}</defs>`
+        ? `<defs>${runs.map((r, k) => def(gradIdOf(k), runGradGeom(base, r), 0, 0, r)).join('')}</defs>`
         : `<defs>${def(gradIdOf(), base, c.x, c.y)}</defs>`,
     )
   }
@@ -693,10 +837,15 @@ function drawText2DNatural(ctx: CanvasRenderingContext2D, e: TextEl, s: number) 
   ctx.textBaseline = 'middle'
   // ไล่สีต่อชิ้น (ข้อความโค้ง = ต่ออักษร ในพิกัดอักษรที่หมุนแล้ว) — ตัวเลขชุดเดียวกับ textInnerSVG
   const baseGrad = e.grad ? textGradGeom(e) : null
-  const gradCache = new Map<number, CanvasGradient>()
-  const gradFor = (k: number): CanvasGradient | null => {
+  const gradCache = new Map<number, CanvasGradient | CanvasPattern>()
+  const gradBox = e.grad && gradIsBox(e.grad) ? textGradBox(e) : null
+  const gradFor = (k: number): CanvasGradient | CanvasPattern | null => {
     if (!baseGrad || !e.grad) return null
     let cg = gradCache.get(k)
+    if (!cg && gradBox) {
+      const pat = gradBoxPattern(ctx, e.grad, affMul([s, 0, 0, s, 0, 0], runs[k].rot ? runAffine(gradBox, runs[k]) : gradBox))
+      if (pat) gradCache.set(k, (cg = pat))
+    }
     if (!cg) {
       const g = runGradGeom(baseGrad, runs[k])
       cg = g.radial
@@ -707,7 +856,7 @@ function drawText2DNatural(ctx: CanvasRenderingContext2D, e: TextEl, s: number) 
     }
     return cg
   }
-  const paintOf = (col: string, k: number): string | CanvasGradient => (col === TEXT_GRAD_PAINT ? (gradFor(k) ?? e.color) : col)
+  const paintOf = (col: string, k: number): string | CanvasGradient | CanvasPattern => (col === TEXT_GRAD_PAINT ? (gradFor(k) ?? e.color) : col)
   const each = (draw: (str: string, px: number, py: number, k: number) => void) => {
     runs.forEach((r, k) => {
       ctx.textAlign = CANVAS_ALIGN[r.anchor]
@@ -1661,6 +1810,8 @@ export function gradVec(angle: number): { x1: number; y1: number; x2: number; y2
 export function gradientSVGString(e: { id: string; grad?: GradientDef }): string {
   if (!e.grad) return ''
   const id = gradientId(e.id)
+  // angular/diamond: pattern กรอบหน่วย = กรอบชิ้น (objectBoundingBox) — ยืดตามสัดส่วนชิ้นแบบเดียวกับ canvas
+  if (gradIsBox(e.grad)) return `<pattern id="${id}" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">${gradBoxContentSVG(e.grad, id)}</pattern>`
   const stops = gradStopsSVG(e.grad)
   if (e.grad.radial) return `<radialGradient id="${id}">${stops}</radialGradient>`
   const v = gradVec(e.grad.angle)
@@ -1673,8 +1824,9 @@ export function shapeGradient(
   e: { grad?: GradientDef },
   hw: number,
   hh: number,
-): CanvasGradient | null {
+): CanvasGradient | CanvasPattern | null {
   if (!e.grad) return null
+  if (gradIsBox(e.grad)) return gradBoxPattern(ctx, e.grad, [2 * hw, 0, 0, 2 * hh, -hw, -hh])
   let g: CanvasGradient
   if (e.grad.radial) {
     g = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(hw, hh))
@@ -2384,6 +2536,7 @@ export function parseGrad(v: unknown): GradientDef | undefined {
     to: gr.to,
     angle: Number.isFinite(Number(gr.angle)) ? Number(gr.angle) : 90,
     ...(gr.radial === true ? { radial: true } : {}),
+    ...(gr.kind === 'angular' || gr.kind === 'diamond' ? { kind: gr.kind } : {}),
   }
   // จุดสีหลายจุด: ตัดจุดที่ผิดรูป; เหลือ < 2 = ไล่สีสองสีแบบเดิม
   const stops = Array.isArray(gr.stops)

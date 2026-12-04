@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Minus, Plus, X } from 'lucide-react'
-import { GRADIENT_MAX_STOPS, gradColorAt, gradCss, gradStops, gradWithStops, type GradientDef, type GradientStop } from '../../core/artwork'
+import { GRADIENT_MAX_STOPS, gradColorAt, gradCss, gradKind, gradStops, gradWithKind, gradWithStops, type GradientDef, type GradientStop } from '../../core/artwork'
 import { useT } from '../../i18n'
 import { imgSectionDefaultIconPlusStateNormal } from './assets'
 import './editor-color-panel.css'
@@ -119,7 +119,7 @@ function GradientStopRow({ stop, index, selected, canRemove, onSelect, onColor, 
   </div>
 }
 
-// ช่อง Style = ภาพตัวอย่างคงที่ตามดีไซน์ผู้ใช้ (4 ธ.ค. 2026: เขียว→ขาว ไม่ใช่สีของงาน) — Angular/Diamond ยังไม่รองรับในตัววาด (SVG ไม่มี conic) จึงกดไม่ได้
+// ช่อง Style = ภาพตัวอย่างคงที่ตามดีไซน์ผู้ใช้ (4 ธ.ค. 2026: เขียว→ขาว ไม่ใช่สีของงาน) — ทั้ง 4 แบบวาดจริงทุกทาง (GradientDef.kind)
 const STYLE_TEAL = '#12c79b'
 const GRADIENT_STYLES = [
   { id: 'linear', th: 'เส้นตรง', en: 'Linear', css: `linear-gradient(90deg, ${STYLE_TEAL}, #fff)` },
@@ -305,7 +305,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
           if (event.button !== 0 || event.target !== event.currentTarget) return
           addStop(barAt(event.clientX, event.currentTarget.getBoundingClientRect()))
         }}>
-          <span className="v2-cp-gradient-fill" style={{ backgroundImage: gradCss({ ...gradient, radial: false }, 90) }} />
+          <span className="v2-cp-gradient-fill" style={{ backgroundImage: gradCss(gradWithKind(gradient, 'linear'), 90) }} />
           {stops.map((st, i) => <button key={i} type="button" className="v2-cp-gradient-handle" style={{ left: `${st.at * 100}%`, '--stop': st.color } as CSSProperties} aria-pressed={i === sel}
             aria-label={`${t('จุดสี', 'Color stop')} ${i + 1} ${Math.round(st.at * 100)}%`} title={`${st.color.toUpperCase()} · ${Math.round(st.at * 100)}%`}
             onPointerDown={event => {
@@ -342,15 +342,9 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
           onAlpha={alpha => setStops(stops.map((x, j) => j === i ? { ...x, alpha: clamp(alpha) } : x))}
           onRemove={() => removeStop(i)} />)}</div>
         <h4>Style</h4>
-        <div className="v2-cp-gradient-styles">{GRADIENT_STYLES.map(style => {
-          const enabled = style.id === 'linear' || style.id === 'radial'
-          const active = (style.id === 'radial') === !!gradient.radial && enabled
-          return <button key={style.id} type="button" className="v2-cp-gradient-style" aria-pressed={active} disabled={!enabled}
-            aria-label={enabled ? t(style.th, style.en) : `${t(style.th, style.en)} (${t('เร็ว ๆ นี้', 'coming soon')})`}
-            title={enabled ? t(style.th, style.en) : `${t(style.th, style.en)} — ${t('เร็ว ๆ นี้', 'coming soon')}`}
-            onClick={() => onGradientChange({ ...gradient, radial: style.id === 'radial' || undefined })}><span style={{ background: style.css }} /></button>
-        })}</div>
-        {!gradient.radial && <div className="v2-cp-gradient-options"><NumericField label={t('มุม', 'Angle')} value={gradient.angle} max={360} suffix="°" onCommit={angle => onGradientChange({ ...gradient, angle })} /></div>}
+        <div className="v2-cp-gradient-styles">{GRADIENT_STYLES.map(style => <button key={style.id} type="button" className="v2-cp-gradient-style" aria-pressed={gradKind(gradient) === style.id}
+          aria-label={t(style.th, style.en)} title={t(style.th, style.en)} onClick={() => onGradientChange(gradWithKind(gradient, style.id))}><span style={{ background: style.css }} /></button>)}</div>
+        {(gradKind(gradient) === 'linear' || gradKind(gradient) === 'angular') && <div className="v2-cp-gradient-options"><NumericField label={gradKind(gradient) === 'angular' ? t('มุมเริ่ม', 'Start') : t('มุม', 'Angle')} value={gradient.angle} max={360} suffix="°" onCommit={angle => onGradientChange({ ...gradient, angle })} /></div>}
       </div> : <>
       <div className="v2-cp-saturation" role="slider" tabIndex={0} aria-label={t('ความอิ่มสีและความสว่าง', 'Saturation and brightness')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hsv.saturation * 100)} aria-valuetext={`${t('ความอิ่มสี', 'Saturation')} ${Math.round(hsv.saturation * 100)}%, ${t('ความสว่าง', 'Brightness')} ${Math.round(hsv.brightness * 100)}%`} style={{ backgroundColor: `hsl(${hue} 100% 50%)` }} onKeyDown={saturationKeyboard} onPointerDown={event => {
         if (event.button !== 0) return
