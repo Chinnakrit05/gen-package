@@ -3,7 +3,7 @@
 //   artwork = ออกแบบหน้าตาบน template ปัจจุบัน (src/core/aiArtwork + /api/ai-artwork) — local dev ก่อน (cloud ยังไม่มี)
 // ผลลัพธ์ทุกแบบถูก "วางลงงานทันที" (undo ได้) แล้วโชว์เป็นการ์ดในบทสนทนา; ผล artwork เก็บเป็น snapshot ให้เปิดดู/สลับบนเวที 3D
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronLeft, ChevronRight, History, Image as ImageIcon, MoreVertical } from 'lucide-react'
+import { ArrowUp, ChevronLeft, ChevronRight, History, Image as ImageIcon, MoreVertical, Stamp } from 'lucide-react'
 import { AI_MODEL_CHOICES, aiModelLabel, isAiModelChoice, type AiModelChoice, type AiUsageReport } from '../../shared/contracts/aiModels'
 import { requestArtworkPlan, requestBoxSpec, type AiBoxSpec, type ArtworkImageInput, type ArtworkRequestInput, type CurrentSpec } from '../core/ai'
 import { approxThb, formatUsd, modelPriceLabel, usageRows } from '../core/aiUsage'
@@ -516,6 +516,10 @@ export function CopilotDrawer({
               <input ref={refInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden aria-label={t('แนบรูปอ้างอิง', 'Attach reference images')} onChange={(e) => void pickRefs(e.target.files)} />
               <input ref={logoInput} type="file" accept={artwork?.prepareImages ? 'image/png,image/jpeg' : 'image/png,image/jpeg,image/svg+xml,.svg'} hidden aria-label={t('แนบโลโก้', 'Attach logo')} onChange={(e) => void pickLogo(e.target.files?.[0])} />
               <button type="button" className="cpp-icon-btn" disabled={!!busy || refs.length >= MAX_REFS} title={t('แนบรูปอ้างอิง', 'Attach reference images')} aria-label={t('แนบรูปอ้างอิง', 'Attach reference images')} onClick={() => refInput.current?.click()}><ImageIcon size={20} aria-hidden="true" /></button>
+              {/* แนบโลโก้ข้างปุ่มแนบรูป (ย้ายจากเมนู ⋮ — ผู้ใช้ขอ 4 ธ.ค. 2026); แนบแล้วเอาออกได้ที่ × บนชิปโลโก้ */}
+              {artworkOn && <button type="button" className={`cpp-icon-btn${logo ? ' on' : ''}`} disabled={!!busy} aria-pressed={!!logo}
+                title={logo ? t('เปลี่ยนโลโก้', 'Change logo') : t('แนบโลโก้', 'Attach logo')} aria-label={logo ? t('เปลี่ยนโลโก้', 'Change logo') : t('แนบโลโก้', 'Attach logo')}
+                onClick={() => logoInput.current?.click()}><Stamp size={20} aria-hidden="true" /></button>}
               <span className="copilot-spacer" />
               <button type="submit" className="cpp-send" disabled={!canSend} aria-disabled={!canSend} aria-label={busy ? t('กำลังทำ…', 'Working…') : t('ส่งให้ Copilot ออกแบบ', 'Send to Copilot')}><ArrowUp size={20} aria-hidden="true" /></button>
             </div>

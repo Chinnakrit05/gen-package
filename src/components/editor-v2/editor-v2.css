@@ -562,7 +562,11 @@
 .copilot-panel .cpp-box { display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 6px 10px; border: 1px solid #e1e7e8; border-radius: 12px; background: var(--v2-paper); }
 .copilot-panel .cpp-box:focus-within { border-color: #00a896; }
 .copilot-panel .cpp-box textarea { width: 100%; min-height: 64px; padding: 2px; border: 0; outline: none; resize: none; background: none; color: var(--v2-ink); font: inherit; font-size: 13px; line-height: 1.5; }
-.copilot-panel .cpp-box-tools { display: flex; align-items: center; }
+.copilot-panel .cpp-box-tools { display: flex; align-items: center; gap: 4px; }
+.editor-v2 .copilot-panel .cpp-icon-btn.on { background: var(--accent-weak); color: #0a8f80; }
+/* ชิปรูปแนบ/โลโก้เหนือชิปสไตล์: เว้นที่ให้ปุ่ม × บนมุมและป้าย "โลโก้" ใต้รูป; ปุ่ม × ไม่รับขนาดปุ่มทั่วไปของ V2 */
+.copilot-panel .cp-attach-row { padding: 6px 0 14px; }
+.editor-v2 .copilot-panel .cp-attach button { display: grid; place-items: center; width: 18px; height: 18px; min-height: 18px; padding: 0; box-shadow: none; font-size: 11px; }
 .editor-v2 .copilot-panel .cpp-send { display: grid; place-items: center; width: 34px; height: 34px; min-height: 34px; padding: 0; border: 0; border-radius: 50%; background: #154049; box-shadow: none; color: #fff; cursor: pointer; }
 .editor-v2 .copilot-panel .cpp-send:disabled { background: #b4c4c9; cursor: not-allowed; }
 .copilot-panel .cp-blocked { margin: 0 12px; }
