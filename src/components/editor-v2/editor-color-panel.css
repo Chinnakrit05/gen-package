@@ -114,6 +114,9 @@
 .v2-bg-stepper {display:inline-flex;align-items:center;border:1px solid #e1e7e8;border-radius:8px;overflow:hidden}
 .editor-v2 .v2-color-panel .v2-bg-stepper button {display:grid;place-items:center;width:30px;height:30px;min-height:30px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;cursor:pointer}
 .v2-bg-stepper output {min-width:28px;text-align:center;font-weight:500}
+.editor-v2 .v2-color-panel .v2-bg-step-input {box-sizing:border-box;width:40px;height:30px;margin:0;padding:0 2px;border:0;border-radius:6px;background:none;box-shadow:none;color:inherit;font:inherit;font-weight:500;text-align:center}
+.editor-v2 .v2-color-panel .v2-bg-step-input:focus {outline:2px solid #00a896;outline-offset:-2px;background:#f3f6f7}
+[data-theme='dark'] .editor-v2 .v2-color-panel .v2-bg-step-input:focus {background:#29424a;outline-color:#7fd3c7}
 .v2-bg-unit {font-weight:400;color:#5b7a80}
 .v2-bg-image {position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin-top:6px;border-radius:8px;background:#00a896;color:#fff;font-weight:700;cursor:pointer}
 .v2-bg-image:hover {background:#00957f}

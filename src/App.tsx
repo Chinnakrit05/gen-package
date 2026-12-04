@@ -353,6 +353,34 @@ function PerSheetField({
   )
 }
 
+// ช่องระยะตัดตกในแผง V2: พิมพ์ได้ (ผู้ใช้ขอ 4 ธ.ค. 2026) — ยืนยันเมื่อ Enter/ออกจากช่อง แล้วปัดเป็นครึ่งมม. ในช่วง BLEED_MIN..BLEED_MAX
+// (clampBleed เดียวกับปุ่ม −/+ และตัวอ่านงาน); ค่าแนะนำยังเป็น BLEED_MM; Esc/ค่าที่ไม่ใช่ตัวเลข = คืนค่าเดิม
+function BleedInput({ value, onCommit, disabled, label }: { value: number; onCommit(v: number): void; disabled?: boolean; label: string }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const cancelled = useRef(false)
+  return (
+    <input className="v2-bg-step-input" type="text" inputMode="decimal" aria-label={label} title={`${BLEED_MIN}–${BLEED_MAX}`}
+      value={draft ?? String(value)} disabled={disabled}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        const n = Number((draft ?? '').replace(',', '.'))
+        if (!cancelled.current && draft !== null && draft.trim() && Number.isFinite(n)) onCommit(clampBleed(n))
+        cancelled.current = false
+        setDraft(null)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelled.current = true; e.currentTarget.blur() }
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault()
+          onCommit(clampBleed(value + (e.key === 'ArrowUp' ? 0.5 : -0.5)))
+          setDraft(null)
+        }
+      }} />
+  )
+}
+
 // พรีวิวแผ่นสติกเกอร์: กรอบแผ่น + ลายแต่ละดวง (ภาพย่อ คลิปกรอบเส้นตัด+เผื่อสี) + เส้นตัดทุกดวง
 function StickerSheetPreview({
   layout,
@@ -5148,7 +5176,8 @@ export default function App({
                     <span className="v2-bg-stepper">
                       <button type="button" aria-label={t('ลดระยะตัดตก', 'Decrease bleed')} disabled={aiBusy || bleed <= BLEED_MIN}
                         onClick={() => { setBleed(clampBleed(bleed - 0.5)); setShowGuides(true) }}><Minus size={18} aria-hidden="true" /></button>
-                      <output aria-live="polite">{bleed}</output>
+                      <BleedInput value={bleed} disabled={aiBusy} label={t('ระยะตัดตก (มม.)', 'Bleed (mm)')}
+                        onCommit={(v) => { setBleed(v); setShowGuides(true) }} />
                       <button type="button" aria-label={t('เพิ่มระยะตัดตก', 'Increase bleed')} disabled={aiBusy || bleed >= BLEED_MAX}
                         onClick={() => { setBleed(clampBleed(bleed + 0.5)); setShowGuides(true) }}><Plus size={18} aria-hidden="true" /></button>
                     </span>
