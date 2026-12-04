@@ -187,6 +187,9 @@ export function CopilotDrawer({
   const [menuOpen, setMenuOpen] = useState(false)
   // แผง V2: ยืนยันงานก่อน (การ์ด "ออกแบบแพคเกจบนพื้นที่นี้" + ชื่อ/ขนาด/วัสดุ) แล้วค่อยทักทาย+ตัวอย่างคำสั่ง — จำตามชนิด/แบบของงาน (ผู้ใช้ขอ 4 ธ.ค. 2026)
   const [confirmedJob, setConfirmedJob] = useState<string | null>(null)
+  // ไม่กดการ์ดแต่พิมพ์/ส่งคำสั่งเลย = ยอมรับงาน (บรรจุภัณฑ์/ขนาดนี้) เหมือนกดการ์ด (ผู้ใช้ขอ 4 ธ.ค. 2026)
+  const jobKeyOf = (j: CopilotJob | undefined) => (j ? `${j.kind}|${j.name}` : '')
+  const acceptJob = () => { if (job) setConfirmedJob(jobKeyOf(job)) }
   const [scopeOpen, setScopeOpen] = useState(false)
   const [messages, setMessages] = useState<Msg[]>([])
   const [busy, setBusy] = useState<{ mode: CopilotMode; startedAt: number } | null>(null)
@@ -323,6 +326,7 @@ export function CopilotDrawer({
   const send = async (prompt: string, label = prompt.trim(), withCurrent = hasDesign) => {
     const p = prompt.trim()
     if (!p || busy) return
+    acceptJob()
     if (blockedReason) {
       onBlocked?.()
       return
@@ -382,7 +386,7 @@ export function CopilotDrawer({
     const empty = messages.length === 0 && !busy
     const canAppend = !!artwork && artwork.existingCount > 0
     const showCredits = credits !== undefined && credits !== null
-    const jobKey = job ? `${job.kind}|${job.name}` : ''
+    const jobKey = jobKeyOf(job)
     const jobReady = !!job && artworkOn && (confirmedJob === jobKey || !empty)
     return (
       <section className="copilot copilot-panel" aria-label={t('แผง Copilot AI', 'AI Copilot panel')}>
@@ -510,7 +514,7 @@ export function CopilotDrawer({
             <label htmlFor="copilot-text" className="sr-only">{t('ข้อความถึง Copilot', 'Message to Copilot')}</label>
             <textarea id="copilot-text" ref={textRef} rows={3} value={text} disabled={!!busy}
               placeholder={t('เช่น ขวดครีมสไตล์เรียบง่าย โทนสีน้ำตาล…', 'e.g. a simple cream bottle in brown tones…')}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) acceptJob() }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text) } }} />
             <div className="cpp-box-tools">
               <input ref={refInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden aria-label={t('แนบรูปอ้างอิง', 'Attach reference images')} onChange={(e) => void pickRefs(e.target.files)} />
