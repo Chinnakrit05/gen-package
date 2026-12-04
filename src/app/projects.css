@@ -1,23 +1,8 @@
-/* Project overview uses its own palette, including the options and confirmation UI. */
+/* รายการงานของฉัน — สไตล์เดียวกับ Editor V2 (ผู้ใช้ขอ 4 ธ.ค. 2026): token สี/เงามาจาก .studio-shell-compact
+   (studioShell.css) ทั้งโหมดสว่างและมืด; การ์ดขาวมน 20 ไม่มีเส้นขอบ เงาบาง, ปุ่มหลักเป็นแคปซูล ink แบบปุ่ม Export ของ V2 */
 .studio-content.projects-page {
-  --bg-solid: #15202c;
-  --surface: #1e2b38;
-  --surface-solid: #1e2b38;
-  --surface-2: #253545;
-  --text: #f2f5f7;
-  --text-2: #b2c2cd;
-  --text-3: #aebdc9;
-  --border: #354656;
-  --border-strong: #506779;
-  --accent: #a8d2cb;
-  --accent-ink: #bce5de;
-  --accent-weak: #253e43;
-  --danger: #ffb9bf;
-  --danger-bg: #4b2d37;
-  --shadow: 0 16px 45px #090f1670;
-  --shadow-sm: 0 8px 20px #090f1660;
   color: var(--text);
-  padding-block: 20px 32px;
+  padding-block: 24px 40px;
   padding-inline: clamp(14px, 2.4vw, 32px);
 }
 
@@ -25,22 +10,21 @@
   flex-direction: row;
   align-items: center;
   gap: 12px;
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
 }
 
 .projects-page .studio-page-heading h1 {
   margin: 0;
-  font-size: clamp(20px, 2.35vw, 30px);
-  line-height: 1.3;
+  font: 700 clamp(20px, 2.2vw, 28px)/1.3 Prompt, 'Noto Sans Thai', sans-serif;
+  letter-spacing: -.3px;
+  color: var(--v2-ink);
 }
 
 .projects-page .studio-heading-actions {
   flex: none;
   flex-wrap: nowrap;
   width: auto;
-  gap: 6px;
+  gap: 10px;
 }
 
 .projects-page :is(button, a):focus-visible {
@@ -51,95 +35,118 @@
 .projects-page .projects-icon-action {
   display: grid;
   place-items: center;
-  width: 38px;
-  min-height: 38px;
+  width: 40px;
+  min-height: 40px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 50%;
   background: var(--surface);
-  color: var(--text);
+  color: var(--v2-ink);
+  box-shadow: var(--v2-card-shadow);
 }
 
 .projects-page .projects-icon-action:hover:not(:disabled) {
-  background: var(--surface-2);
-  border-color: var(--border-strong);
+  background: var(--accent-weak);
+  color: var(--accent-ink);
 }
 
+/* ปุ่มหลัก (สร้างงานใหม่ / เปิดงาน) = แคปซูล ink เหมือนปุ่ม Export ของ V2 */
 .projects-page .projects-accent-action,
-.projects-page .projects-accent-action:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--accent);
-  color: #162b2a;
+.projects-page .projects-pill-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  min-height: 40px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 50px;
+  background: var(--v2-pill);
+  color: var(--v2-on-pill);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 3px 8px #15404933;
 }
 
-.projects-page .projects-accent-action:hover:not(:disabled) {
-  background: #c4e6df;
+.projects-page :is(.projects-accent-action, .projects-pill-action):hover:not(:disabled) {
+  background: var(--v2-pill);
+  color: var(--v2-on-pill);
+  filter: brightness(.9);
+}
+
+[data-theme='dark'] .projects-page :is(.projects-accent-action, .projects-pill-action):hover:not(:disabled) {
+  filter: brightness(1.08);
 }
 
 .projects-banner {
   margin: 0 0 12px;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 14px;
   background: var(--surface);
+  box-shadow: var(--v2-card-shadow);
   color: var(--text-2);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 
 .projects-banner.is-offline {
-  background: #332e25;
-  border-color: #645336;
-  color: #f7d6a3;
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 
 .projects-banner.is-error {
   background: var(--danger-bg);
-  border-color: #794854;
   color: var(--danger);
 }
 
 .projects-overview {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 
 .projects-overview.has-quick-links {
-  grid-template-columns: minmax(0, 3.15fr) minmax(158px, 1fr);
+  grid-template-columns: minmax(0, 3.15fr) minmax(170px, 1fr);
 }
 
 .projects-hero {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, .83fr) minmax(0, 1fr);
-  min-height: clamp(210px, 21vw, 290px);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  min-height: clamp(220px, 21vw, 300px);
+  padding: 10px;
+  border-radius: 20px;
   background: var(--surface);
+  box-shadow: var(--v2-card-shadow);
 }
 
 .projects-hero-copy {
   align-self: center;
   display: grid;
   justify-items: start;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 18px clamp(12px, 2vw, 24px);
+  padding: 16px clamp(10px, 2vw, 26px);
 }
 
 .projects-hero-label {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  color: var(--text-2);
+  gap: 6px;
+  padding: 4px 12px 4px 10px;
+  border-radius: 50px;
+  background: var(--accent-weak);
+  color: var(--accent-ink);
   font-size: 12px;
+  font-weight: 600;
 }
 
 .projects-hero h2 {
   margin: 0;
-  font-size: clamp(19px, 2.75vw, 34px);
-  font-weight: 650;
-  line-height: 1.25;
+  font: 700 clamp(20px, 2.6vw, 34px)/1.25 Prompt, 'Noto Sans Thai', sans-serif;
+  letter-spacing: -.3px;
+  color: var(--v2-ink);
   overflow-wrap: anywhere;
 }
 
@@ -152,46 +159,54 @@
 .projects-hero-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 7px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
 }
 
+/* เวทีภาพย่อ: พื้น canvas ของ V2 + แสงนุ่มตรงกลาง + เงาพื้นใต้ชิ้นงาน */
 .projects-page .projects-hero-art {
   position: relative;
   display: grid;
   place-items: center;
   min-width: 0;
-  padding: 14px;
+  padding: 16px;
   border: 0;
-  border-inline-start: 1px solid var(--border);
-  border-radius: 0 11px 11px 0;
-  background: radial-gradient(ellipse at 51% 65%, #43586a, #293b4b 57%, #223140 85%);
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 45%, #ffffff 0%, var(--v2-canvas) 62%, #e7edf0 100%);
   color: var(--accent);
+  box-shadow: none;
+}
+
+[data-theme='dark'] .projects-page .projects-hero-art {
+  background: radial-gradient(ellipse at 50% 45%, #2c4a53 0%, #1b333a 62%, #15282f 100%);
 }
 
 .projects-hero-art::before {
   content: '';
   position: absolute;
-  inset: auto 10% 14%;
-  height: 15%;
-  border: 1px solid #577082;
+  inset: auto 18% 12%;
+  height: 12%;
   border-radius: 50%;
-  background: #172632;
-  box-shadow: 0 7px 15px #0e141999;
+  background: radial-gradient(ellipse at center, #15404926 0%, transparent 70%);
+}
+
+[data-theme='dark'] .projects-hero-art::before {
+  background: radial-gradient(ellipse at center, #00000066 0%, transparent 70%);
 }
 
 .projects-hero-art > :is(svg, img) {
   position: relative;
-  filter: drop-shadow(3px 8px 10px #111e2870);
+  transition: transform .2s ease;
 }
 
 .projects-hero-art img {
   display: block;
   width: auto;
   max-width: 100%;
-  max-height: clamp(170px, 17vw, 230px);
+  max-height: clamp(180px, 17vw, 240px);
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .projects-hero-art svg {
@@ -200,68 +215,77 @@
 }
 
 .projects-page .projects-hero-art:hover:not(:disabled) {
-  background: radial-gradient(ellipse at 51% 65%, #4a6374, #2b3e4e 57%, #253646 85%);
-  color: var(--accent-ink);
+  background: radial-gradient(ellipse at 50% 45%, #ffffff 0%, var(--v2-canvas) 62%, #e7edf0 100%);
+}
+
+[data-theme='dark'] .projects-page .projects-hero-art:hover:not(:disabled) {
+  background: radial-gradient(ellipse at 50% 45%, #2c4a53 0%, #1b333a 62%, #15282f 100%);
+}
+
+.projects-hero-art:hover:not(:disabled) > :is(svg, img) {
+  transform: translateY(-3px) scale(1.02);
 }
 
 .projects-quick-links {
   display: grid;
-  grid-auto-rows: minmax(50px, 1fr);
-  gap: 7px;
+  grid-auto-rows: minmax(56px, 1fr);
+  gap: 10px;
   min-width: 0;
 }
 
 .projects-page .projects-quick-links a {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 9px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 16px;
   background: var(--surface);
-  color: var(--text);
+  box-shadow: var(--v2-card-shadow);
+  color: var(--v2-ink);
   text-decoration: none;
-  font-size: 13px;
+  font-size: 14px;
+  transition: box-shadow .16s ease, transform .16s ease;
 }
 
 .projects-page .projects-quick-links a:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-2);
+  box-shadow: var(--v2-lift-shadow);
+  transform: translateY(-1px);
 }
 
 .projects-quick-icon {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 7px;
-  background: var(--surface-2);
-  color: var(--accent);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent-weak);
+  color: var(--accent-ink);
 }
 
 .projects-quick-links a > svg {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .projects-section,
 .projects-section + .projects-banner {
-  margin-top: 12px;
+  margin-top: 16px;
 }
 
 .projects-local {
-  margin-top: 22px;
+  margin-top: 28px;
 }
 
 .projects-local h2 {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   font-size: 15px;
+  color: var(--v2-ink);
 }
 
 .projects-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+  gap: 16px;
 }
 
 .project-card-with-action {
@@ -276,23 +300,27 @@
   width: 100%;
   min-width: 0;
   height: 100%;
-  padding: 0;
+  padding: 8px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 0;
+  border-radius: 20px;
   background: var(--surface);
-  color: var(--text);
+  box-shadow: var(--v2-card-shadow);
+  color: var(--v2-ink);
   text-align: start;
+  transition: box-shadow .16s ease, transform .16s ease;
 }
 
 .projects-page .project-card:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--surface);
+  color: var(--v2-ink);
+  box-shadow: var(--v2-lift-shadow);
+  transform: translateY(-2px);
 }
 
 .projects-page .project-card.is-pending {
-  border-style: dashed;
+  outline: 1.5px dashed var(--border-strong);
+  outline-offset: -1.5px;
 }
 
 .project-thumb {
@@ -300,11 +328,21 @@
   display: grid;
   place-items: center;
   width: 100%;
-  aspect-ratio: 8 / 6;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
-  border-bottom: 1px solid var(--border);
-  background: linear-gradient(180deg, #344757, #293c4a);
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 42%, #ffffff 0%, var(--v2-canvas) 70%);
   color: var(--accent);
+}
+
+[data-theme='dark'] .project-thumb {
+  background: radial-gradient(ellipse at 50% 42%, #29434b 0%, var(--v2-canvas) 75%);
+}
+
+.project-thumb > svg {
+  width: 34px;
+  height: 34px;
+  opacity: .8;
 }
 
 .project-thumb img {
@@ -313,20 +351,26 @@
   height: 100%;
   padding: 10px;
   object-fit: contain;
+  transition: transform .2s ease;
+}
+
+.project-card:hover:not(:disabled) .project-thumb img {
+  transform: scale(1.03);
 }
 
 .project-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-height: 42px;
-  padding: 7px 10px;
+  padding: 8px 6px 2px;
 }
 
 .project-meta > svg {
   width: 16px;
   height: 16px;
+  flex: none;
   color: var(--accent);
 }
 
@@ -334,7 +378,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -349,39 +393,64 @@
 }
 
 .project-badge {
-  border-radius: 5px;
-  padding: 3px 6px;
-  background: #44392b;
-  color: #f7d6a3;
+  border-radius: 50px;
+  padding: 3px 10px;
+  background: var(--warn-bg);
+  color: var(--warn);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .project-card > .project-badge {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 16px;
+  left: 16px;
 }
 
 .projects-page .project-card-with-action > .project-quote-action {
   position: absolute;
-  right: 3px;
-  bottom: 2px;
+  right: 8px;
+  bottom: 6px;
   width: 36px;
-  min-height: 38px;
+  min-height: 36px;
   background: transparent;
-  border-color: transparent;
-  color: var(--accent);
+  box-shadow: none;
+  color: var(--accent-ink);
 }
 
 .project-card-with-action:has(> .project-quote-action) .project-meta {
-  padding-inline-end: 43px;
+  padding-inline-end: 40px;
+}
+
+/* ปุ่ม ••• บนการ์ด: วงกลมลอยมุมขวาบนของภาพย่อ */
+.project-card-with-action > .project-options {
+  inset: 14px 14px auto;
 }
 
 .projects-page .project-options .project-options-trigger {
   width: 34px;
   min-height: 34px;
-  border-radius: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--v2-ink);
+  box-shadow: var(--v2-card-shadow);
+}
+
+.projects-page .project-options .project-options-trigger:is(:hover, [aria-expanded='true']) {
+  background: var(--accent-weak);
+  color: var(--accent-ink);
+}
+
+.projects-page .project-options-popover {
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--v2-lift-shadow);
+}
+
+.projects-page .project-options-popover button {
+  border-radius: 10px;
 }
 
 .projects-hero-actions .project-options {
@@ -390,13 +459,20 @@
 }
 
 .projects-page .projects-hero-actions .project-options-trigger {
-  width: 38px;
-  min-height: 38px;
+  width: 40px;
+  min-height: 40px;
+  background: var(--v2-canvas);
+  box-shadow: none;
 }
 
 .projects-hero-actions .project-options-popover {
   inset-inline: 0 auto;
   width: 156px;
+}
+
+.projects-page .projects-hero-actions .project-quote-action {
+  background: var(--v2-canvas);
+  box-shadow: none;
 }
 
 .projects-page .project-options-popover button:not([aria-disabled='true']) {
@@ -414,36 +490,62 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 210px;
-  padding: 18px;
+  gap: 12px;
+  min-height: 220px;
+  padding: 20px;
   text-align: center;
   color: var(--text-2);
-  border: 1px dashed var(--border-strong);
-  border-radius: 12px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 20px;
   background: var(--surface);
 }
 
 .projects-empty h2 {
   margin: 0;
   font-size: 17px;
-  color: var(--text);
+  color: var(--v2-ink);
+}
+
+.projects-empty > button:not(.projects-accent-action) {
+  border: 1.5px solid var(--v2-ink);
+  border-radius: 50px;
+  background: transparent;
+  color: var(--v2-ink);
+  padding: 7px 18px;
+  font-weight: 600;
 }
 
 .projects-empty-icon {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  background: var(--surface-2);
-  color: var(--accent);
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--accent-weak);
+  color: var(--accent-ink);
 }
 
 .projects-more {
   display: flex;
   justify-content: center;
-  margin-top: 18px;
+  margin-top: 24px;
+}
+
+.projects-page .projects-more > button {
+  min-height: 40px;
+  padding: 8px 22px;
+  border: 1.5px solid var(--v2-ink);
+  border-radius: 50px;
+  background: transparent;
+  color: var(--v2-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.projects-page .projects-more > button:hover:not(:disabled) {
+  background: var(--v2-pill);
+  border-color: var(--v2-pill);
+  color: var(--v2-on-pill);
 }
 
 .projects-hero.is-skeleton {
@@ -455,9 +557,16 @@
   50% { opacity: .55; }
 }
 
+@media (max-width: 1100px) {
+  .projects-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 850px) {
   .projects-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
   }
 }
 
@@ -474,29 +583,44 @@
 
 @media (max-width: 480px) {
   .studio-content.projects-page {
-    padding-top: 14px;
+    padding-top: 16px;
   }
 
   .projects-page .studio-page-heading h1 {
     font-size: 20px;
   }
 
+  /* จอแคบ: ปุ่มหลักเหลือไอคอน */
+  .projects-page .projects-heading-label {
+    display: none;
+  }
+
+  .projects-page .studio-heading-actions .projects-accent-action {
+    width: 40px;
+    padding: 0;
+  }
+
   .projects-hero {
     grid-template-columns: minmax(142px, 1fr) minmax(0, 1fr);
-    min-height: 154px;
+    min-height: 160px;
+    padding: 6px;
   }
 
   .projects-hero-copy {
     padding: 10px;
-    gap: 4px;
+    gap: 6px;
   }
 
   .projects-hero-actions {
-    gap: 4px;
+    gap: 6px;
+  }
+
+  .projects-page .projects-pill-action {
+    padding-inline: 14px;
   }
 
   .projects-page .projects-hero-art {
-    padding: 7px;
+    padding: 8px;
   }
 
   .projects-hero-art img {
@@ -522,12 +646,25 @@
 
   .projects-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 10px;
+  }
+
+  .projects-page .project-card {
+    padding: 6px;
+    border-radius: 16px;
+  }
+
+  .project-thumb {
+    border-radius: 12px;
   }
 
   .project-meta {
-    padding-inline-start: 7px;
-    gap: 4px;
+    padding-inline-start: 4px;
+    gap: 6px;
+  }
+
+  .project-card-with-action > .project-options {
+    inset: 10px 10px auto;
   }
 }
 
@@ -549,11 +686,26 @@
     min-height: 44px;
   }
 
+  .projects-page :is(.projects-accent-action, .projects-pill-action) {
+    min-height: 44px;
+  }
+
   .project-meta {
     min-height: 48px;
   }
 
   .project-card-with-action:has(> .project-quote-action) .project-meta {
-    padding-inline-end: 50px;
+    padding-inline-end: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projects-page :is(.project-card, .projects-quick-links a, .project-thumb img, .projects-hero-art > *) {
+    transition: none;
+  }
+
+  .projects-page .project-card:hover:not(:disabled),
+  .projects-page .projects-quick-links a:hover {
+    transform: none;
   }
 }

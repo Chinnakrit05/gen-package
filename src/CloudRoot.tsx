@@ -6,6 +6,7 @@ import { Login } from './components/Login'
 import './app/studioShell.css'
 import './app/studioEntry.css'
 import { LoadingStage } from './components/LoadingBoundary'
+import { preloadableLazy } from './preloadableLazy'
 import { marketplaceSuppliersEnabled, type ClientConfig } from './config'
 import { LangCtx, loadLang } from './i18n'
 import { bootstrapSession, getMe } from './services/api/session'
@@ -30,7 +31,21 @@ import { SUPPLIER_INVITE_PATH, isSupplierInvitePath, readSupplierInviteFragment,
 const PricingPage = lazy(() => import('./components/PricingPage').then((m) => ({ default: m.PricingPage })))
 // โหลด chunk ของหน้าเมื่อ element ถูก render หลังผ่าน RequireSession — ไม่ใช้ route `lazy` ของ router
 // เพราะ router โหลด lazy ของทุก route ที่ match ก่อน guard (ลิงก์ /editor/:id ตอนยังไม่ login ดึง Editor 2 MB มาเปล่า ๆ)
-const ProjectsPage = lazy(() => import('./app/ProjectsPage').then((m) => ({ default: m.ProjectsPage })))
+const projectsPage = preloadableLazy(
+  () => import('./app/ProjectsPage').then((m) => m.ProjectsPage),
+  <LoadingStage title="กำลังเปิดงานของฉัน" message="กำลังโหลดรายการงาน…" />,
+)
+const ProjectsPage = projectsPage.Component
+// เปิดเข้าหน้ารายการงานโดยมี session ค้างอยู่แล้ว: เริ่มโหลด chunk หน้านี้พร้อม bootstrap (เดิมรอ bootstrap เสร็จก่อนค่อยขอ
+// ต่อคิวอีกรอบ) และมาถึงก่อน bootstrap เสร็จ → render ตรงไม่ผ่าน Suspense (preloadableLazy) — ไม่มี session = ไปหน้า login
+// จึงไม่โหลด; ไม่แตะ Editor (ห้าม preload Editor ตาม 1-A2)
+if (typeof window !== 'undefined' && /^\/(?:app(?:\/projects)?\/?)?$/.test(window.location.pathname)) {
+  try {
+    if (Object.keys(localStorage).some((key) => /^sb-.+-auth-token$/.test(key))) void projectsPage.preload().catch(() => undefined)
+  } catch {
+    // อ่าน storage ไม่ได้ก็โหลดตามปกติตอน render
+  }
+}
 const EditorRoute = lazy(() => import('./app/EditorRoute').then((m) => ({ default: m.EditorRoute })))
 const QuoteRequestListPage = lazy(() => import('./features/requests/QuoteRequestPages').then((m) => ({ default: m.QuoteRequestListPage })))
 const QuoteRequestNewPage = lazy(() => import('./features/requests/QuoteRequestPages').then((m) => ({ default: m.QuoteRequestNewPage })))
@@ -576,12 +591,13 @@ function SessionValue(props: {
     accessToken: props.accessToken,
     me,
     meStatus: meQuery.isPending ? 'loading' : meQuery.isError ? 'error' : 'ready',
+    listWorkspaceId: meQuery.isPending && stored ? stored : workspaceId,
     workspaceId,
     role,
     setWorkspaceId,
     refreshMembership,
     signOut: props.signOut,
-  }), [getAccessToken, me, meQuery.isError, meQuery.isPending, props.accessToken, props.apiBaseUrl, props.appUserId, props.personalWorkspaceId, props.signOut, refreshMembership, role, setWorkspaceId, workspaceId])
+  }), [getAccessToken, me, meQuery.isError, meQuery.isPending, props.accessToken, props.apiBaseUrl, props.appUserId, props.personalWorkspaceId, props.signOut, refreshMembership, role, setWorkspaceId, stored, workspaceId])
   return (
     <CloudSessionContext.Provider value={value}>
       <Outlet />

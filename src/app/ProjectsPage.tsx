@@ -53,12 +53,14 @@ export function ProjectsPage() {
     }
   }, [])
 
-  const queryKey = useMemo(() => projectsKey(appUserId, workspaceId), [appUserId, workspaceId])
+  // รายการงาน/ภาพย่อโหลดจาก listWorkspaceId (เริ่มพร้อม /me) — สิทธิ์แก้ไข/ลบยังอิง workspaceId + role ที่ /me ยืนยันแล้ว
+  const listWorkspaceId = session.listWorkspaceId
+  const queryKey = useMemo(() => projectsKey(appUserId, listWorkspaceId), [appUserId, listWorkspaceId])
   // gcTime 0: กลับมาหน้านี้ (เช่นออกจาก Editor) เริ่มหน้าแรกใหม่ ไม่ refetch ทุกหน้าที่เคยโหลด (R1)
   const projects = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam, signal }) => listProjects(session.apiBaseUrl, session.getAccessToken(), {
-      workspaceId,
+      workspaceId: listWorkspaceId,
       cursor: pageParam ?? undefined,
       limit: PROJECT_PAGE_SIZE,
     }, signal),
@@ -66,7 +68,6 @@ export function ProjectsPage() {
     // หน้าเปล่าถือว่าจบ แม้ server ยังคืน nextCursor
     getNextPageParam: (last) => (last.items.length > 0 ? last.nextCursor : null),
     gcTime: 0,
-    enabled: session.meStatus !== 'loading',
   })
   const items = useMemo(() => mergeProjectPages(projects.data?.pages ?? []), [projects.data])
   const refresh = useCallback(() => {
@@ -76,7 +77,7 @@ export function ProjectsPage() {
   const canCreate = session.role === 'owner' || session.role === 'editor'
   const showQuoteRequests = marketplaceSuppliersEnabled && session.meStatus === 'ready' && session.role === 'owner'
   const canMigrate = hasLegacySource && workspaceId === session.personalWorkspaceId && canCreate
-  const thumbs = useThumbnails(appUserId, workspaceId, items, session)
+  const thumbs = useThumbnails(appUserId, listWorkspaceId, items, session)
   const pending = useLocalPending(appUserId, workspaceId, canCreate)
   const offlineDrafts = online ? [] : pending.localDrafts.filter((draft) => !items.some((item) => item.id === draft.id))
   const mutationStore = useMemo(() => new IndexedDbProjectMutationStore(), [])
@@ -189,9 +190,9 @@ export function ProjectsPage() {
           {metadata && <p className="project-sub">{metadata}</p>}
           {awaitingSave && <span className="project-badge">รอส่ง</span>}
           <div className="projects-hero-actions">
-            <button type="button" className="projects-icon-action projects-accent-action" aria-label={`เปิดงาน ${item.name}`}
-              title="เปิดงาน" onClick={open} disabled={deleting}>
-              <ArrowUpRight size={18} aria-hidden="true" />
+            <button type="button" className="projects-pill-action" aria-label={`เปิดงาน ${item.name}`}
+              onClick={open} disabled={deleting}>
+              เปิดงาน <ArrowUpRight size={18} aria-hidden="true" />
             </button>
             {quote}
             {options}
@@ -235,9 +236,9 @@ export function ProjectsPage() {
           <RefreshCw size={17} aria-hidden="true" />
         </button>
         {canCreate && (
-          <button type="button" className="projects-icon-action projects-accent-action" aria-label="สร้างงานใหม่"
+          <button type="button" className="projects-accent-action" aria-label="สร้างงานใหม่"
             title="สร้างงานใหม่" onClick={create}>
-            <Plus size={20} aria-hidden="true" />
+            <Plus size={20} aria-hidden="true" /><span className="projects-heading-label">สร้างงานใหม่</span>
           </button>
         )}
       </>}

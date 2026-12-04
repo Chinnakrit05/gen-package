@@ -37,6 +37,34 @@ function boxSpecApi(env: Record<string, string | undefined>): Plugin {
   }
 }
 
+// build โหมด cloud: index.html ขอ chunk ของ CloudRoot (+ import แบบ static ของมันและ CSS) พร้อม entry เลย
+// เดิม entry ต้องโหลด+รันเสร็จก่อนค่อยเริ่มขอ CloudRoot (~350 KB) ต่อคิวอีกรอบ — ทุกหน้า cloud ต้องผ่าน CloudRoot อยู่แล้ว
+// (local-demo ไม่ใช้ CloudRoot จึงไม่ใส่); Editor ยังโหลดเมื่อเข้าใช้จริงเท่านั้น
+function preloadCloudRoot(enabled: boolean): Plugin {
+  return {
+    name: 'packit-preload-cloud-root',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        if (!enabled || !ctx.bundle) return html
+        const bundle = ctx.bundle
+        const root = Object.values(bundle).find((chunk) => chunk.type === 'chunk' && chunk.isDynamicEntry && chunk.moduleIds.some((id) => id.replaceAll('\\', '/').endsWith('/src/CloudRoot.tsx')))
+        if (!root || root.type !== 'chunk') return html
+        const entry = Object.values(bundle).find((chunk) => chunk.type === 'chunk' && chunk.isEntry)
+        const skip = new Set(entry && entry.type === 'chunk' ? [entry.fileName, ...entry.imports] : [])
+        const files = [root.fileName, ...root.imports].filter((file) => !skip.has(file))
+        const css = [...(root.viteMetadata?.importedCss ?? [])]
+        const tags = [
+          ...files.map((file) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `/${file}` }, injectTo: 'head' as const })),
+          ...css.map((file) => ({ tag: 'link', attrs: { rel: 'stylesheet', crossorigin: true, href: `/${file}` }, injectTo: 'head' as const })),
+        ]
+        return { html, tags }
+      },
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   // Explicit opt-in sandbox: ignore both .env files and inherited public keys.
   // Normal dev/build continue using the team's existing cloud configuration.
@@ -65,6 +93,7 @@ export default defineConfig(({ mode }) => {
         },
       },
       boxSpecApi(env),
+      preloadCloudRoot(env.VITE_APP_MODE?.trim() === 'cloud'),
     ],
     server: { port: 5173, strictPort: true },
   }

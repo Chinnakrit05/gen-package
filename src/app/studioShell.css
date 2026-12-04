@@ -98,76 +98,130 @@
 }
 @media (prefers-reduced-motion:reduce) {.studio-shell * {scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
+/* หน้าแบบย่อ (รายการงานของฉัน) — ทิศทางเดียวกับ Editor V2 (ผู้ใช้ขอ 4 ธ.ค. 2026): พื้น canvas #f3f4f7, การ์ดขาวมน 20,
+   ตัวอักษร ink #154049, accent เขียวน้ำทะเล, แถบบนขาวมนล่าง; โหมดมืดใช้ชุดสีเดียวกับ V2 ตาม `packit-theme` */
 .studio-shell-compact {
-  --studio-compact-mint: #a8d2cb;
-  --studio-compact-line: #384958;
-  --studio-compact-panel: #1e2b38;
-  background: #15202c;
-  color: #edf1f3;
+  --v2-paper: #fff;
+  --v2-canvas: #f3f4f7;
+  --v2-ink: #154049;
+  --v2-card-shadow: 0 3px 6px #15404914;
+  --v2-lift-shadow: 0 12px 26px #1540491f;
+  --v2-pill: #154049;
+  --v2-on-pill: #fff;
+  --bg: var(--v2-canvas); --bg-solid: var(--v2-canvas);
+  --surface: var(--v2-paper); --surface-solid: var(--v2-paper); --surface-2: #f3f6f7;
+  --text: var(--v2-ink); --text-2: #52717a; --text-3: #5f7f88;
+  --border: #dce8eb; --border-strong: #c3d6db;
+  --accent: #00a896; --accent-hover: #008b7c; --accent-ink: #00786c; --accent-weak: #e6f8f4; --accent-border: #a8e0d6;
+  --danger: #c23b45; --danger-bg: #fdeeef;
+  --warn: #8a5a1c; --warn-bg: #fbf0dc;
+  --shadow: var(--v2-lift-shadow); --shadow-sm: var(--v2-card-shadow);
+  background: var(--bg);
+  color: var(--text);
   padding-bottom: 0;
 }
+[data-theme='dark'] .studio-shell-compact {
+  --v2-paper: #203840;
+  --v2-canvas: #15282f;
+  --v2-ink: #e1f1f2;
+  --v2-card-shadow: 0 3px 8px #0000004d;
+  --v2-lift-shadow: 0 14px 30px #00000066;
+  --v2-pill: #7fd3c7;
+  --v2-on-pill: #10282e;
+  --surface-2: #29424a;
+  --text-2: #c0d8dc; --text-3: #93b0b8;
+  --border: #3a555d; --border-strong: #4f6e77;
+  --accent: #7fd3c7; --accent-hover: #9be0d6; --accent-ink: #7fd3c7; --accent-weak: #214d4a; --accent-border: #3f7f78;
+  --danger: #ffb3b9; --danger-bg: #4a2a31;
+  --warn: #f0c88a; --warn-bg: #3d3424;
+}
 .studio-shell-compact .studio-body {margin-left:0}
-.studio-shell-compact .studio-skip {background:#121b25;color:#edf1f3;border-color:var(--studio-compact-line)}
+.studio-shell-compact :is(button,a,input,select,textarea):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.studio-shell-compact .studio-skip {background:var(--surface);color:var(--text);border-color:var(--accent)}
 .studio-compact-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  min-height: 62px;
-  padding: 8px clamp(14px, 2vw, 32px);
-  background: #121b25;
-  border-bottom: 1px solid var(--studio-compact-line);
+  min-height: 64px;
+  padding: 8px clamp(14px, 2vw, 28px);
+  background: var(--v2-paper);
+  border-radius: 0 0 20px 20px;
+  box-shadow: 0 2px 5px #1540490c;
 }
-.studio-shell .studio-compact-header .studio-brand {gap:9px;color:#edf1f3}
-.studio-compact-header .studio-brand>span {width:auto;height:auto;background:none;color:var(--studio-compact-mint)}
-.studio-compact-header .studio-brand svg {width:17px;height:17px}
-.studio-compact-header .studio-brand strong {font-size:20px;letter-spacing:-.5px}
+.studio-shell .studio-compact-header .studio-brand {gap:12px;color:var(--v2-ink)}
+.studio-compact-header .studio-brand>span {width:auto;height:auto;background:none;border-radius:0}
+.studio-compact-header .studio-brand img {display:block;width:26px;height:auto}
+[data-theme='dark'] .studio-compact-header .studio-brand img {filter:brightness(0) invert(.9)}
+.studio-compact-header .studio-brand strong {font:700 20px/1.2 Prompt,'Noto Sans Thai',sans-serif;letter-spacing:-.5px}
 .studio-compact-header .studio-brand strong span {display:none}
 .studio-compact-nav {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 3px;
-  background: var(--studio-compact-panel);
-  border: 1px solid var(--studio-compact-line);
-  border-radius: 10px;
+  padding: 4px;
+  background: var(--v2-canvas);
+  border-radius: 50px;
 }
 .studio-shell .studio-compact-nav a {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 32px;
-  border-radius: 7px;
-  color: #bbc9d2;
+  width: 44px;
+  height: 36px;
+  border-radius: 50px;
+  color: var(--text-2);
   text-decoration: none;
+  transition: background-color .15s, color .15s;
 }
-.studio-shell .studio-compact-nav a:is(:hover,[aria-current=page]) {
-  background: #2a3c4a;
-  color: var(--studio-compact-mint);
-}
-.studio-shell .studio-compact-account {
+.studio-shell .studio-compact-nav a:hover {background:var(--accent-weak);color:var(--accent-ink)}
+.studio-shell .studio-compact-nav a[aria-current=page] {background:var(--v2-pill);color:var(--v2-on-pill)}
+.studio-compact-end {display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.studio-shell :is(.studio-compact-account,.studio-compact-theme) {
   display: grid;
   place-items: center;
-  justify-self: end;
-  width: 36px;
-  min-height: 36px;
+  width: 40px;
+  min-height: 40px;
   padding: 0;
-  border: 1px solid var(--studio-compact-line);
+  border: 0;
   border-radius: 50%;
-  background: #263644;
-  color: #edf1f3;
+  background: var(--v2-canvas);
+  color: var(--v2-ink);
 }
-.studio-shell .studio-compact-account:is(:hover,[aria-expanded=true]) {
-  background: #304757;
-  color: var(--studio-compact-mint);
-}
-.studio-shell-compact :is(.studio-compact-header a,.studio-compact-account):focus-visible {outline-color:var(--studio-compact-mint)}
-.studio-shell-compact .studio-drawer {inset:0 0 0 auto}
-.studio-shell-compact .studio-drawer .studio-role-switch {margin:12px 0 0;flex-wrap:wrap}
+.studio-shell :is(.studio-compact-account,.studio-compact-theme):is(:hover,[aria-expanded=true]) {background:var(--accent-weak);color:var(--accent-ink)}
+/* เมนูบัญชี (drawer) ใช้ token ชุดเดียวกับหน้า — เดิมขาวตายตัว */
+.studio-shell-compact .studio-drawer {inset:0 0 0 auto;background:var(--surface);color:var(--text);border-radius:20px 0 0 20px}
+.studio-shell-compact .studio-drawer-inner {background:var(--surface)}
+.studio-shell-compact .studio-drawer .studio-brand {color:var(--text)}
+.studio-shell-compact .studio-drawer .studio-brand>span {background:var(--accent-weak);color:var(--accent-ink)}
+.studio-shell-compact .studio-drawer .studio-sidebar-label {color:var(--text-3)}
+.studio-shell-compact .studio-drawer .studio-workspace-card {border-color:var(--border);border-radius:14px}
+.studio-shell-compact .studio-drawer .studio-workspace-avatar {background:var(--accent-weak);color:var(--accent-ink)}
+.studio-shell-compact .studio-drawer .studio-workspace-select select {background:var(--v2-canvas);border-color:var(--border);border-radius:10px}
+.studio-shell-compact .studio-drawer .studio-nav-item {color:var(--text-2);border-radius:12px}
+.studio-shell-compact .studio-drawer .studio-nav-item:hover {background:var(--accent-weak);color:var(--accent-ink)}
+.studio-shell-compact .studio-drawer .studio-nav-item.is-active {background:var(--accent-weak);color:var(--accent-ink)}
+.studio-shell-compact .studio-drawer .studio-role-switch {width:max-content;max-width:100%;margin:12px 0 0;flex-wrap:wrap;background:var(--v2-canvas);border-color:var(--border);border-radius:50px}
+.studio-shell-compact .studio-drawer .studio-role-switch a {color:var(--text-2);border-radius:50px}
+.studio-shell-compact .studio-drawer .studio-role-switch a[aria-current=page] {background:var(--v2-pill);color:var(--v2-on-pill);box-shadow:none}
 .studio-shell-compact .studio-drawer .studio-account {padding-top:0}
+.studio-shell-compact .studio-drawer .studio-avatar {background:var(--v2-pill);color:var(--v2-on-pill)}
+.studio-shell-compact .studio-drawer .studio-icon-button {color:var(--text-2)}
+.studio-shell-compact .studio-drawer .studio-icon-button:hover {background:var(--accent-weak);color:var(--accent-ink)}
+@media (max-width: 479px) {
+  .studio-compact-header {grid-template-columns:auto minmax(0,1fr) auto;gap:6px;min-height:58px}
+  .studio-compact-nav {justify-self:center}
+  .studio-shell .studio-compact-nav a {width:38px;height:34px}
+  .studio-compact-end {gap:6px}
+  .studio-shell :is(.studio-compact-account,.studio-compact-theme) {width:36px;min-height:36px}
+}
 @media (max-width: 379px) {
-  .studio-shell .studio-compact-header .studio-brand {gap:5px}
-  .studio-compact-header .studio-brand strong {font-size:16px}
+  .studio-shell .studio-compact-header .studio-brand {gap:6px}
+  .studio-compact-header .studio-brand strong {display:none}
   .studio-compact-nav {gap:2px}
-  .studio-shell .studio-compact-nav a {width:32px}
+}
+@media (pointer: coarse) {
+  .studio-shell :is(.studio-compact-account,.studio-compact-theme) {width:44px;min-height:44px}
 }

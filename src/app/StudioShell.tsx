@@ -1,7 +1,9 @@
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, NavLink, useLocation } from 'react-router'
-import { ArrowUpRight, Bell, Box, Building2, ChevronRight, Factory, Files, FileText, Layers3, LayoutGrid, LogOut, MessageCircle, Menu, ShieldCheck, Store, Truck, UserRound, Users, X } from 'lucide-react'
+import { ArrowUpRight, Bell, Box, Building2, ChevronRight, Factory, Files, FileText, Layers3, LayoutGrid, LogOut, MessageCircle, Menu, Moon, ShieldCheck, Store, Sun, Truck, UserRound, Users, X } from 'lucide-react'
+// โลโก้ของแถบบน Editor V2 (ไฟล์ SVG เล็ก ๆ จาก Figma — ไม่ดึงโค้ด Editor มาด้วย)
+import v2Logo from '../assets/editor-v2/06d2b.svg'
 import { CloudSessionContext, type CloudSessionValue } from './cloudSession'
 import { marketplaceSuppliersEnabled } from '../config'
 import { getAdminContext } from '../services/api/admin'
@@ -43,6 +45,26 @@ function PageHeading({ title, description, eyebrow, actions, compactNavigation }
   return <div className="studio-page-heading"><div>{(eyebrow || !compactNavigation) && <p className="studio-eyebrow">{eyebrow ?? 'PACKIT / WORKSPACE'}</p>}<h1>{title}</h1>{description && <p className="studio-page-description">{description}</p>}</div>{actions && <div className="studio-heading-actions">{actions}</div>}</div>
 }
 function StudioFooter() { return <footer className="studio-footer"><span>PackIt Marketplace</span><span>จากไอเดีย สู่บรรจุภัณฑ์ที่เป็นไปได้</span></footer> }
+
+// ธีมสว่าง/มืดชุดเดียวกับ Editor (localStorage `packit-theme` + data-theme บน <html> ที่ main.tsx ตั้งก่อน render)
+function ThemeToggle() {
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const toggle = () => {
+    const next = !dark
+    setDark(next)
+    if (next) document.documentElement.dataset.theme = 'dark'
+    else delete document.documentElement.dataset.theme
+    try {
+      localStorage.setItem('packit-theme', next ? 'dark' : 'light')
+    } catch {
+      // จำไม่ได้ก็ใช้ได้ในแท็บนี้
+    }
+  }
+  return <button type="button" className="studio-compact-theme" aria-pressed={dark} aria-label="สลับธีมสว่าง/มืด"
+    title={dark ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'} onClick={toggle}>
+    {dark ? <Sun size={18} strokeWidth={1.7} aria-hidden="true" /> : <Moon size={18} strokeWidth={1.7} aria-hidden="true" />}
+  </button>
+}
 
 function CompactNavigation({ items, activeTo }: { items: StudioNavItem[]; activeTo?: string }) {
   return <nav className="studio-compact-nav" aria-label="เมนูด่วน">
@@ -132,11 +154,14 @@ function AuthenticatedStudioShell({ session, ...props }: StudioShellProps & { se
     }} onClose={() => { setDrawerOpen(false); menuButton.current?.focus() }} onClick={(event) => { if (event.target === event.currentTarget) closeDrawer() }}><div className="studio-drawer-inner">{navigation(true)}</div></dialog>
     <div className="studio-body">
       {compactNav ? <header className="studio-compact-header">
-        <StudioBrand />
+        <Link className="studio-brand" to="/app/projects" aria-label="PackIt หน้าหลัก"><span><img src={v2Logo} alt="" /></span><strong>PackIt</strong></Link>
         <CompactNavigation items={compactNav} activeTo={props.navigationContext?.activeTo} />
-        <button ref={menuButton} className="studio-compact-account" type="button" aria-label="เมนูบัญชี" title="เมนูบัญชี" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
-          <UserRound size={18} strokeWidth={1.7} aria-hidden="true" />
-        </button>
+        <div className="studio-compact-end">
+          <ThemeToggle />
+          <button ref={menuButton} className="studio-compact-account" type="button" aria-label="เมนูบัญชี" title="เมนูบัญชี" aria-haspopup="dialog" aria-controls={drawerId} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
+            <UserRound size={18} strokeWidth={1.7} aria-hidden="true" />
+          </button>
+        </div>
       </header> : <header className="studio-topbar"><button ref={menuButton} type="button" className="studio-icon-button studio-menu" aria-label="เปิดเมนู" aria-controls={drawerId} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}><Menu size={21} /></button><div className="studio-breadcrumb"><span>Workspace</span><ChevronRight size={13} aria-hidden="true" /><strong>{roleLabel}</strong></div>{roleSwitch()}<div className="studio-topbar-end">{role === 'supplier' && <Link className="studio-icon-button" to="/factory/onboarding#supplier-notifications" aria-label="การแจ้งเตือน"><Bell size={19} /></Link>}<span className="studio-avatar" aria-label={name}>{name.slice(0, 1)}</span></div></header>}
       <main id="studio-main" className={`studio-content ${props.className ?? ''}`} tabIndex={-1}><PageHeading {...props} eyebrow={eyebrow} />{props.children}</main>{!isCompact && <StudioFooter />}
     </div>

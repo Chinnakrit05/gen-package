@@ -17,6 +17,10 @@ export interface CloudSessionValue {
   accessToken: string
   me: MeData | null
   meStatus: MeStatus
+  // workspace ที่หน้ารายการงานโหลดได้ทันทีโดยไม่รอ /me: ระหว่าง /me ยังไม่ตอบ = workspace ที่จำไว้ (ยังไม่จำ = personal)
+  // แล้วกลับเป็น workspaceId เมื่อ /me ตอบ — server ตรวจสิทธิ์สมาชิกทุกคำขออยู่แล้ว ถ้าหลุดสมาชิกไปแล้วคำขอแรกล้ม
+  // แล้วสลับเป็น personal เอง; ห้ามใช้ตัดสินสิทธิ์/บทบาท (ผู้ใช้แจ้งหน้าโหลดช้า 4 ธ.ค. 2026)
+  listWorkspaceId: string
   workspaceId: string
   role: WorkspaceRole | null
   setWorkspaceId(workspaceId: string): void

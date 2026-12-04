@@ -13,10 +13,15 @@ import { Login } from './components/Login'
 import { LoadingBoundary, LoadingStage } from './components/LoadingBoundary'
 import { ClientConfigError, loadClientConfig } from './config'
 import { getCloudStartupVariant } from './services/auth/startupLoading'
+import { preloadableLazy } from './preloadableLazy'
 import './shell.css'
 
 const AUTH_KEY = 'packit-auth'
-const CloudRoot = lazy(() => import('./CloudRoot').then((module) => ({ default: module.CloudRoot })))
+const cloudRoot = preloadableLazy(
+  () => import('./CloudRoot').then((module) => module.CloudRoot),
+  <LoadingStage title="กำลังตรวจสอบบัญชี" message="กำลังเตรียมพื้นที่ทำงานของคุณ…" />,
+)
+const CloudRoot = cloudRoot.Component
 // ตัวแอป (App + blueprint + template ทั้งหมด + โค้ดส่งออก) โหลดแยกเมื่อเข้าใช้งานจริงเท่านั้น
 // ไม่ preload จากหน้า login — การโหลดล่วงหน้าทำให้ lazy boundary ไม่มีผล (ROUTES-PHASE-1.md 1-A2)
 const App = lazy(() => import('./App'))
@@ -91,8 +96,18 @@ function StartupMessage({ title, message }: { title: string; message: string }) 
   )
 }
 
-createRoot(document.getElementById('root')!).render(
+const render = () => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Root />
   </StrictMode>,
 )
+// cloud: index.html ขอ chunk CloudRoot คู่กับ entry อยู่แล้ว (modulepreload ใน vite.config) — รอให้มาถึงก่อน render ครั้งแรก
+// (ปกติไม่กี่สิบ มส.) จะได้ไม่ผ่าน Suspense ที่ค้าง fallback ≥ 300 มส.; เน็ตช้าเกินเพดานก็ render หน้าโหลดตามเดิม
+if (clientConfig.value?.mode === 'cloud') {
+  void Promise.race([
+    cloudRoot.preload().catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, 800)),
+  ]).then(render)
+} else {
+  render()
+}

@@ -10,6 +10,14 @@
   CSS ของหน้าเบาอยู่ `src/shell.css` (entry) ส่วน Editor อยู่ `src/app.css` + ฟอนต์ออกแบบ `src/editorFonts.ts` (import จาก App);
   `/editor/new` = create intent (IndexedDB `packit-editor-intents`) และทุกทางออกของ Editor ผ่าน `leaveEditor`;
   ตรวจ browser ด้วย fixture: `scripts/marketplace/cloud-fixture.mjs` (session ปลอม + API จำลองจาก `docs/marketplace/fixtures/phase-1.json` — ไม่ใช่ integration)
+- ความเร็วเปิดหน้ารายการงาน (4 ธ.ค. 2026, การ์ดแรก ~1.65 → ~1.18 วิ ที่ RTT 60 มส./API 250 มส.): (1) plugin `preloadCloudRoot` ใน vite.config
+  (build ที่ `VITE_APP_MODE=cloud` เท่านั้น) ใส่ modulepreload ของ chunk CloudRoot + CSS ลง index.html; (2) `preloadableLazy` (`src/preloadableLazy.tsx`)
+  แทน `React.lazy` ที่ CloudRoot (main.tsx รอ chunk ≤ 800 มส. ก่อน render แรก) และ ProjectsPage (preload ตอนมี session ค้าง) — React ค้าง fallback
+  ของ Suspense ≥ 300 มส. แม้ chunk มาแล้ว จึงห้ามผ่าน Suspense เมื่อโหลดล่วงหน้าไว้; (3) `CloudSessionValue.listWorkspaceId` ให้รายการงาน/ภาพย่อ
+  ยิงพร้อม /me (workspace ที่จำไว้ — server ตรวจสิทธิ์เอง) ส่วนสิทธิ์แก้ไข/ลบ/บทบาทยังรอ /me
+- หน้ารายการงาน (`.studio-shell-compact` ใน studioShell.css + projects.css) สไตล์เดียวกับ Editor V2 (ผู้ใช้ขอ 4 ธ.ค. 2026): token `--v2-*`
+  (canvas #f3f4f7 / การ์ดขาวมน 20 ไม่มีเส้นขอบ เงา `--v2-card-shadow` / ink #154049 / ปุ่มหลักแคปซูล `--v2-pill`) + โหมดมืดชุดสี V2 ตาม
+  `packit-theme` (ปุ่มสลับธีม `ThemeToggle` บนแถบบน ใช้ localStorage/data-theme เดียวกับ Editor); โลโก้แถบบน = `assets/editor-v2/06d2b.svg`
 
 Web app สร้างบรรจุภัณฑ์แบบ parametric: ผู้ใช้เลือกวัสดุ+ขนาด (หรือพิมพ์ prompt ให้ AI ตั้งค่าให้) → ระบบ gen dieline (blueprint การพับ, SVG หน่วย mm สเกล 1:1) พร้อมพับเป็น 3D ให้ดู UI เป็นภาษาไทย
 
