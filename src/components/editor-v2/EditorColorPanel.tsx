@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { createPortal } from 'react-dom'
 import { Minus, Plus, X } from 'lucide-react'
 import { GRADIENT_MAX_STOPS, gradColorAt, gradCss, gradKind, gradStops, gradWithKind, gradWithStops, type GradientDef, type GradientStop } from '../../core/artwork'
+import { gradKey } from '../../core/designColors'
 import { useT } from '../../i18n'
 import { imgSectionDefaultIconPlusStateNormal } from './assets'
 import './editor-color-panel.css'
@@ -30,10 +31,29 @@ export interface EditorColorPanelProps {
   controls?: ReactNode
   swatchTitle?: string
   // สีที่ใช้อยู่บนแบบทั้งหมด (แผงที่มี ✕) — แสดงต่อจากปุ่มดูดสีแทนสีที่บันทึกไว้ ลำดับตามที่ส่งมา (designPalette sort 'order': สีพื้น แล้วชิ้นตามลำดับที่ใส่) ไม่ยกสีที่เลือกขึ้นหน้า (ผู้ใช้ขอ 4 ธ.ค. 2026)
-  colors?: string[]
+  // รายการเป็นไล่สีได้ (GradientDef = วงไล่สี กดแล้วใช้ไล่สีชุดนั้น — โชว์เฉพาะแผงที่มี onGradientChange; ผู้ใช้ขอ 4 ธ.ค. 2026)
+  colors?: (string | GradientDef)[]
 }
 
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value))
+
+// วงสีที่ใช้อยู่บนแบบ: สีทึบไม่ซ้ำ + ไล่สีไม่ซ้ำ (เทียบด้วย gradKey) คงลำดับที่ส่งมา; ไม่มี onGradientChange (เช่น สีเส้นขอบ) = ซ่อนไล่สี
+function usedSwatches(colors: (string | GradientDef)[], withGrads: boolean): (string | { key: string; grad: GradientDef })[] {
+  const seen = new Set<string>()
+  const out: (string | { key: string; grad: GradientDef })[] = []
+  for (const c of colors) {
+    if (typeof c === 'string') {
+      const hex = normalizeHex(c)
+      if (hex && !seen.has(hex)) { seen.add(hex); out.push(hex) }
+    } else if (withGrads) {
+      const key = gradKey(c)
+      if (!seen.has(key)) { seen.add(key); out.push({ key, grad: c }) }
+    }
+  }
+  return out
+}
+
+const gradTitle = (g: GradientDef) => gradStops(g).map(st => st.color.toUpperCase()).join(' → ')
 
 function normalizeHex(value: string | null): string | null {
   const hex = value?.trim().replace(/^#/, '') ?? ''
@@ -149,7 +169,8 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
   const hue = hsv.saturation === 0 || hsv.brightness === 0 ? lastHue : hsv.hue
   const cmyk = cmykFromHex(activeHex)
   const panelTitle = title ?? t('สีพื้น', 'Fill color')
-  const visibleColors = colors ? [...new Set(colors.map(normalizeHex).filter((color): color is string => color !== null))] : [...new Set([...(normalizeHex(value) ? [normalizeHex(value)!] : []), ...palette.map(normalizeHex).filter((color): color is string => color !== null)])].slice(0, maxSwatches)
+  const currentGradKey = gradient ? gradKey(gradient) : null
+  const visibleColors: (string | { key: string; grad: GradientDef })[] = colors ? usedSwatches(colors, !!onGradientChange) : [...new Set([...(normalizeHex(value) ? [normalizeHex(value)!] : []), ...palette.map(normalizeHex).filter((color): color is string => color !== null)])].slice(0, maxSwatches)
 
   const changeColor = (hex: string) => {
     dirtyColor.current = hex
@@ -274,7 +295,9 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
       <button ref={trigger} type="button" className="v2-cp-swatch v2-cp-add" aria-label={t('เลือกสีเพิ่มเติม', 'More colors')} title={t('เลือกสีเพิ่มเติม', 'More colors')} aria-haspopup="dialog" aria-controls={id} aria-expanded={open} disabled={disabled} onClick={() => open ? close() : setOpen(true)}><img src={imgSectionDefaultIconPlusStateNormal} alt="" /></button>
       {onClear && <button type="button" className="v2-cp-swatch v2-cp-clear" aria-label={t('ไม่มีสี', 'No color')} title={t('ไม่มีสี', 'No color')} aria-pressed={!value || value === 'none'} disabled={disabled} onClick={onClear} />}
       <button type="button" className="v2-cp-swatch v2-cp-pipette" aria-label={t('ดูดสีจากหน้าจอ', 'Pick a color')} title={t('ดูดสีจากหน้าจอ', 'Pick a color')} disabled={disabled} onClick={() => void pickFromScreen()}><PipetteIcon /></button>
-      {visibleColors.map(color => <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === color} disabled={disabled} onClick={() => onChange(color)} />)}
+      {visibleColors.map(color => typeof color !== 'string'
+        ? <button key={color.key} type="button" className="v2-cp-swatch v2-cp-grad-swatch" style={{ background: gradCss(color.grad) }} aria-label={t('ใช้ไล่สีนี้', 'Use this gradient')} title={gradTitle(color.grad)} aria-pressed={currentGradKey === color.key} disabled={disabled} onClick={() => onGradientChange?.(color.grad)} />
+        : <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === color} disabled={disabled} onClick={() => onChange(color)} />)}
     </div>
     {suggested && suggested.length > 0 && <>
       <h4 className="v2-cp-sub">{t('สีแนะนำ', 'Suggested colors')}</h4>

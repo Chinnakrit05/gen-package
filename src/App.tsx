@@ -2632,7 +2632,8 @@ export default function App({
   }
 
   // สีที่ใช้อยู่บนแบบ (แผงสี V2 แสดงต่อจากปุ่มดูดสี) — สูตรเดียวกับชุดสีในใบสเปก ไม่รวมสีฝาภาชนะ (อยู่แค่ภาพ 3D ไม่อยู่บนแบบ)
-  const usedColors = useMemo(() => designPalette({ decos, fillColor, fillImage, fillGrad, sort: 'order' }).colors.map((c) => c.hex.toLowerCase()), [decos, fillColor, fillImage, fillGrad])
+  // + ไล่สีที่ใช้อยู่เป็นวงไล่สีในแถวเดียวกันตามลำดับที่พบ (`paints`; กดแล้วใช้ไล่สีชุดนั้น — ผู้ใช้ขอ 4 ธ.ค. 2026)
+  const usedColors = useMemo(() => designPalette({ decos, fillColor, fillImage, fillGrad, sort: 'order' }).paints, [decos, fillColor, fillImage, fillGrad])
 
   // ปิด popup 3D ด้วย Esc
   useEffect(() => {

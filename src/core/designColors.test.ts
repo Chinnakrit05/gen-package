@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { designPalette, hexToCmyk, normHex, svgDataUrlColors } from './designColors'
+import { designPalette, gradKey, hexToCmyk, normHex, svgDataUrlColors } from './designColors'
 import { assemblePDF } from './specSheet'
 import type { Deco } from './artwork'
 
@@ -73,6 +73,27 @@ describe('ชุดสีในงานออกแบบ', () => {
     const decos = [shape({ id: 'a', fill: '#111111' }), shape({ id: 'b', fill: '#222222' }), text({ id: 'c', color: '#222222' })]
     expect(designPalette({ fillColor: '#eeeeee', decos }).colors.map((c) => c.hex)).toEqual(['#222222', '#EEEEEE', '#111111'])
     expect(designPalette({ fillColor: '#eeeeee', decos, sort: 'order' }).colors.map((c) => c.hex)).toEqual(['#EEEEEE', '#111111', '#222222'])
+  })
+
+  it('paints: สีทึบ + ไล่สี (ชุดละรายการ) ตามลำดับที่พบ ไม่ซ้ำ — จุดสีไล่สีไม่แยกเป็นสีทึบ', () => {
+    const g1 = { from: '#ff0000', to: '#0000ff', angle: 0 }
+    const g2 = { from: '#FF0000', to: '#0000FF', angle: 360 } // หน้าตาเดียวกับ g1
+    const g3 = { from: '#ff0000', to: '#0000ff', angle: 0, kind: 'diamond' as const }
+    const decos = [shape({ id: 'a', fill: '#111111', grad: g1 }), shape({ id: 'b', fill: '#222222' }), text({ id: 'c', color: '#000', grad: g2 }), shape({ id: 'd', fill: '#333', grad: g3 }), shape({ id: 'e', fill: '#0000ff' })]
+    const { paints } = designPalette({ fillColor: '#eeeeee', decos, sort: 'order' })
+    expect(paints).toEqual(['#EEEEEE', g1, '#222222', g3, '#0000FF'])
+    // ไล่สีพื้นแพ็กเกจ = วงไล่สีแทนสีพื้นทึบ
+    const bg = { from: '#eeeeee', to: '#123456', angle: 90 }
+    expect(designPalette({ fillColor: '#eeeeee', fillGrad: bg, decos: [], sort: 'order' }).paints).toEqual([bg])
+  })
+
+  it('gradKey: เทียบชนิด/มุม/จุดสี — radial/diamond ไม่สนมุม, ความทึบต่างกัน = คนละชุด', () => {
+    const base = { from: '#ff0000', to: '#00ff00', angle: 45 }
+    expect(gradKey(base)).toBe(gradKey({ ...base, angle: 405, from: '#F00' }))
+    expect(gradKey(base)).not.toBe(gradKey({ ...base, angle: 90 }))
+    expect(gradKey({ ...base, radial: true })).toBe(gradKey({ ...base, radial: true, angle: 10 }))
+    expect(gradKey({ ...base, kind: 'diamond' })).not.toBe(gradKey({ ...base, radial: true }))
+    expect(gradKey({ ...base, stops: [{ color: '#ff0000', at: 0, alpha: 0.5 }, { color: '#00ff00', at: 1 }] })).not.toBe(gradKey(base))
   })
 
   it('อ่านสีจาก SVG data URL ทั้ง base64 และ URI-encoded', () => {

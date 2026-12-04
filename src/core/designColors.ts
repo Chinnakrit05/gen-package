@@ -2,7 +2,7 @@
 // ใช้ได้ทุกชนิดงาน (กล่อง/ภาชนะ/ถุง/สติกเกอร์/นามบัตร) และทุกที่มา (ผู้ใช้ตั้งเอง หรือ AI วางให้) เพราะอ่านจากลายในงานตรง ๆ:
 // สีพื้น · ข้อความ (ตัว/ขอบ/ไล่สี/เอฟเฟกต์) · รูปทรง · เส้นวาดเอง · ตารางโภชนาการ · ลายไลบรารี · รูป SVG (อ่านสีจากไฟล์) ·
 // สีฝาภาชนะ (ภาพ 3D); ชิ้นฟอยล์ไม่พิมพ์ CMYK จึงแยกเป็นรายการงานพิมพ์พิเศษ; รูป raster นับจำนวน (สีในรูปไม่แจกแจง)
-import { gradStops, type Deco, type FillImage, type GradientDef, type TextEl } from './artwork'
+import { gradKind, gradStops, type Deco, type FillImage, type GradientDef, type TextEl } from './artwork'
 import { finishDef, isFoil } from './finish'
 import { TEXT_FX_KINDS, resolveTextFx, textFxAutoColor } from './textFx'
 
@@ -18,6 +18,17 @@ export interface DesignPalette {
   colors: DesignColor[]
   foils: { name: string; spot: string; count: number }[] // ชิ้นฟอยล์ (ไม่พิมพ์หมึก)
   rasterImages: number // รูปภาพ raster (สีตามรูป — ไม่แจกแจง)
+  // สีทึบ (#RRGGBB) และไล่สี (ทั้งชุด 1 รายการ) ตามลำดับที่พบ ไม่ซ้ำ — วงสีในแผงสี V2 (ผู้ใช้ขอ 4 ธ.ค. 2026):
+  // จุดสีของไล่สีไม่แยกเป็นวงสีทึบ (เว้นแต่ใช้เป็นสีทึบที่อื่นด้วย), สีพื้นแพ็กเกจที่เป็นไล่สีนับเป็นไล่สี
+  paints: (string | GradientDef)[]
+}
+
+// กุญแจเทียบไล่สีที่ "หน้าตาเหมือนกัน" — ชนิด + มุม (เฉพาะชนิดที่ใช้มุม) + จุดสีหลังตรึงปลาย
+export function gradKey(g: GradientDef): string {
+  const kind = gradKind(g)
+  const angle = kind === 'linear' || kind === 'angular' ? Math.round(((g.angle % 360) + 360) % 360) : 0
+  const stops = gradStops(g).map((st) => `${normHex(st.color) ?? st.color}@${Math.round(st.at * 1000)}${st.alpha !== undefined && st.alpha < 1 ? `/${Math.round(st.alpha * 100)}` : ''}`)
+  return `${kind}:${angle}:${stops.join(',')}`
 }
 
 export interface DesignColorInput {
@@ -104,17 +115,32 @@ export function designPalette(input: DesignColorInput): DesignPalette {
     c.count++
     if (!c.uses.includes(use)) c.uses.push(use)
   }
+  const paints: (string | GradientDef)[] = []
+  const paintKeys = new Set<string>()
+  const paint = (key: string, p: string | GradientDef) => {
+    if (paintKeys.has(key)) return
+    paintKeys.add(key)
+    paints.push(p)
+  }
+  const solid = (raw: string | null | undefined, use: string) => {
+    add(raw, use)
+    const hex = normHex(raw)
+    if (hex) paint(hex, hex)
+  }
   const grad = (g: GradientDef | undefined, use: string) => {
     if (!g) return
     for (const st of gradStops(g)) add(st.color, `${use} (ไล่สี)`)
+    paint(gradKey(g), g)
   }
 
-  add(input.fillColor, 'สีพื้นแพ็กเกจ')
-  if (input.fillGrad) for (const st of gradStops(input.fillGrad)) add(st.color, 'สีพื้นแพ็กเกจ (ไล่สี)')
+  if (input.fillGrad) {
+    add(input.fillColor, 'สีพื้นแพ็กเกจ') // = จุดแรกของไล่สี
+    grad(input.fillGrad, 'สีพื้นแพ็กเกจ')
+  } else solid(input.fillColor, 'สีพื้นแพ็กเกจ')
   let rasterImages = 0
   if (input.fillImage) {
     const svg = svgDataUrlColors(input.fillImage.src)
-    if (svg.length) svg.forEach((h) => add(h, 'รูปพื้น (SVG)'))
+    if (svg.length) svg.forEach((h) => solid(h, 'รูปพื้น (SVG)'))
     else rasterImages++
   }
 
@@ -132,43 +158,43 @@ export function designPalette(input: DesignColorInput): DesignPalette {
     if (e.type === 'text') {
       const who = label || `ข้อความ "${clip(e.text)}"`
       if (e.grad) grad(e.grad, who)
-      else add(e.color, who)
-      if (e.strokeColor && (e.strokeW ?? 0) > 0) add(e.strokeColor, `${who} (ขอบ)`)
-      textFx(e, who, add)
+      else solid(e.color, who)
+      if (e.strokeColor && (e.strokeW ?? 0) > 0) solid(e.strokeColor, `${who} (ขอบ)`)
+      textFx(e, who, solid)
     } else if (e.type === 'shape') {
       const who = label || `รูปทรง${SHAPE_TH[e.shape] ?? ''}`
       if (e.shape !== 'line') {
         if (e.grad) grad(e.grad, who)
-        else if (e.fill !== 'none') add(e.fill, who)
+        else if (e.fill !== 'none') solid(e.fill, who)
       }
-      if (e.stroke !== 'none' && e.strokeW > 0) add(e.stroke, e.shape === 'line' ? who : `${who} (เส้นขอบ)`)
+      if (e.stroke !== 'none' && e.strokeW > 0) solid(e.stroke, e.shape === 'line' ? who : `${who} (เส้นขอบ)`)
     } else if (e.type === 'path') {
       const who = label || 'เส้นวาดเอง'
       if (e.closed) {
         if (e.grad) grad(e.grad, who)
-        else if (e.fill !== 'none') add(e.fill, who)
+        else if (e.fill !== 'none') solid(e.fill, who)
       }
-      if (e.stroke !== 'none' && e.strokeW > 0) add(e.stroke, `${who} (เส้น)`)
+      if (e.stroke !== 'none' && e.strokeW > 0) solid(e.stroke, `${who} (เส้น)`)
     } else if (e.type === 'nutrition') {
       const who = label || 'ตารางโภชนาการ'
-      add(e.ink ?? '#000000', who)
-      if (e.paper !== false) add('#FFFFFF', `${who} (พื้น)`)
+      solid(e.ink ?? '#000000', who)
+      if (e.paper !== false) solid('#FFFFFF', `${who} (พื้น)`)
     } else if (e.type === 'image') {
       const who = label || (e.preset ? 'ลายจากคลัง' : 'รูป SVG')
       if (e.preset && e.presetColor) {
-        add(e.presetColor, who)
+        solid(e.presetColor, who)
         continue
       }
       const svg = svgDataUrlColors(e.src)
-      if (svg.length) svg.forEach((h) => add(h, who))
+      if (svg.length) svg.forEach((h) => solid(h, who))
       else rasterImages++
     }
   }
-  add(input.capColor, 'สีฝา (ภาพ 3D เท่านั้น)')
+  solid(input.capColor, 'สีฝา (ภาพ 3D เท่านั้น)')
 
   const found = [...map.values()]
   const colors = input.sort === 'order' ? found : found.sort((a, b) => b.count - a.count)
-  return { colors, foils: [...foilCount.values()], rasterImages }
+  return { colors, foils: [...foilCount.values()], rasterImages, paints }
 }
 
 // สีของเอฟเฟกต์ข้อความ (สีว่าง = อัตโนมัติจากสีตัวอักษร ตามที่ตัววาดใช้จริง)
