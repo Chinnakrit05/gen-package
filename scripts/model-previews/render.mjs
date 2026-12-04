@@ -14,11 +14,14 @@ const OUT = 'src/assets/editor-v2/previews'
 const core = await import(pathToFileURL(path.resolve('tmp/showcase/core.mjs')).href)
 
 // id ต้องตรงกับ ModelOption.id ใน App (กล่อง = id template, หลอด = tube, ถุง = pouch-<รูปแบบ>)
-// กล่องพับ/กล่องไปรษณีย์/ขวด ใช้ภาพจาก Figma อยู่แล้ว; นามบัตร (แผ่นขาวแบนหันหน้ากล้อง แทบมองไม่เห็นบนพื้นขาว) ใช้ไอคอน Figma
+// กล่องพับ/กล่องไปรษณีย์/ขวด ใช้ภาพจาก Figma อยู่แล้ว
+// นามบัตร: แผ่นขาวบางหันหน้ากล้องตรง ๆ แทบมองไม่เห็นบนพื้นขาว → `orbit` ลากหมุนกล้อง (พิกเซลจอ dx, dy) ให้เห็นเฉียงเป็นแผ่นมีความหนา
 const targets = [
-  ...core.TEMPLATES.filter((tp) => !['tuck-end', 'mailer', 'card'].includes(tp.id)).map((tp) => ({
+  ...core.TEMPLATES.filter((tp) => !['tuck-end', 'mailer'].includes(tp.id)).map((tp) => ({
     id: tp.id,
     target: { template: tp.id, materialId: tp.id === 'card' ? core.DEFAULT_CARD_MAT : tp.id === 'sticker' ? 'sticker-vinyl' : 'carton-300' },
+    orbit: tp.id === 'card' ? { dx: Number(process.env.CARD_DX ?? -35), dy: Number(process.env.CARD_DY ?? 5) } : undefined,
+    edge: tp.id === 'card', // แผ่นขาวเรียบไม่มีเส้นไดคัทแบบสติกเกอร์ → ใส่ขอบ ink บางรอบเงาชิ้นให้แยกจากพื้นขาว
   })),
   { id: 'tube', target: { template: 'tuck-end', materialId: 'tube-laminate' } },
   ...core.POUCH_STYLES.map((s) => ({ id: `pouch-${s.id}`, target: { template: 'tuck-end', materialId: 'pouch-foil', pouchStyle: s.id } })),
@@ -28,7 +31,7 @@ const todo = only.length ? targets.filter((t) => only.includes(t.id)) : targets
 
 const browser = await chromium.launch({ executablePath: CHROME, headless: true })
 await mkdir(OUT, { recursive: true })
-for (const { id, target } of todo) {
+for (const { id, target, orbit, edge } of todo) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 })
   await ctx.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext
@@ -49,8 +52,21 @@ for (const { id, target } of todo) {
   await page.reload({ waitUntil: 'networkidle' })
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(3000) // texture/วัสดุโหลด + กล้องจัดระยะเสร็จ
+  if (orbit) {
+    const box = await page.evaluate(() => {
+      const viewers = [...document.querySelectorAll('canvas')].filter((el) => !el.closest('.thumb-stage') && el.getContext('webgl2'))
+      viewers.sort((p, q) => q.width * q.height - p.width * p.height)
+      const r = viewers[0].getBoundingClientRect()
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    })
+    await page.mouse.move(box.x, box.y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + orbit.dx, box.y + orbit.dy, { steps: 12 })
+    await page.mouse.up()
+    await page.waitForTimeout(1500) // damping ของ OrbitControls หยุดนิ่ง
+  }
   // วางกึ่งกลางพื้นขาว: โมเดลกินไม่เกิน 72% ของกรอบ (ภาพ Figma เดิมเว้นขอบใกล้เคียงนี้)
-  const dataUrl = await page.evaluate(async () => {
+  const dataUrl = await page.evaluate(async (edge) => {
     const viewers = [...document.querySelectorAll('canvas')].filter((el) => !el.closest('.thumb-stage') && el.getContext('webgl2'))
     viewers.sort((p, q) => q.width * q.height - p.width * p.height)
     const img = viewers[0]
@@ -92,9 +108,25 @@ for (const { id, target } of todo) {
     o.imageSmoothingQuality = 'high'
     // เงานุ่มใต้ชิ้น ให้ขอบชิ้นสีอ่อนไม่กลืนพื้นขาวของการ์ด
     o.filter = 'drop-shadow(0 5px 7px rgba(21, 64, 73, 0.14))'
-    o.drawImage(c, x0, y0, sw, sh, (W - sw * k) / 2, (H - sh * k) / 2, sw * k, sh * k)
+    const dx = (W - sw * k) / 2, dy = (H - sh * k) / 2
+    if (edge) {
+      // เงาชิ้นสี ink วางเหลื่อม ±1 px รอบทิศใต้ภาพ = เส้นขอบบาง (เงานุ่มยังอยู่จาก filter)
+      const sil = document.createElement('canvas')
+      sil.width = sw
+      sil.height = sh
+      const sg = sil.getContext('2d')
+      sg.drawImage(c, x0, y0, sw, sh, 0, 0, sw, sh)
+      sg.globalCompositeOperation = 'source-in'
+      sg.fillStyle = 'rgba(21, 64, 73, 0.55)'
+      sg.fillRect(0, 0, sw, sh)
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) {
+        o.drawImage(sil, 0, 0, sw, sh, dx + ox, dy + oy, sw * k, sh * k)
+      }
+      o.filter = 'none'
+    }
+    o.drawImage(c, x0, y0, sw, sh, dx, dy, sw * k, sh * k)
     return out.toDataURL('image/webp', 0.88)
-  })
+  }, !!edge)
   await writeFile(path.join(OUT, `${id}.webp`), Buffer.from(dataUrl.split(',')[1], 'base64'))
   console.log('✓', id)
   await ctx.close()
