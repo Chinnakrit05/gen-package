@@ -1752,7 +1752,7 @@ export const DielineSVG = memo(function DielineSVG({
           </button>
           {editable && onMultiSelectToggle && <>
             <span className="v2-view-tools-sep" />
-            <button type="button" aria-pressed={multiSelectOn ?? multiSelect} title={t('เลือกหลายรายการ', 'Multiple selection')}
+            <button type="button" className="v2-view-tools-multi" aria-pressed={multiSelectOn ?? multiSelect} title={t('เลือกหลายรายการ', 'Multiple selection')}
               aria-label={t('โหมดเลือกหลายรายการ', 'Multiple selection mode')} onClick={onMultiSelectToggle}>
               <SquareDashed aria-hidden />
             </button>

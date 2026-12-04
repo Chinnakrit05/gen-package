@@ -187,11 +187,13 @@
 .editor-v2 .v2-toolbar .v2-opacity { height: 24px; background: linear-gradient(90deg, #15404988, #ffffff22), url('../../assets/editor-v2/4a32d.png') center / cover; }
 .editor-v2 .v2-toolbar .v2-toolbar-label { flex-basis: auto; width: auto; padding: 0 2px; white-space: nowrap; font-weight: 600; }
 .v2-selection-count { white-space: nowrap; font-size: 12px; }
-/* โหมดเลือกหลายรายการ: การ์ดใต้แถบเครื่องมือ ชิดขวา — ขั้นเลือก "เลือกหลายรายการ N ชิ้น · ยืนยัน",
-   ขั้นจัดการ "N องค์ประกอบ · จัดกลุ่ม · เสร็จสิ้น" (ดีไซน์ผู้ใช้ 5 ธ.ค. 2026); ยังไม่เลือกชิ้น = การ์ดเดี่ยวมุมขวาบน */
-.v2-multi-card { position: absolute; top: calc(100% + 8px); right: 0; z-index: 19; display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 44px; padding: 0 6px 0 16px; border-radius: 16px; background: var(--v2-paper); box-shadow: 0 3px 6px #15404933; color: var(--v2-ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
-.v2-multi-solo .v2-multi-card { position: static; }
-.editor-v2 .v2-multi-card .v2-multi-confirm { display: inline-flex; align-items: center; flex: none; width: auto; height: 32px; min-height: 32px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent); box-shadow: none; color: #fff; font-size: 14px; font-weight: 700; }
+/* โหมดเลือกหลายรายการ: การ์ดกึ่งกลางใต้แถบเครื่องมือ — ขั้นเลือก "เลือกหลายรายการ N ชิ้น | ยืนยัน",
+   ขั้นจัดการ "N องค์ประกอบ | จัดกลุ่ม · เสร็จสิ้น" (ดีไซน์ผู้ใช้ 5 ธ.ค. 2026); ยังไม่เลือกชิ้น = การ์ดเดี่ยวกึ่งกลางแถวบน */
+.v2-multi-card { position: absolute; top: calc(100% + 8px); left: 50%; z-index: 19; display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 40px; padding: 0 5px 0 14px; border-radius: 14px; background: var(--v2-paper); box-shadow: 0 3px 6px #15404933; color: var(--v2-ink); font-size: 14px; font-weight: 700; white-space: nowrap; transform: translateX(-50%); }
+.v2-multi-divider { width: 1px; height: 22px; background: color-mix(in srgb, var(--v2-ink) 28%, transparent); }
+.editor-v2 .v2-multi-solo { left: 190px; right: 52px; display: flex; justify-content: center; pointer-events: none; }
+.v2-multi-solo .v2-multi-card { position: static; transform: none; pointer-events: auto; }
+.editor-v2 .v2-multi-card .v2-multi-confirm { display: inline-flex; align-items: center; flex: none; width: auto; height: 30px; min-height: 30px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--accent); box-shadow: none; color: #fff; font-size: 14px; font-weight: 700; }
 .editor-v2 .v2-multi-card .v2-multi-confirm:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 .editor-v2 .v2-multi-card .v2-multi-group { display: grid; place-items: center; flex: none; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--v2-ink); }
 .editor-v2 .v2-multi-card .v2-multi-group:hover:not(:disabled), .editor-v2 .v2-multi-card .v2-multi-group[aria-pressed='true'] { background: var(--accent-weak); }
@@ -269,6 +271,9 @@
 .editor-v2 .v2-view-tools-list button { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: none; color: var(--v2-ink); box-shadow: none; cursor: pointer; }
 .editor-v2 .v2-view-tools-list button svg { width: 20px; height: 20px; stroke-width: 1.75; }
 .editor-v2 .v2-view-tools-list button:hover, .editor-v2 .v2-view-tools-list button[aria-pressed='true'] { background: var(--accent-weak); }
+/* ปุ่มเลือกหลายรายการตอนอยู่ในโหมด เข้มกว่าสถานะกดของปุ่มอื่น (ผู้ใช้ขอ 5 ธ.ค. 2026) */
+.editor-v2 .v2-view-tools-list .v2-view-tools-multi[aria-pressed='true'] { background: #bfe9e2; color: #00695e; }
+[data-theme='dark'] .editor-v2 .v2-view-tools-list .v2-view-tools-multi[aria-pressed='true'] { background: #2f6f68; color: #e1f6f2; }
 .v2-view-tools-sep { width: 24px; height: 1px; margin: 2px 0; background: var(--border); }
 .editor-v2 .v2-view-tools-list .v2-view-tools-switch { width: 40px; height: 28px; margin-top: 4px; }
 .v2-view-tools-switch span { position: relative; width: 28px; height: 16px; border-radius: 8px; background: #b4c4c9; transition: background .15s; }

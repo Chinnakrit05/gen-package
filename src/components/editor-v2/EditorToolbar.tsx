@@ -88,9 +88,11 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
       title={multiMode === 'pick' ? (finePointer ? t('คลิกชิ้นเพื่อเพิ่ม/เอาออก', 'Click items to add or remove') : t('แตะชิ้นเพื่อเพิ่ม/เอาออก', 'Tap items to add or remove')) : undefined}>
       {multiMode === 'pick' ? <>
         <span className="v2-multi-count">{t('เลือกหลายรายการ', 'Multi-select')} {t(`${count} ชิ้น`, `${count} items`)}</span>
+        <span className="v2-multi-divider" aria-hidden="true" />
         <button type="button" className="v2-multi-confirm" disabled={disabled} onClick={onMultiConfirm}>{t('ยืนยัน', 'Confirm')}</button>
       </> : <>
         <span className="v2-multi-count">{t(`${count} องค์ประกอบ`, `${count} elements`)}</span>
+        <span className="v2-multi-divider" aria-hidden="true" />
         {grouped
           ? <button type="button" className="v2-multi-group" aria-pressed="true" aria-label={t('แยกกลุ่ม', 'Ungroup')} title={t('แยกกลุ่ม', 'Ungroup')} disabled={disabled} onClick={onUngroup}><Ungroup size={20} strokeWidth={1.8} aria-hidden="true" /></button>
           : <button type="button" className="v2-multi-group" aria-label={t('จัดกลุ่ม', 'Group')} title={t('จัดกลุ่ม', 'Group')} disabled={disabled || count < 2} onClick={onGroup}><Group size={20} strokeWidth={1.8} aria-hidden="true" /></button>}
