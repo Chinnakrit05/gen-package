@@ -8009,6 +8009,7 @@ export default function App({
                   onSelectMany: selectMany,
                   onGroupTransform: transformGroupSel,
                   multiSelect: multiMode,
+                  onMultiSelectToggle: () => setMultiMode((v) => !v),
                   onMove: moveDeco,
                   onRotate: rotateDeco,
                   onResize: resizeDeco,

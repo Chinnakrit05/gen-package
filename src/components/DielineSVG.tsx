@@ -1,7 +1,7 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
-import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler } from 'lucide-react'
+import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
 import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
@@ -469,6 +469,7 @@ export const DielineSVG = memo(function DielineSVG({
   onSelectMany,
   onGroupTransform,
   multiSelect = false,
+  onMultiSelectToggle,
   guideKey,
   darkMarks = false,
   onMove,
@@ -516,6 +517,8 @@ export const DielineSVG = memo(function DielineSVG({
   // โหมดมืด (V2): พื้น canvas เข้ม → เส้น/ตัวเลขของแบบ (ไม่ใช่ลาย) กลับความสว่างเป็นตรงข้าม คงเฉดสีเดิม
   darkMarks?: boolean
   multiSelect?: boolean // โหมดเลือกหลายรายการ (ทัช/iPad): แตะชิ้น = เพิ่ม/เอาออก, แตะที่ว่างไม่ยกเลิกการเลือก
+  // ปุ่มสลับโหมดเลือกหลายรายการในแท่งเครื่องมือมุมมอง V2 — ทุกอุปกรณ์ (คอม/มือถือ/iPad; ผู้ใช้ขอ 4 ธ.ค. 2026)
+  onMultiSelectToggle?: () => void
   onMove?: (id: string, x: number, y: number) => void
   onRotate?: (id: string, deg: number) => void
   // anchor = มุมที่ตรึงไว้ (เครื่องหมายจากกึ่งกลาง) ให้ผู้รับวางชิ้นใหม่ได้เมื่อขนาดจริงไม่เท่ากรอบที่ขอ
@@ -1745,6 +1748,13 @@ export const DielineSVG = memo(function DielineSVG({
             onClick={() => setRot((r) => (r + 90) % 360)}>
             <RotateCcwSquare aria-hidden />
           </button>
+          {editable && onMultiSelectToggle && <>
+            <span className="v2-view-tools-sep" />
+            <button type="button" aria-pressed={multiSelect} title={t('เลือกหลายรายการ', 'Multiple selection')}
+              aria-label={t('โหมดเลือกหลายรายการ', 'Multiple selection mode')} onClick={onMultiSelectToggle}>
+              <SquareDashed aria-hidden />
+            </button>
+          </>}
           <span className="v2-view-tools-sep" />
           <button type="button" aria-pressed={showGrid} title={t('กริด','Grid')} aria-label={t('เปิด-ปิดกริด', 'Toggle grid')} onClick={() => setShowGrid((g) => !g)}>
             <Grid3x3 aria-hidden />
