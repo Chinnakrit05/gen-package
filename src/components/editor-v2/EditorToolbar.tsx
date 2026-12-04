@@ -5,6 +5,21 @@ import { LETTER_SPACING_RANGE } from '../../core/textFx'
 import { useT } from '../../i18n'
 import * as assets from './assets'
 
+// เมาส์ (คอม) — query เดียวกับ CSS ที่ซ่อนปุ่มเลือกหลายรายการบนทัช; ฟังการเปลี่ยน (จอทัชที่ต่อเมาส์)
+const FINE_POINTER = '(hover: hover) and (pointer: fine)'
+function useFinePointer(): boolean {
+  const [fine, setFine] = useState(() => typeof matchMedia === 'function' && matchMedia(FINE_POINTER).matches)
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return
+    const mq = matchMedia(FINE_POINTER)
+    const on = () => setFine(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return fine
+}
+
 interface Props {
   selected: Deco | undefined
   backgroundColor: string | null
@@ -73,12 +88,14 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape) }
   }, [popover])
   useEffect(() => { setPopover(null) }, [selected?.id, selected?.locked, disabled, multiMode])
+  const finePointer = useFinePointer()
   if (multiMode) {
     const few = disabled || count < 2 // เมนูคำสั่งใช้ได้เมื่อเลือกตั้งแต่ 2 ชิ้น
     return (
       <div ref={root} className="v2-toolbar v2-multi-bar" role="toolbar" aria-label={t('เลือกหลายรายการ', 'Multi-select')}>
         <span className="v2-multi-title">{t('เลือกหลายรายการ', 'Multi-select')} · <b>{t(`${count} ชิ้น`, `${count} items`)}</b></span>
-        <span className="v2-multi-hint">{t('แตะชิ้นเพื่อเพิ่ม/เอาออก', 'Tap items to add or remove')}</span>
+        {/* คอมขึ้น "คลิก" ทัชขึ้น "แตะ" (ผู้ใช้ขอ 5 ธ.ค. 2026) */}
+        <span className="v2-multi-hint">{finePointer ? t('คลิกชิ้นเพื่อเพิ่ม/เอาออก', 'Click items to add or remove') : t('แตะชิ้นเพื่อเพิ่ม/เอาออก', 'Tap items to add or remove')}</span>
         <span className="v2-toolbar-divider" />
         {grouped ? (
           <button type="button" className="v2-multi-act" aria-label={t('แยกกลุ่ม', 'Ungroup')} title={t('แยกกลุ่ม', 'Ungroup')} disabled={disabled} onClick={onUngroup}><b className="v2-multi-glyph" aria-hidden="true">⊟</b><span>{t('แยกกลุ่ม', 'Ungroup')}</span></button>
