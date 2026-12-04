@@ -7,7 +7,8 @@
   min-height: 0;
 }
 
-.editor-v2 .panels.show3d .viewer-main .v2-model-fold {
+.editor-v2 .panels.show3d .viewer-main .v2-model-fold,
+.editor-v2 .viewer-pip.expanded .v2-model-fold {
   min-height: 62px;
   gap: 16px;
   padding: 12px;
@@ -15,6 +16,17 @@
   border-radius: 50px;
   background: radial-gradient(ellipse at left, #126063, #154049 78%);
   box-shadow: 0 4px 7px #02c39a40;
+}
+
+/* มุมมอง 3D ที่ขยายจากจอเล็ก: พื้นสีพื้นที่ทำงาน (ฉาก 3D โปร่งใส) ให้การ์ดขนาด/แสงสีขาวเด่นแบบแท็บโมเดล; แถบพับลอยในกรอบ ไม่ชิดขอบ */
+.editor-v2 .viewer-pip.expanded {
+  background: var(--v2-canvas);
+}
+.editor-v2 .viewer-pip.expanded .pip-bar {
+  background: var(--v2-paper);
+}
+.editor-v2 .viewer-pip.expanded .v2-model-fold {
+  margin: 8px 12px 0;
 }
 
 .editor-v2 .v2-model-fold .fold-play {
@@ -325,7 +337,8 @@
 }
 
 @media (max-width: 600px) {
-  .editor-v2 .panels.show3d .viewer-main .v2-model-fold {
+  .editor-v2 .panels.show3d .viewer-main .v2-model-fold,
+  .editor-v2 .viewer-pip.expanded .v2-model-fold {
     min-height: 52px;
     gap: 7px;
     padding: 8px;
