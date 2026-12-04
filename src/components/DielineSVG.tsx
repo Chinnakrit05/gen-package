@@ -1211,6 +1211,9 @@ export const DielineSVG = memo(function DielineSVG({
         for (const id of ids) {
           const el = svgRef.current?.querySelector<SVGGElement>(`g.deco[data-id="${CSS.escape(id)}"]`)
           if (el) els.push({ el, orig: el.getAttribute('transform') ?? '' })
+          // กรอบเลือก/มือจับอยู่ชั้นบนสุดแยกจากตัวชิ้น — เลื่อนตามไปด้วย
+          const hd = svgRef.current?.querySelector<SVGGElement>(`g.deco-handles[data-id="${CSS.escape(id)}"]`)
+          if (hd) els.push({ el: hd, orig: hd.getAttribute('transform') ?? '' })
         }
         // กรอบรวมของชุดที่เลือกเลื่อนตามไปพร้อมกัน (ไม่งั้นค้างที่เดิมจนปล่อยเมาส์ เพราะคำนวณจาก decos ที่ยังไม่ commit)
         if (ids.length > 1) {
@@ -1907,11 +1910,6 @@ export const DielineSVG = memo(function DielineSVG({
         const h = elH(d)
         const c = elCenter(d)
         const sel = selectedIds.includes(d.id)
-        // ก้านหมุน/กากบาทลบ โชว์เฉพาะตอนเลือกชิ้นเดียว — โหมดเลือกหลายรายการ (ขั้นเลือก) ขยับ/ย่อ/หมุนไม่ได้ จึงไม่มีมือจับ
-        const single = sel && selectedIds.length === 1 && !multiSelect
-        const handleY = d.y - hpx(ROT_GAP_PX) // ก้านหมุนเหนือกล่อง (ระยะคงที่บนจอ)
-        // พื้นที่กดของมุมหดลงเมื่อกล่องเล็กบนจอ (≥ ขนาดที่เห็น) — เหลือที่ให้มือจับกลางขอบของข้อความบรรทัดเดียว
-        const cornerHitPx = Math.min(HANDLE_HIT_PX, Math.max(HANDLE_PX + 1, (Math.min(w, h) * (pxPerMm || 1)) / 4))
         return (
           <g
             key={d.id}
@@ -1964,7 +1962,22 @@ export const DielineSVG = memo(function DielineSVG({
             {d.type === 'image' && cropId !== d.id && lowResDpi?.has(d.id) && (
               <LowResBadge x={d.x} y={d.y} fs={badgeFs} text={`⚠ ${lowResDpi.get(d.id)} dpi`} />
             )}
-            {sel && cropId !== d.id && (
+          </g>
+        )
+      })}
+      {/* กรอบเลือก + มือจับ (หมุน/ย่อขยาย/ลบ/จุดเส้น) เป็นชั้นบนสุดแยกจากตัวชิ้น — ไม่งั้นชิ้นที่อยู่เลเยอร์บนกว่าบังมือจับ
+          (ผู้ใช้แจ้ง 5 ธ.ค. 2026); transform เดียวกับชิ้น และลากย้ายเลื่อนตามผ่าน dragPreview (g.deco-handles[data-id]) */}
+      {decos.filter((d) => !d.hidden && selectedIds.includes(d.id) && cropId !== d.id).map((d) => {
+        const w = elW(d)
+        const h = elH(d)
+        const c = elCenter(d)
+        // ก้านหมุน/กากบาทลบ โชว์เฉพาะตอนเลือกชิ้นเดียว — โหมดเลือกหลายรายการ (ขั้นเลือก) ขยับ/ย่อ/หมุนไม่ได้ จึงไม่มีมือจับ
+        const single = selectedIds.length === 1 && !multiSelect
+        const handleY = d.y - hpx(ROT_GAP_PX) // ก้านหมุนเหนือกล่อง (ระยะคงที่บนจอ)
+        // พื้นที่กดของมุมหดลงเมื่อกล่องเล็กบนจอ (≥ ขนาดที่เห็น) — เหลือที่ให้มือจับกลางขอบของข้อความบรรทัดเดียว
+        const cornerHitPx = Math.min(HANDLE_HIT_PX, Math.max(HANDLE_PX + 1, (Math.min(w, h) * (pxPerMm || 1)) / 4))
+        return (
+          <g key={d.id} data-id={d.id} className="deco-handles" transform={`rotate(${d.rot} ${c.x} ${c.y})`}>
               <>
                 <rect
                   x={d.x}
@@ -1976,7 +1989,8 @@ export const DielineSVG = memo(function DielineSVG({
                   strokeWidth={1}
                   strokeDasharray="4 3"
                   vectorEffect="non-scaling-stroke"
-                />
+                pointerEvents="none"
+                  />
                 {editable && single && !d.locked && (
                   <g className="rot-handle" onPointerDown={(e) => startRotate(e, d)}>
                     <line
@@ -2109,7 +2123,6 @@ export const DielineSVG = memo(function DielineSVG({
                     )
                   })}
               </>
-            )}
           </g>
         )
       })}
