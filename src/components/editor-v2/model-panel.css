@@ -100,16 +100,53 @@
   flex: none;
 }
 
+/* แถบหมวดเลื่อนแนวนอน: เห็นทีละ 4 ช่องเท่าเดิม ที่เหลือ (นามบัตร/สติกเกอร์) เลื่อนเข้ามา — แถบเลื่อนบางใต้ช่องตามดีไซน์ (4 ธ.ค. 2026);
+   padding ล่าง/ข้างกันเงาของช่องที่เลือกถูกตัดโดย overflow */
 .v2-model-filters {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
   gap: 12px;
+  margin: -4px -4px 0;
+  padding: 4px 4px 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff var(--model-control);
+}
+
+.v2-model-filters::-webkit-scrollbar {
+  height: 4px;
+}
+
+.v2-model-filters::-webkit-scrollbar-track {
+  border-radius: 4px;
+  background: var(--model-control);
+}
+
+.v2-model-filters::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+[data-theme='dark'] .v2-model-filters {
+  scrollbar-color: #5d848c #ffffff14;
+}
+
+[data-theme='dark'] .v2-model-filters::-webkit-scrollbar-track {
+  background: #ffffff14;
+}
+
+[data-theme='dark'] .v2-model-filters::-webkit-scrollbar-thumb {
+  background: #5d848c;
 }
 
 .v2-model-panel .v2-model-filters button {
   display: grid;
   place-items: center;
+  flex: 0 0 calc((100% - 36px) / 4);
   min-width: 0;
+  scroll-snap-align: start;
   height: 38px;
   padding: 0;
   border: 0;

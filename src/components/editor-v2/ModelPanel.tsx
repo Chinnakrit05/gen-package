@@ -1,10 +1,10 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useT } from '../../i18n'
 import { modelTypeAssets } from './modelAssets'
 import './model-panel.css'
 
 export type ModelTab = 'type' | 'material' | 'size'
-export type ModelFilter = 'box' | 'vessel' | 'flexible' | 'other'
+export type ModelFilter = 'box' | 'vessel' | 'flexible' | 'card' | 'sticker'
 
 export interface ModelOption {
   id: string
@@ -44,7 +44,25 @@ export function ModelPanel({ tab, onTab, options, material, size, onNext, disabl
     { id: 'box', label: t('กล่อง', 'Boxes'), image: modelTypeAssets.box },
     { id: 'vessel', label: t('ขวดและภาชนะ', 'Bottles and vessels'), image: modelTypeAssets.vessel },
     { id: 'flexible', label: t('ถุงและหลอด', 'Pouches and tubes'), image: modelTypeAssets.tube },
+    { id: 'card', label: t('นามบัตร', 'Business cards'), image: modelTypeAssets.card },
+    { id: 'sticker', label: t('สติกเกอร์', 'Stickers'), image: modelTypeAssets.sticker },
   ] as const
+  // แถบหมวดเลื่อนซ้าย-ขวาได้ (เห็นทีละ 4 ช่อง — ผู้ใช้ขอ 4 ธ.ค. 2026): ล้อเมาส์แนวตั้งเลื่อนแนวนอน, หมวดที่เลือกเลื่อนเข้ามาในกรอบ
+  const filtersRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const strip = filtersRef.current
+    if (!strip) return
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaX) >= Math.abs(event.deltaY) || strip.scrollWidth <= strip.clientWidth) return
+      event.preventDefault()
+      strip.scrollLeft += event.deltaY
+    }
+    strip.addEventListener('wheel', onWheel, { passive: false })
+    return () => strip.removeEventListener('wheel', onWheel)
+  }, [tab])
+  useEffect(() => {
+    filtersRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [filter, tab])
 
   const search = query.trim().toLocaleLowerCase()
   const visibleOptions = options.filter((option) => {
@@ -108,7 +126,7 @@ export function ModelPanel({ tab, onTab, options, material, size, onNext, disabl
                   />
                   <img src={modelTypeAssets.search} alt="" />
                 </label>
-                <div className="v2-model-filters" role="group" aria-label={t('หมวดรูปแบบภาชนะ', 'Package categories')}>
+                <div ref={filtersRef} className="v2-model-filters" role="group" aria-label={t('หมวดรูปแบบภาชนะ', 'Package categories')}>
                   {filters.map(({ id: key, label, image }) => (
                     <button
                       key={key}

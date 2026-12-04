@@ -4205,7 +4205,7 @@ export default function App({
       : tp.id === 'mailer' ? t('ส่งของและชุดของฝาก', 'Shipping and gift sets') : t(tp.detail, tp.detailEn)
     return {
       id: tp.id, title, detail, searchText: `${t(tp.nameTh, tp.nameEn)} ${t(tp.detail, tp.detailEn)}`, selected, image, icon,
-      category: tp.id === 'card' || tp.id === 'sticker' ? 'other' : 'box',
+      category: tp.id === 'card' ? 'card' : tp.id === 'sticker' ? 'sticker' : 'box',
       onSelect: () => selectModelOption({
         template: tp.id,
         materialId: tp.id === 'card' ? DEFAULT_CARD_MAT : tp.id === 'sticker' ? 'sticker-vinyl' : 'carton-300',
