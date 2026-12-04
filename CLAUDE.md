@@ -17,7 +17,7 @@
   ยิงพร้อม /me (workspace ที่จำไว้ — server ตรวจสิทธิ์เอง) ส่วนสิทธิ์แก้ไข/ลบ/บทบาทยังรอ /me
 - หน้ารายการงาน (`.studio-shell-compact` ใน studioShell.css + projects.css) สไตล์เดียวกับ Editor V2 (ผู้ใช้ขอ 4 ธ.ค. 2026): token `--v2-*`
   (canvas #f3f4f7 / การ์ดขาวมน 20 ไม่มีเส้นขอบ เงา `--v2-card-shadow` / ink #154049 / ปุ่มหลักแคปซูล `--v2-pill`) + โหมดมืดชุดสี V2 ตาม
-  `packit-theme` (ปุ่มสลับธีม `ThemeToggle` บนแถบบน ใช้ localStorage/data-theme เดียวกับ Editor); โลโก้แถบบน = `assets/editor-v2/06d2b.svg`
+  `packit-theme` (ปุ่มสลับธีม `ThemeToggle` บนแถบบน ใช้ localStorage/data-theme เดียวกับ Editor); โลโก้แถบบน = `assets/editor-v2/06d2b.svg`; แถบบนชิดบน/ซ้าย/ขวา มุมเหลี่ยม + เส้นคั่นล่าง (ต่างจากแถบบน Editor ที่มนล่าง — ผู้ใช้แจ้งดูลอย 4 ธ.ค. 2026)
 
 Web app สร้างบรรจุภัณฑ์แบบ parametric: ผู้ใช้เลือกวัสดุ+ขนาด (หรือพิมพ์ prompt ให้ AI ตั้งค่าให้) → ระบบ gen dieline (blueprint การพับ, SVG หน่วย mm สเกล 1:1) พร้อมพับเป็น 3D ให้ดู UI เป็นภาษาไทย
 

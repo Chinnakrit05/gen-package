@@ -99,7 +99,7 @@
 @media (prefers-reduced-motion:reduce) {.studio-shell * {scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
 /* หน้าแบบย่อ (รายการงานของฉัน) — ทิศทางเดียวกับ Editor V2 (ผู้ใช้ขอ 4 ธ.ค. 2026): พื้น canvas #f3f4f7, การ์ดขาวมน 20,
-   ตัวอักษร ink #154049, accent เขียวน้ำทะเล, แถบบนขาวมนล่าง; โหมดมืดใช้ชุดสีเดียวกับ V2 ตาม `packit-theme` */
+   ตัวอักษร ink #154049, accent เขียวน้ำทะเล, แถบบนขาวเต็มกว้างชิดขอบ (ไม่มนล่าง); โหมดมืดใช้ชุดสีเดียวกับ V2 ตาม `packit-theme` */
 .studio-shell-compact {
   --v2-paper: #fff;
   --v2-canvas: #f3f4f7;
@@ -149,8 +149,10 @@
   min-height: 64px;
   padding: 8px clamp(14px, 2vw, 28px);
   background: var(--v2-paper);
-  border-radius: 0 0 20px 20px;
-  box-shadow: 0 2px 5px #1540490c;
+  /* ชิดบน/ซ้าย/ขวาเต็มแถบ ไม่มีมุมมนล่าง (ผู้ใช้แจ้งแถบดูลอยไม่ชิดขอบ 4 ธ.ค. 2026) — เส้นคั่นบาง + เงาจาง */
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 2px 6px #1540490a;
 }
 .studio-shell .studio-compact-header .studio-brand {gap:12px;color:var(--v2-ink)}
 .studio-compact-header .studio-brand>span {width:auto;height:auto;background:none;border-radius:0}
