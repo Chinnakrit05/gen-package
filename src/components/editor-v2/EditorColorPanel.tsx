@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
-import type { GradientDef } from '../../core/artwork'
+import { Minus, Plus, X } from 'lucide-react'
+import { GRADIENT_MAX_STOPS, gradColorAt, gradCss, gradStops, gradWithStops, type GradientDef, type GradientStop } from '../../core/artwork'
 import { useT } from '../../i18n'
 import { imgSectionDefaultIconPlusStateNormal } from './assets'
 import './editor-color-panel.css'
@@ -96,24 +96,41 @@ function NumericField({ label, value, onCommit, disabled, suffix = '%', max = 10
   }} /><span>{suffix}</span></label>
 }
 
-function GradientColorField({ label, value, endpoint, onChange }: { label: string; value: string; endpoint: 'from' | 'to'; onChange(value: string): void }) {
+// แถวจุดสีของการ์ดไล่สี (ดีไซน์ผู้ใช้ 4 ธ.ค. 2026): สี (กดเปิดตัวเลือกสีของเบราว์เซอร์) · HEX · ความทึบ % · −
+function GradientStopRow({ stop, index, selected, canRemove, onSelect, onColor, onAlpha, onRemove }: { stop: GradientStop; index: number; selected: boolean; canRemove: boolean; onSelect(): void; onColor(hex: string): void; onAlpha(alpha: number): void; onRemove(): void }) {
+  const t = useT()
   const [draft, setDraft] = useState<string | null>(null)
   const cancelled = useRef(false)
-  return <label className="v2-cp-gradient-color" data-endpoint={endpoint}><input type="color" aria-label={label} value={value} onChange={event => onChange(event.target.value)} /><input aria-label={`${label} HEX`} spellCheck={false} autoComplete="off" value={draft ?? value} onChange={event => setDraft(event.target.value)} onBlur={() => {
-    const hex = normalizeHex(draft)
-    if (!cancelled.current && hex) onChange(hex)
-    cancelled.current = false
-    setDraft(null)
-  }} onKeyDown={event => {
-    if (event.key === 'Enter') event.currentTarget.blur()
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelled.current = true; event.currentTarget.blur() }
-  }} /></label>
+  const label = `${t('จุดสี', 'Color stop')} ${index + 1}`
+  const alpha = stop.alpha ?? 1
+  return <div className={`v2-cp-stop-row${selected ? ' is-selected' : ''}`} data-stop={index} onFocus={onSelect} onPointerDown={onSelect}>
+    <label className="v2-cp-stop-swatch" title={label}><span style={{ backgroundColor: stop.color, opacity: alpha }} /><input type="color" aria-label={label} value={stop.color} onChange={event => onColor(event.target.value)} /></label>
+    <input className="v2-cp-stop-hex" aria-label={`${label} HEX`} spellCheck={false} autoComplete="off" maxLength={7} value={draft ?? stop.color.toUpperCase()} onChange={event => setDraft(event.target.value)} onBlur={() => {
+      const hex = normalizeHex(draft)
+      if (!cancelled.current && hex) onColor(hex)
+      cancelled.current = false
+      setDraft(null)
+    }} onKeyDown={event => {
+      if (event.key === 'Enter') event.currentTarget.blur()
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelled.current = true; event.currentTarget.blur() }
+    }} />
+    <NumericField label="" value={alpha * 100} onCommit={percent => onAlpha(percent / 100)} />
+    <button type="button" className="v2-cp-stop-remove" aria-label={`${t('ลบ', 'Remove')} ${label}`} title={t('ลบจุดสี', 'Remove stop')} disabled={!canRemove} onClick={onRemove}><Minus size={16} aria-hidden="true" /></button>
+  </div>
 }
+
+// ตัวอย่างสไตล์ไล่สีในช่อง Style — Angular/Diamond ยังไม่รองรับในตัววาด (SVG ไม่มี conic) จึงปิดไว้
+const GRADIENT_STYLES = [
+  { id: 'linear', th: 'เส้นตรง', en: 'Linear', css: (list: string) => `linear-gradient(90deg, ${list})` },
+  { id: 'radial', th: 'วงกลม', en: 'Radial', css: (list: string) => `radial-gradient(circle, ${list})` },
+  { id: 'angular', th: 'รอบจุด', en: 'Angular', css: (list: string) => `conic-gradient(from 90deg, ${list})` },
+  { id: 'diamond', th: 'ข้าวหลามตัด', en: 'Diamond', css: (list: string) => `radial-gradient(closest-side, ${list})` },
+] as const
 
 export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, swatchTitle, colors }: EditorColorPanelProps) {
   const t = useT()
   const [open, setOpen] = useState(initialOpen)
-  const [stop, setStop] = useState<'from' | 'to'>('from')
+  const [stopIndex, setStopIndex] = useState(0)
   const [hexDraft, setHexDraft] = useState<string | null>(null)
   const [position, setPosition] = useState({ left: 0, top: 0 })
   const [lastHue, setLastHue] = useState(0)
@@ -123,7 +140,9 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
   const dirtyColor = useRef<string | null>(null)
   const cancelledHex = useRef(false)
   const id = useId()
-  const activeHex = normalizeHex(gradient ? gradient[stop] : value) ?? '#ffffff'
+  const stops = gradient ? gradStops(gradient) : []
+  const sel = Math.min(stopIndex, Math.max(0, stops.length - 1))
+  const activeHex = normalizeHex(gradient ? stops[sel].color : value) ?? '#ffffff'
   const hsv = hsvFromHex(activeHex)
   const hue = hsv.saturation === 0 || hsv.brightness === 0 ? lastHue : hsv.hue
   const cmyk = cmykFromHex(activeHex)
@@ -133,9 +152,35 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
   const changeColor = (hex: string) => {
     dirtyColor.current = hex
     setHexDraft(null)
-    if (gradient && onGradientChange) onGradientChange({ ...gradient, [stop]: hex })
+    if (gradient && onGradientChange) setStops(stops.map((st, i) => i === sel ? { ...st, color: hex } : st))
     else onChange(hex)
   }
+  // ตั้งจุดสีชุดใหม่ (คืนตำแหน่งของ `track` หลังเรียงใหม่ — ลากจุดข้ามกันแล้วจุดที่เลือกยังเป็นตัวเดิม)
+  function setStops(next: GradientStop[], track?: GradientStop) {
+    if (!gradient || !onGradientChange) return
+    const sorted = [...next].sort((a, b) => a.at - b.at)
+    if (track) setStopIndex(Math.max(0, sorted.indexOf(track)))
+    onGradientChange(gradWithStops(gradient, sorted))
+  }
+  const addStop = (at: number) => {
+    if (!gradient || stops.length >= GRADIENT_MAX_STOPS) return
+    const { color, alpha } = gradColorAt(gradient, at)
+    const added: GradientStop = { color, at: Math.round(at * 1000) / 1000, ...(alpha < 1 ? { alpha: Math.round(alpha * 100) / 100 } : {}) }
+    setStops([...stops, added], added)
+  }
+  // ปุ่ม + = จุดใหม่กลางช่วงที่กว้างที่สุด
+  const addStopInGap = () => {
+    let best = 0
+    for (let i = 1; i < stops.length; i++) if (stops[i].at - stops[i - 1].at > stops[best + 1].at - stops[best].at) best = i - 1
+    addStop((stops[best].at + stops[best + 1].at) / 2)
+  }
+  const removeStop = (index: number) => {
+    if (stops.length <= 2) return
+    setStops(stops.filter((_, i) => i !== index))
+    setStopIndex(Math.max(0, index - 1))
+  }
+  const dragStop = useRef<{ stop: GradientStop; bar: DOMRect } | null>(null)
+  const barAt = (clientX: number, bar: DOMRect) => clamp((clientX - bar.left) / bar.width)
   const close = () => {
     if (dirtyColor.current) onSave?.(dirtyColor.current)
     dirtyColor.current = null
@@ -251,14 +296,60 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
         tabs[next]?.click()
       }}>
         <button type="button" role="tab" aria-selected={!gradient} onClick={() => { if (gradient) onGradientChange?.(undefined); setHexDraft(null) }}>{t('สี', 'Color')}</button>
-        {onGradientChange && <button type="button" role="tab" aria-selected={!!gradient} onClick={() => { onGradientChange(gradient ?? { from: activeHex, to: activeHex, angle: 0 }); setHexDraft(null) }}>{t('ไล่สี', 'Gradient')}</button>}
+        {onGradientChange && <button type="button" role="tab" aria-selected={!!gradient} onClick={() => { onGradientChange(gradient ?? { from: activeHex, to: activeHex === '#ffffff' ? '#061fa6' : '#ffffff', angle: 0 }); setHexDraft(null) }}>{t('ไล่สี', 'Gradient')}</button>}
       </div>
       {gradient && onGradientChange ? <div className="v2-cp-gradient">
-        <div className="v2-cp-gradient-stops" style={{ backgroundImage: `linear-gradient(90deg, ${gradient.from}, ${gradient.to})` }}>{(['from', 'to'] as const).map(endpoint => <button key={endpoint} type="button" style={{ backgroundColor: gradient[endpoint] }} aria-pressed={stop === endpoint} aria-label={endpoint === 'from' ? t('สีเริ่มไล่', 'Start color') : t('สีปลายไล่', 'End color')} onClick={() => { setStop(endpoint); popup.current?.querySelector<HTMLInputElement>(`[data-endpoint="${endpoint}"] input[type=color]`)?.click() }} />)}</div>
-        <h4>Gradient</h4>
-        {(['from', 'to'] as const).map(endpoint => <GradientColorField key={endpoint} endpoint={endpoint} label={endpoint === 'from' ? t('สีเริ่มไล่', 'Start color') : t('สีปลายไล่', 'End color')} value={gradient[endpoint]} onChange={hex => { dirtyColor.current = hex; onGradientChange({ ...gradient, [endpoint]: hex }) }} />)}
-        <h4>{t('สไตล์', 'Style')}</h4>
-        <div className="v2-cp-gradient-options"><select aria-label={t('รูปแบบไล่สี', 'Gradient type')} value={gradient.radial ? 'radial' : 'linear'} onChange={event => onGradientChange({ ...gradient, radial: event.target.value === 'radial' || undefined })}><option value="linear">{t('เส้นตรง', 'Linear')}</option><option value="radial">{t('วงกลม', 'Radial')}</option></select>{!gradient.radial && <NumericField label={t('มุม', 'Angle')} value={gradient.angle} max={360} suffix="°" onCommit={angle => onGradientChange({ ...gradient, angle })} />}</div>
+        <div className="v2-cp-gradient-bar" title={t('คลิกแถบเพื่อเพิ่มจุดสี', 'Click the bar to add a stop')} onPointerDown={event => {
+          if (event.button !== 0 || event.target !== event.currentTarget) return
+          addStop(barAt(event.clientX, event.currentTarget.getBoundingClientRect()))
+        }}>
+          <span className="v2-cp-gradient-fill" style={{ backgroundImage: gradCss({ ...gradient, radial: false }, 90) }} />
+          {stops.map((st, i) => <button key={i} type="button" className="v2-cp-gradient-handle" style={{ left: `${st.at * 100}%`, '--stop': st.color } as CSSProperties} aria-pressed={i === sel}
+            aria-label={`${t('จุดสี', 'Color stop')} ${i + 1} ${Math.round(st.at * 100)}%`} title={`${st.color.toUpperCase()} · ${Math.round(st.at * 100)}%`}
+            onPointerDown={event => {
+              if (event.button !== 0) return
+              event.preventDefault()
+              event.currentTarget.setPointerCapture(event.pointerId)
+              event.currentTarget.focus()
+              setStopIndex(i)
+              dragStop.current = { stop: st, bar: event.currentTarget.parentElement!.getBoundingClientRect() }
+            }}
+            onPointerMove={event => {
+              const drag = dragStop.current
+              if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+              const moved = { ...drag.stop, at: Math.round(barAt(event.clientX, drag.bar) * 1000) / 1000 }
+              const at = stops.indexOf(stops.find(x => x.at === drag.stop.at && x.color === drag.stop.color) ?? stops[sel])
+              drag.stop = moved
+              setStops(stops.map((x, j) => j === at ? moved : x), moved)
+            }}
+            onPointerUp={() => { dragStop.current = null }}
+            onKeyDown={event => {
+              const step = event.shiftKey ? .1 : .01
+              const delta = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0
+              if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removeStop(i); return }
+              if (!delta) return
+              event.preventDefault()
+              event.stopPropagation()
+              const moved = { ...st, at: Math.round(clamp(st.at + delta) * 1000) / 1000 }
+              setStops(stops.map((x, j) => j === i ? moved : x), moved)
+            }} />)}
+        </div>
+        <div className="v2-cp-gradient-head"><h4>Gradient</h4><button type="button" aria-label={t('เพิ่มจุดสี', 'Add color stop')} title={t('เพิ่มจุดสี', 'Add color stop')} disabled={stops.length >= GRADIENT_MAX_STOPS} onClick={addStopInGap}><Plus size={18} aria-hidden="true" /></button></div>
+        <div className="v2-cp-stop-list">{stops.map((st, i) => <GradientStopRow key={i} stop={st} index={i} selected={i === sel} canRemove={stops.length > 2} onSelect={() => setStopIndex(i)}
+          onColor={hex => { dirtyColor.current = hex; setStops(stops.map((x, j) => j === i ? { ...x, color: hex } : x)) }}
+          onAlpha={alpha => setStops(stops.map((x, j) => j === i ? { ...x, alpha: clamp(alpha) } : x))}
+          onRemove={() => removeStop(i)} />)}</div>
+        <h4>Style</h4>
+        <div className="v2-cp-gradient-styles">{GRADIENT_STYLES.map(style => {
+          const enabled = style.id === 'linear' || style.id === 'radial'
+          const active = (style.id === 'radial') === !!gradient.radial && enabled
+          const list = stops.map(st => `${st.color} ${st.at * 100}%`).join(', ')
+          return <button key={style.id} type="button" className="v2-cp-gradient-style" aria-pressed={active} disabled={!enabled}
+            aria-label={enabled ? t(style.th, style.en) : `${t(style.th, style.en)} (${t('เร็ว ๆ นี้', 'coming soon')})`}
+            title={enabled ? t(style.th, style.en) : `${t(style.th, style.en)} — ${t('เร็ว ๆ นี้', 'coming soon')}`}
+            onClick={() => onGradientChange({ ...gradient, radial: style.id === 'radial' || undefined })}><span style={{ backgroundImage: style.css(list) }} /></button>
+        })}</div>
+        {!gradient.radial && <div className="v2-cp-gradient-options"><NumericField label={t('มุม', 'Angle')} value={gradient.angle} max={360} suffix="°" onCommit={angle => onGradientChange({ ...gradient, angle })} /></div>}
       </div> : <>
       <div className="v2-cp-saturation" role="slider" tabIndex={0} aria-label={t('ความอิ่มสีและความสว่าง', 'Saturation and brightness')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hsv.saturation * 100)} aria-valuetext={`${t('ความอิ่มสี', 'Saturation')} ${Math.round(hsv.saturation * 100)}%, ${t('ความสว่าง', 'Brightness')} ${Math.round(hsv.brightness * 100)}%`} style={{ backgroundColor: `hsl(${hue} 100% 50%)` }} onKeyDown={saturationKeyboard} onPointerDown={event => {
         if (event.button !== 0) return
