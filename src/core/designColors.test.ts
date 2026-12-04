@@ -69,6 +69,12 @@ describe('ชุดสีในงานออกแบบ', () => {
     expect(p.rasterImages).toBe(2)
   })
 
+  it("sort: 'order' เรียงตามที่พบ (สีพื้น → ชิ้นตามลำดับที่ใส่) ไม่สนจำนวนครั้ง", () => {
+    const decos = [shape({ id: 'a', fill: '#111111' }), shape({ id: 'b', fill: '#222222' }), text({ id: 'c', color: '#222222' })]
+    expect(designPalette({ fillColor: '#eeeeee', decos }).colors.map((c) => c.hex)).toEqual(['#222222', '#EEEEEE', '#111111'])
+    expect(designPalette({ fillColor: '#eeeeee', decos, sort: 'order' }).colors.map((c) => c.hex)).toEqual(['#EEEEEE', '#111111', '#222222'])
+  })
+
   it('อ่านสีจาก SVG data URL ทั้ง base64 และ URI-encoded', () => {
     expect(svgDataUrlColors(svgUrl('<rect fill="#fff" stroke="#000"/>'))).toEqual(['#FFFFFF', '#000000'])
     expect(svgDataUrlColors(`data:image/svg+xml,${encodeURIComponent('<g style="fill:#ff8800"/>')}`)).toEqual(['#FF8800'])

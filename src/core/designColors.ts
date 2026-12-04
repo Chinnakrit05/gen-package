@@ -25,6 +25,9 @@ export interface DesignColorInput {
   fillColor?: string | null
   fillImage?: FillImage | null
   capColor?: string | null // สีฝาภาชนะ (เฉพาะเมื่อมีฝา) — ภาพ 3D ไม่อยู่ในไฟล์พิมพ์
+  // 'count' (ค่าเริ่มต้น, ใบสเปก) = ใช้บ่อยก่อน; 'order' = ตามที่พบ: สีพื้นแพ็กเกจ/รูปพื้น แล้วชิ้นตามลำดับที่ใส่ —
+  // แผงสี V2 ใช้แบบนี้ให้วงสีไม่สลับที่ตอนเปลี่ยนสี (ผู้ใช้ขอ 4 ธ.ค. 2026)
+  sort?: 'count' | 'order'
 }
 
 // #abc / #aabbcc / #aabbccdd → #AABBCC (ไม่ใช่สี hex = null เช่น 'none', '', url(...))
@@ -162,7 +165,8 @@ export function designPalette(input: DesignColorInput): DesignPalette {
   }
   add(input.capColor, 'สีฝา (ภาพ 3D เท่านั้น)')
 
-  const colors = [...map.values()].sort((a, b) => b.count - a.count)
+  const found = [...map.values()]
+  const colors = input.sort === 'order' ? found : found.sort((a, b) => b.count - a.count)
   return { colors, foils: [...foilCount.values()], rasterImages }
 }
 

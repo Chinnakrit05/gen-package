@@ -2556,7 +2556,7 @@ export default function App({
   }
 
   // สีที่ใช้อยู่บนแบบ (แผงสี V2 แสดงต่อจากปุ่มดูดสี) — สูตรเดียวกับชุดสีในใบสเปก ไม่รวมสีฝาภาชนะ (อยู่แค่ภาพ 3D ไม่อยู่บนแบบ)
-  const usedColors = useMemo(() => designPalette({ decos, fillColor, fillImage }).colors.map((c) => c.hex.toLowerCase()), [decos, fillColor, fillImage])
+  const usedColors = useMemo(() => designPalette({ decos, fillColor, fillImage, sort: 'order' }).colors.map((c) => c.hex.toLowerCase()), [decos, fillColor, fillImage])
 
   // ปิด popup 3D ด้วย Esc
   useEffect(() => {
