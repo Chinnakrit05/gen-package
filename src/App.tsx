@@ -1000,7 +1000,7 @@ function V2Slider({ label, value, min, max, step = 1, unit = '%', disabled, onCh
   }
   return (
     <div className="v2-ts-slider">
-      <div><b>{label}</b><span>{shown} {unit}</span></div>
+      <div><b>{label}</b><span>{unit ? `${shown} ${unit}` : shown}</span></div>
       {zeroMark && min < 0 && max > 0 ? (
         <div className="v2-ts-zero-track" style={{ '--zero': (0 - min) / (max - min) } as CSSProperties}>
           <input type="range" min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
@@ -1143,7 +1143,7 @@ function V2StylePanel({ selected, disabled, onClose, patch, tab, onTab }: {
             <span>{t('ตัวอักษรโค้ง', 'Curved text')}</span>
           </button>
         </div>
-        {curveVisible && <V2Slider label={t('ความโค้ง', 'Curve')} value={curvePct} min={-100} max={100} disabled={disabled} zeroMark
+        {curveVisible && <V2Slider label={t('ความโค้ง', 'Curve')} value={curvePct} min={-100} max={100} unit="" disabled={disabled} zeroMark
           onChange={(v) => patchText((d) => ({ ...d, curve: Math.abs(v) >= 1 ? Math.round((v / 100) * 300) : undefined }))} />}
       </>}
       {selected && tab === 'print' && <>
