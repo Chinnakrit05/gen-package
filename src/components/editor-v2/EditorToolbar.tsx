@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Baseline, Bold, FoldVertical, IndentIncrease, Italic, List, SquareRoundCorner, Underline } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Bold, FoldVertical, IndentIncrease, Italic, List, SquareRoundCorner, Underline } from 'lucide-react'
 import { FONTS, hasCorners, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
 import { LETTER_SPACING_RANGE } from '../../core/textFx'
 import { useT } from '../../i18n'
@@ -129,7 +129,7 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
       {count > 1 && <span className="v2-selection-count">{t(`${count} ชิ้น`, `${count} items`)}</span>}
       {text && <>
         <button type="button" className="v2-text-color" title={t('สีตัวอักษร', 'Text color')} aria-label={t('สีตัวอักษร', 'Text color')} disabled={blocked}
-          style={{ '--text-color': text.grad ? text.grad.from : text.color } as CSSProperties} onClick={() => onColor('fill')}><Baseline size={22} strokeWidth={2} aria-hidden="true" /></button>
+          onClick={() => onColor('fill')}><TextColorIcon /></button>
         <button type="button" title={t('ตัวหนา ตัวเอียง ขีดเส้นใต้', 'Bold, italic, underline')} aria-label={t('ตัวหนา ตัวเอียง ขีดเส้นใต้', 'Bold, italic, underline')} aria-expanded={popover === 'textStyle'} disabled={blocked} onClick={(e) => togglePop('textStyle', e.currentTarget)}><img src={assets.imgSectionToolbarIconBoldStateNormal} alt="" /></button>
         <button type="button" title={t('ปรับแต่งตัวอักษรเพิ่มเติม', 'More text options')} aria-label={t('ปรับแต่งตัวอักษรเพิ่มเติม', 'More text options')} aria-expanded={advanced} disabled={blocked} onClick={onAdvanced}><img src={assets.imgSectionToolbarIconALargeSmallStateNormal} alt="" /></button>
         <button type="button" title={t('จัดชิดข้อความ', 'Text alignment')} aria-label={t('จัดชิดข้อความ', 'Text alignment')} aria-expanded={popover === 'align'} disabled={blocked} onClick={(e) => togglePop('align', e.currentTarget)}><img src={assets.imgSectionToolbarIconLeftAlignStateNormal} alt="" /></button>
@@ -302,10 +302,17 @@ function toggleLinePrefix(e: TextEl, prefix: string): string {
   }).join('\n')
 }
 
-// ไอคอน "ระยะห่าง": T เหนือลูกศรสองหัวมีขีดปลาย → การ์ดระยะห่างตัวอักษร/บรรทัด + ตำแหน่งกล่อง (ตามดีไซน์ผู้ใช้ 3–4 ธ.ค. 2026)
+// ไอคอนแถบข้อความวาดตามดีไซน์ผู้ใช้ 4 ธ.ค. 2026 (เส้น 2px สี ink ปลายมน กรอบ 24) — B/AA/จัดชิดใช้ไอคอนจาก Figma เดิม
+// สีตัวอักษร: A เส้นบาง + ขีดล่างยาวกว่าตัว A
+function TextColorIcon() {
+  return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m6.5 16 5.5-12 5.5 12M8.6 11.5h6.8M4 20.5h16" />
+  </svg>
+}
+// ระยะห่าง: T มีเชิงบน-ล่าง เหนือลูกศรสองหัวที่มีขีดปลาย |<—>| (กว้างกว่าตัว T)
 function SpacingIcon() {
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M6 3h12M12 3v11" /><path d="M3 16v6M21 16v6M5.5 19h13M8 16.5 5.5 19 8 21.5M16 16.5l2.5 2.5-2.5 2.5" />
+  return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M6.5 5.5V3.5h11v2M12 3.5v10.5M10 14h4" /><path d="M3 17.5v4M21 17.5v4M3.5 19.5h17M6 17.5l-2.5 2 2.5 2M18 17.5l2.5 2-2.5 2" />
   </svg>
 }
 
