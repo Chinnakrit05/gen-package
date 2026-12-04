@@ -185,6 +185,8 @@ export function CopilotDrawer({
   const [apiKey, setApiKey] = useState('')
   const [keyOpen, setKeyOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  // แผง V2: ยืนยันงานก่อน (การ์ด "ออกแบบแพคเกจบนพื้นที่นี้" + ชื่อ/ขนาด/วัสดุ) แล้วค่อยทักทาย+ตัวอย่างคำสั่ง — จำตามชนิด/แบบของงาน (ผู้ใช้ขอ 4 ธ.ค. 2026)
+  const [confirmedJob, setConfirmedJob] = useState<string | null>(null)
   const [scopeOpen, setScopeOpen] = useState(false)
   const [messages, setMessages] = useState<Msg[]>([])
   const [busy, setBusy] = useState<{ mode: CopilotMode; startedAt: number } | null>(null)
@@ -380,6 +382,8 @@ export function CopilotDrawer({
     const empty = messages.length === 0 && !busy
     const canAppend = !!artwork && artwork.existingCount > 0
     const showCredits = credits !== undefined && credits !== null
+    const jobKey = job ? `${job.kind}|${job.name}` : ''
+    const jobReady = !!job && artworkOn && (confirmedJob === jobKey || !empty)
     return (
       <section className="copilot copilot-panel" aria-label={t('แผง Copilot AI', 'AI Copilot panel')}>
         <div className="cpp-head">
@@ -388,18 +392,15 @@ export function CopilotDrawer({
           <strong className="cpp-title">Copilot</strong>
           <span className="copilot-spacer" />
           {showCredits && <span className="cpp-credits" title={t(`เครดิต AI คงเหลือ ${credits}`, `${credits} AI credits left`)}>{credits}<span className="v2-credit-coin cpp-coin"><img src={imgCreditCoin} alt="" /></span></span>}
-          <div className="cpp-menu-wrap">
+          {/* เมนู ⋮ มีแค่ประวัติ AI (ดีไซน์ผู้ใช้ 4 ธ.ค. 2026) — เวที 3D ยังเปิดจากการ์ดผลลัพธ์ */}
+          {historySource && <div className="cpp-menu-wrap">
             <button type="button" className="cpp-icon-btn" aria-label={t('เมนู Copilot', 'Copilot menu')} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><MoreVertical size={20} aria-hidden="true" /></button>
             {menuOpen && (
               <div className="cpp-menu" role="menu" onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false) }}>
-                {historySource && <button type="button" role="menuitem" onClick={() => { setHistoryOpen((v) => !v); setMenuOpen(false) }}><History size={15} aria-hidden="true" />{showHistory ? t('กลับไปแชท', 'Back to chat') : t('ประวัติ AI', 'AI history')}</button>}
-                {artworkOn && <button type="button" role="menuitem" disabled={!!busy} onClick={() => { logoInput.current?.click(); setMenuOpen(false) }}>{logo ? t('เปลี่ยนโลโก้', 'Change logo') : t('แนบโลโก้', 'Attach logo')}</button>}
-                {logo && <button type="button" role="menuitem" onClick={() => { setLogo(null); setMenuOpen(false) }}>{t('เอาโลโก้ออก', 'Remove logo')}</button>}
-                {messages.some((m) => m.role === 'ai' && m.kind === 'artwork') && <button type="button" role="menuitem" onClick={() => { onOpenStage(); setMenuOpen(false) }}>{t('ดูบนเวที 3D', 'View on the 3D stage')}</button>}
-                {allowApiKey && <button type="button" role="menuitem" onClick={() => { setKeyOpen((v) => !v); setMenuOpen(false) }}>{apiKey ? t('API key ✓', 'API key ✓') : 'API key'}</button>}
+                <button type="button" role="menuitem" onClick={() => { setHistoryOpen((v) => !v); setMenuOpen(false) }}><History size={18} aria-hidden="true" />{showHistory ? t('กลับไปแชท', 'Back to chat') : t('ประวัติ AI', 'AI history')}</button>
               </div>
             )}
-          </div>
+          </div>}
         </div>
         {modelChoice && artworkOn && (
           <div className="cpp-tiers" role="radiogroup" aria-label={t('ระดับงาน AI', 'AI quality')}>
@@ -411,7 +412,7 @@ export function CopilotDrawer({
         )}
         {showHistory && <AiHistoryPanel source={historySource} />}
         <div className="copilot-list cpp-list" ref={listRef} hidden={showHistory}>
-          {job && artworkOn && (
+          {jobReady && job && (
             <div className="cpp-greet">
               <p>{t('สวัสดีครับ งานนี้คือ', 'Hi — this job is a')} <strong>{job.name}</strong></p>
               <p>{t('ขนาด', 'Size')} {job.size}</p>
@@ -419,7 +420,7 @@ export function CopilotDrawer({
               <p>{t('ต้องการให้ช่วยอย่างไรครับ ?', 'How can I help?')}</p>
             </div>
           )}
-          {job && artworkOn ? (empty ? (
+          {jobReady && job ? (empty ? (
             <button type="button" className="cpp-example" disabled={!!busy}
               title={t('ใช้ตัวอย่างนี้เป็นคำสั่ง', 'Use this example as the prompt')}
               onClick={() => { setText(copilotExample(job.kind, t)); textRef.current?.focus() }}>
@@ -429,9 +430,11 @@ export function CopilotDrawer({
             <div className="cpp-empty">
               <h2>{t('เริ่มออกแบบแพคเกจของคุณได้ง่าย ๆ ที่นี่', 'Start designing your package right here')}</h2>
               <div className="cpp-modes" role="radiogroup" aria-label={t('โหมด AI', 'AI mode')}>
-                <button type="button" role="radio" aria-checked={mode === 'artwork'} className="cpp-mode" disabled={!artwork}
-                  title={artwork ? undefined : t('ต้องมีแบบในงานก่อน', 'Needs a design in the job first')} onClick={() => artwork && setMode('artwork')}>
-                  {t('ออกแบบแพคเกจบนพื้นที่นี้', 'Design the package on this sheet')}
+                <button type="button" role="radio" aria-checked={mode === 'artwork'} className={`cpp-mode${job ? ' job' : ''}`} disabled={!artwork}
+                  title={artwork ? undefined : t('ต้องมีแบบในงานก่อน', 'Needs a design in the job first')}
+                  onClick={() => { if (!artwork) return; setMode('artwork'); if (job) setConfirmedJob(jobKey) }}>
+                  <strong>{t('ออกแบบแพคเกจบนพื้นที่นี้', 'Design the package on this sheet')}</strong>
+                  {job && <small>{job.name}&emsp;{t('ขนาด', 'Size')} {job.size}<br />{t('วัสดุ', 'Material')} {job.material}</small>}
                 </button>
                 <div className="cpp-mode soon" role="radio" aria-checked={false} aria-disabled="true">
                   <span>{t('สร้างแพคเกจใหม่จากไอเดียของคุณ', 'Create a new package from your idea')}</span>
