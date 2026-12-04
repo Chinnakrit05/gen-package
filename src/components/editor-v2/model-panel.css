@@ -100,44 +100,63 @@
   flex: none;
 }
 
-/* แถบหมวดเลื่อนแนวนอน: เห็นทีละ 4 ช่องเท่าเดิม ที่เหลือ (นามบัตร/สติกเกอร์) เลื่อนเข้ามา — แถบเลื่อนบางใต้ช่องตามดีไซน์ (4 ธ.ค. 2026);
-   padding ล่าง/ข้างกันเงาของช่องที่เลือกถูกตัดโดย overflow */
+/* แถบหมวดเลื่อนแนวนอน: เห็นทีละ 4 ช่องเท่าเดิม ที่เหลือ (นามบัตร/สติกเกอร์) เลื่อนเข้ามา; ซ่อน scrollbar ของเบราว์เซอร์
+   แล้วใช้แถบบอกตำแหน่งบาง `.v2-model-filters-bar` แทน (ผู้ใช้แจ้งแถบใหญ่ไป 4 ธ.ค. 2026) — padding กันเงาช่องที่เลือกถูกตัด */
 .v2-model-filters {
   display: flex;
   gap: 12px;
   margin: -4px -4px 0;
-  padding: 4px 4px 10px;
+  padding: 4px 4px 8px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
   scroll-padding-inline: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: #ffffff var(--model-control);
+  scrollbar-width: none;
+  cursor: grab;
 }
 
 .v2-model-filters::-webkit-scrollbar {
-  height: 4px;
+  display: none;
 }
 
-.v2-model-filters::-webkit-scrollbar-track {
-  border-radius: 4px;
-  background: var(--model-control);
+/* ลากด้วยเมาส์: ปิด snap ระหว่างลาก (ไม่งั้นดึงกลับทุกครั้งที่ตั้ง scrollLeft) */
+.v2-model-filters.is-dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+  user-select: none;
 }
 
-.v2-model-filters::-webkit-scrollbar-thumb {
-  border-radius: 4px;
-  background: #ffffff;
+.v2-model-filters.is-dragging button {
+  pointer-events: none;
 }
 
-[data-theme='dark'] .v2-model-filters {
-  scrollbar-color: #5d848c #ffffff14;
+.v2-model-filters-bar {
+  position: relative;
+  height: 3px;
+  margin-top: -14px; /* ห่างใต้ช่อง ~6 px (ชดเชย gap 12 ของ .v2-model-type-tools + padding ล่างของแถบ) */
+  overflow: hidden;
+  border-radius: 3px;
+  background: #eef1f2;
 }
 
-[data-theme='dark'] .v2-model-filters::-webkit-scrollbar-track {
+.v2-model-filters-bar[hidden] {
+  display: none;
+}
+
+.v2-model-filters-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--thumb-w, 100%);
+  border-radius: 3px;
+  background: #c3d3d7;
+  transform: translateX(var(--thumb-x, 0%));
+}
+
+[data-theme='dark'] .v2-model-filters-bar {
   background: #ffffff14;
 }
 
-[data-theme='dark'] .v2-model-filters::-webkit-scrollbar-thumb {
+[data-theme='dark'] .v2-model-filters-bar > span {
   background: #5d848c;
 }
 
