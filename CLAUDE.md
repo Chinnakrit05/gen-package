@@ -78,6 +78,7 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
   ปลายสองข้างยึด from/to เสมอ (`gradStops` เขียนทับสีจุดแรก/สุดท้าย — V1/AI/fx ที่แก้ from/to ตรง ๆ ไม่หลุด), `gradWithStops` เรียง+ตั้ง from/to และเก็บแบบไม่มี stops เมื่อเหลือสองจุด 0/1 ทึบ;
   ตัววาดทุกทางใช้ helper ชุดเดียว `gradStopsSVG` (stop-opacity) / `addGradStops` (rgba) / `gradCss` (ตัวอย่าง UI) — ห้ามเขียน stop เอง; soft-proof/designPalette ไล่ทุกจุด;
   การ์ดไล่สี V2 (EditorColorPanel): แถบลายหมากรุก + จุดสีสี่เหลี่ยมลากได้ (คลิกแถบ = เพิ่มจุดสีกลางทาง `gradColorAt`, ลูกศร/Delete) → Gradient + (เพิ่มกลางช่วงกว้างสุด) → แถวจุด สี·HEX·ความทึบ %·− (เหลือ 2 จุดลบไม่ได้) → Style Linear/Radial + Angular/Diamond ปิดไว้ (SVG ไม่มี conic) → มุม (linear)
+  ป๊อปอัปเลือกสี `.v2-color-popover` portal ไปที่ body (ไม่อยู่ใต้ `.editor-v2` จึงไม่ได้ตัวแปร `--v2-*`) — โหมดมืดเขียนสีตรงใน `[data-theme='dark'] .v2-color-popover` ท้าย editor-color-panel.css (ผู้ใช้ขอ 4 ธ.ค. 2026)
 - เอฟเฟกต์ข้อความ `TextEl.fx` (`src/core/textFx.ts`, pure): drop/background/hollow/splice/double/echo/glow/long — `textFxPlan` แปลงเป็นชั้น
   (กล่องพื้นหลัง → ชั้นใต้ตัวอักษร เยื้อง/เบลอ/ทึบ → ตัวอักษร) แล้วตัววาดทุกทางวาดตามรายการเดียว: `textInnerSVG` (artwork.ts)
   ใช้ทั้ง blueprint (DielineSVG ผ่าน innerHTML) และไฟล์ SVG; `drawText2D` (canvas → 3D/PDF/ไดคัทตามรูป/หมึกขาว) เบลอด้วยเงา canvas

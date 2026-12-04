@@ -125,3 +125,25 @@
 .v2-color-panel.has-head .v2-cp-opacity strong {font-weight:500}
 .v2-color-panel.has-head .v2-cp-opacity>input {accent-color:#154049}
 .v2-cp-section {margin:8px 0 12px;font-size:16px;font-weight:800}
+
+/* โหมดมืดของป๊อปอัปเลือกสี (ผู้ใช้ขอ 4 ธ.ค. 2026) — ป๊อปอัป portal ไปที่ body จึงไม่อยู่ใต้ .editor-v2: ใช้ชุดสี V2 มืดตรง ๆ
+   (paper #203840 / canvas #15282f / ink #e1f1f2 / เส้น #3a555d); ลายหมากรุกของส่วนโปร่งใสคงสีอ่อนเพื่อให้อ่านความทึบได้ */
+[data-theme='dark'] .v2-color-popover {border-color:#3a555d;background:#203840;box-shadow:0 8px 28px #0000007a;color:#e1f1f2}
+[data-theme='dark'] .v2-color-popover :is(button,input,select,[tabindex]):focus-visible {outline-color:#7fd3c7}
+[data-theme='dark'] .v2-cp-tabs {background:#15282f}
+[data-theme='dark'] .v2-cp-number>input {background:#29424a}
+[data-theme='dark'] .v2-cp-stop-row .v2-cp-number>input {background:none}
+[data-theme='dark'] .v2-cp-stop-row .v2-cp-number>span:last-child {color:inherit}
+[data-theme='dark'] .v2-cp-number>span:last-child {color:#93b0b8}
+[data-theme='dark'] .v2-color-popover :is(.v2-cp-hex>label,.v2-cp-hex>button) {border-color:#3a555d}
+[data-theme='dark'] .v2-cp-hex-swatch {border-color:#ffffff33}
+[data-theme='dark'] .v2-color-popover input[type=range]::-webkit-slider-thumb {box-shadow:0 0 0 1px #0000008c}
+[data-theme='dark'] .v2-color-popover input[type=range]::-moz-range-thumb {box-shadow:0 0 0 1px #0000008c}
+[data-theme='dark'] .v2-cp-gradient-fill {box-shadow:inset 0 0 0 1px #ffffff1f}
+[data-theme='dark'] .v2-color-popover .v2-cp-gradient-handle {box-shadow:0 0 0 1px #00000066,0 2px 6px #00000066}
+[data-theme='dark'] .v2-color-popover .v2-cp-gradient-handle[aria-pressed=true] {box-shadow:0 0 0 2px #7fd3c7,0 2px 6px #00000066}
+[data-theme='dark'] .v2-color-popover .v2-cp-gradient-head button:hover:not(:disabled),[data-theme='dark'] .v2-color-popover .v2-cp-stop-remove:hover:not(:disabled),[data-theme='dark'] .v2-color-popover .v2-cp-close:hover {background:#ffffff14}
+[data-theme='dark'] .v2-cp-stop-row.is-selected {background:#29424a}
+[data-theme='dark'] .v2-cp-stop-swatch::after {box-shadow:inset 0 0 0 1px #ffffff33}
+[data-theme='dark'] .v2-color-popover .v2-cp-gradient-style {border-color:#3a555d}
+[data-theme='dark'] .v2-color-popover .v2-cp-gradient-style[aria-pressed=true] {border-color:#7fd3c7;box-shadow:0 0 0 1px #7fd3c7}
