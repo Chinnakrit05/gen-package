@@ -2,7 +2,7 @@
 // ใช้ได้ทุกชนิดงาน (กล่อง/ภาชนะ/ถุง/สติกเกอร์/นามบัตร) และทุกที่มา (ผู้ใช้ตั้งเอง หรือ AI วางให้) เพราะอ่านจากลายในงานตรง ๆ:
 // สีพื้น · ข้อความ (ตัว/ขอบ/ไล่สี/เอฟเฟกต์) · รูปทรง · เส้นวาดเอง · ตารางโภชนาการ · ลายไลบรารี · รูป SVG (อ่านสีจากไฟล์) ·
 // สีฝาภาชนะ (ภาพ 3D); ชิ้นฟอยล์ไม่พิมพ์ CMYK จึงแยกเป็นรายการงานพิมพ์พิเศษ; รูป raster นับจำนวน (สีในรูปไม่แจกแจง)
-import type { Deco, FillImage, GradientDef, TextEl } from './artwork'
+import { gradStops, type Deco, type FillImage, type GradientDef, type TextEl } from './artwork'
 import { finishDef, isFoil } from './finish'
 import { TEXT_FX_KINDS, resolveTextFx, textFxAutoColor } from './textFx'
 
@@ -105,8 +105,7 @@ export function designPalette(input: DesignColorInput): DesignPalette {
   }
   const grad = (g: GradientDef | undefined, use: string) => {
     if (!g) return
-    add(g.from, `${use} (ไล่สี)`)
-    add(g.to, `${use} (ไล่สี)`)
+    for (const st of gradStops(g)) add(st.color, `${use} (ไล่สี)`)
   }
 
   add(input.fillColor, 'สีพื้นแพ็กเกจ')

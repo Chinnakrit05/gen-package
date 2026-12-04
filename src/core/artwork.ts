@@ -98,12 +98,78 @@ export const textFont = (e: { size: number; font?: string; weight?: number; ital
 
 // รูปทรงพื้นฐาน — สี่เหลี่ยม/วงรี/เส้น สำหรับทำแถบสี กรอบ เส้นแบ่ง
 // rect,ellipse ใช้ fill (พื้น) + stroke/strokeW (เส้นขอบ); line ใช้ stroke/strokeW (h = ความหนาเส้น)
-// ไล่สี 2 สต็อป: from→to, angle องศา (แนวเชิงเส้น), radial=วงกลมจากกลางออก
+// ไล่สี: from→to, angle องศา (แนวเชิงเส้น), radial=วงกลมจากกลางออก
+// stops (PROJECT_FILE_VERSION 31, การ์ดไล่สี V2 ผู้ใช้ขอ 4 ธ.ค. 2026) = จุดสีหลายจุด + ความทึบต่อจุด; ไม่มี = 2 จุด from@0 → to@1 ทึบ
+// ปลายสองข้างยึด from/to เสมอ (`gradStops` เขียนทับสีจุดแรก/สุดท้าย) — โค้ดเดิมที่แก้ from/to ตรง ๆ (V1, AI, เอฟเฟกต์ที่ใช้สีแรก) จึงไม่หลุดจาก stops
+export interface GradientStop {
+  color: string
+  at: number // ตำแหน่ง 0..1
+  alpha?: number // ความทึบ 0..1 (ไม่ใส่ = 1)
+}
 export interface GradientDef {
   from: string
   to: string
   angle: number
   radial?: boolean
+  stops?: GradientStop[]
+}
+export const GRADIENT_MAX_STOPS = 8
+
+// จุดสีที่ใช้วาดจริง เรียงตามตำแหน่ง ≥ 2 จุด (ปลายสองข้างสีตาม from/to)
+export function gradStops(g: GradientDef): GradientStop[] {
+  const raw = g.stops && g.stops.length >= 2 ? [...g.stops].sort((a, b) => a.at - b.at) : [{ color: g.from, at: 0 }, { color: g.to, at: 1 }]
+  const out = raw.map((st) => ({ color: st.color, at: Math.min(1, Math.max(0, st.at)), ...(st.alpha !== undefined && st.alpha < 1 ? { alpha: Math.max(0, st.alpha) } : {}) }))
+  out[0] = { ...out[0], color: g.from }
+  out[out.length - 1] = { ...out[out.length - 1], color: g.to }
+  return out
+}
+
+// ตั้งจุดสีใหม่ → GradientDef (from/to = สีปลาย); 2 จุดที่ 0/1 ทึบ = เก็บแบบเดิมไม่มี stops (ไฟล์งานเล็ก/เข้ากับตัวอ่านรุ่นเก่า)
+export function gradWithStops(g: GradientDef, stops: readonly GradientStop[]): GradientDef {
+  const sorted = [...stops].sort((a, b) => a.at - b.at).slice(0, GRADIENT_MAX_STOPS)
+  const { stops: _old, ...rest } = g
+  const next: GradientDef = { ...rest, from: sorted[0].color, to: sorted[sorted.length - 1].color }
+  const simple = sorted.length === 2 && sorted[0].at === 0 && sorted[1].at === 1 && sorted.every((st) => st.alpha === undefined || st.alpha >= 1)
+  return simple ? next : { ...next, stops: sorted.map((st) => ({ color: st.color, at: st.at, ...(st.alpha !== undefined && st.alpha < 1 ? { alpha: st.alpha } : {}) })) }
+}
+
+const fmtStop = (n: number) => String(Math.round(n * 10000) / 10000)
+// <stop> ของ SVG (ใช้ทุกที่ที่เขียน gradient เป็น SVG: รูปทรง/เส้น/ข้อความ — blueprint และไฟล์ส่งออก)
+export function gradStopsSVG(g: GradientDef): string {
+  return gradStops(g).map((st) => `<stop offset="${fmtStop(st.at)}" stop-color="${st.color}"${st.alpha !== undefined ? ` stop-opacity="${fmtStop(st.alpha)}"` : ''}/>`).join('')
+}
+
+const rgbaOf = (hex: string, alpha: number) => {
+  const m = /^#?([0-9a-f]{6})/i.exec(hex)
+  if (!m) return hex
+  const n = parseInt(m[1], 16)
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
+}
+// จุดสีลง CanvasGradient (canvas → 3D/PDF/contour/เพลต)
+export function addGradStops(cg: CanvasGradient, g: GradientDef): CanvasGradient {
+  for (const st of gradStops(g)) cg.addColorStop(st.at, st.alpha !== undefined ? rgbaOf(st.color, st.alpha) : st.color)
+  return cg
+}
+// CSS gradient (ตัวอย่างบน UI)
+export function gradCss(g: GradientDef, angle = g.angle): string {
+  const list = gradStops(g).map((st) => `${st.alpha !== undefined ? rgbaOf(st.color, st.alpha) : st.color} ${Math.round(st.at * 1000) / 10}%`).join(', ')
+  return g.radial ? `radial-gradient(circle, ${list})` : `linear-gradient(${angle}deg, ${list})`
+}
+// สีที่ตำแหน่ง t (ใช้ตอนเพิ่มจุดสีใหม่ระหว่างจุดเดิม) — ผสมแบบ sRGB เหมือน gradient ของเบราว์เซอร์
+export function gradColorAt(g: GradientDef, t: number): { color: string; alpha: number } {
+  const st = gradStops(g)
+  const hex = (h: string) => { const n = parseInt(h.replace('#', '').slice(0, 6), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255] }
+  if (t <= st[0].at) return { color: st[0].color, alpha: st[0].alpha ?? 1 }
+  for (let i = 1; i < st.length; i++) {
+    const a = st[i - 1], b = st[i]
+    if (t > b.at) continue
+    const k = b.at > a.at ? (t - a.at) / (b.at - a.at) : 0
+    const ca = hex(a.color), cb = hex(b.color)
+    const c = ca.map((v, j) => Math.round(v + (cb[j] - v) * k))
+    return { color: `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`, alpha: (a.alpha ?? 1) + ((b.alpha ?? 1) - (a.alpha ?? 1)) * k }
+  }
+  const last = st[st.length - 1]
+  return { color: last.color, alpha: last.alpha ?? 1 }
 }
 
 export type ShapeKind = 'rect' | 'ellipse' | 'line' | 'triangle' | 'polygon' | 'star'
@@ -554,7 +620,7 @@ function textInnerSVGNatural(e: TextEl): string {
   const solidOf = (col: string) => (col === TEXT_GRAD_PAINT ? (e.grad?.from ?? e.color) : col)
   if (e.grad) {
     const base = textGradGeom(e)
-    const stops = `<stop offset="0" stop-color="${e.grad.from}"/><stop offset="1" stop-color="${e.grad.to}"/>`
+    const stops = gradStopsSVG(e.grad)
     // พิกัดสัมบูรณ์สำหรับข้อความตรง (tspan อยู่ในพิกัดแผ่น); พิกัดอักษรสำหรับข้อความโค้ง
     const def = (id: string, g: TextGradGeom, ox: number, oy: number) =>
       g.radial
@@ -636,8 +702,7 @@ function drawText2DNatural(ctx: CanvasRenderingContext2D, e: TextEl, s: number) 
       cg = g.radial
         ? ctx.createRadialGradient(g.cx * s, g.cy * s, 0, g.cx * s, g.cy * s, g.r * s)
         : ctx.createLinearGradient(g.x1 * s, g.y1 * s, g.x2 * s, g.y2 * s)
-      cg.addColorStop(0, e.grad.from)
-      cg.addColorStop(1, e.grad.to)
+      addGradStops(cg, e.grad)
       gradCache.set(k, cg)
     }
     return cg
@@ -1596,7 +1661,7 @@ export function gradVec(angle: number): { x1: number; y1: number; x2: number; y2
 export function gradientSVGString(e: { id: string; grad?: GradientDef }): string {
   if (!e.grad) return ''
   const id = gradientId(e.id)
-  const stops = `<stop offset="0" stop-color="${e.grad.from}"/><stop offset="1" stop-color="${e.grad.to}"/>`
+  const stops = gradStopsSVG(e.grad)
   if (e.grad.radial) return `<radialGradient id="${id}">${stops}</radialGradient>`
   const v = gradVec(e.grad.angle)
   return `<linearGradient id="${id}" x1="${v.x1}" y1="${v.y1}" x2="${v.x2}" y2="${v.y2}">${stops}</linearGradient>`
@@ -1619,9 +1684,7 @@ export function shapeGradient(
     const ly = (u: number) => (u - 0.5) * 2 * hh
     g = ctx.createLinearGradient(lx(v.x1), ly(v.y1), lx(v.x2), ly(v.y2))
   }
-  g.addColorStop(0, e.grad.from)
-  g.addColorStop(1, e.grad.to)
-  return g
+  return addGradStops(g, e.grad)
 }
 
 // รูปทรงเป็น SVG element (พิกัดแผ่นคลี่ มม.) — ใช้ทั้ง blueprint (DielineSVG อ้าง shapeSVG ไม่ได้
@@ -2313,15 +2376,26 @@ function parseBase(o: Record<string, unknown>): Omit<BaseEl, 'id'> {
 }
 
 // ไล่สี (รูปทรง/เส้น/ข้อความใช้ร่วม): ต้องมี from/to ที่เป็นสตริง; มุมไม่ใช่ตัวเลข = 90
-function parseGrad(v: unknown): GradientDef | undefined {
+export function parseGrad(v: unknown): GradientDef | undefined {
   const gr = v as Record<string, unknown> | undefined
   if (!gr || typeof gr.from !== 'string' || typeof gr.to !== 'string') return undefined
-  return {
+  const base: GradientDef = {
     from: gr.from,
     to: gr.to,
     angle: Number.isFinite(Number(gr.angle)) ? Number(gr.angle) : 90,
     ...(gr.radial === true ? { radial: true } : {}),
   }
+  // จุดสีหลายจุด: ตัดจุดที่ผิดรูป; เหลือ < 2 = ไล่สีสองสีแบบเดิม
+  const stops = Array.isArray(gr.stops)
+    ? gr.stops.flatMap((st): GradientStop[] => {
+        const o = st as Record<string, unknown> | null
+        const at = Number(o?.at)
+        if (!o || typeof o.color !== 'string' || !Number.isFinite(at)) return []
+        const alpha = Number(o.alpha)
+        return [{ color: o.color, at: Math.min(1, Math.max(0, at)), ...(o.alpha !== undefined && Number.isFinite(alpha) ? { alpha: Math.min(1, Math.max(0, alpha)) } : {}) }]
+      })
+    : []
+  return stops.length >= 2 ? gradWithStops(base, stops) : base
 }
 
 export function parseDeco(v: unknown): Deco | null {
@@ -2470,16 +2544,7 @@ export function parseDeco(v: unknown): Deco | null {
     const fill = typeof o.fill === 'string' ? o.fill : 'none'
     const stroke = typeof o.stroke === 'string' ? o.stroke : '#222222'
     const strokeW = Number(o.strokeW) >= 0 ? Number(o.strokeW) : 2
-    const gr = o.grad as Record<string, unknown> | undefined
-    const grad =
-      gr && typeof gr.from === 'string' && typeof gr.to === 'string'
-        ? {
-            from: gr.from,
-            to: gr.to,
-            angle: Number.isFinite(Number(gr.angle)) ? Number(gr.angle) : 90,
-            ...(gr.radial === true ? { radial: true } : {}),
-          }
-        : undefined
+    const grad = parseGrad(o.grad)
     return {
       id,
       type: 'path',

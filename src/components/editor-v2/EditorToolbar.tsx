@@ -1,6 +1,6 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Bold, FoldVertical, IndentIncrease, Italic, List, SquareRoundCorner, Underline } from 'lucide-react'
-import { FONTS, hasCorners, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
+import { FONTS, gradCss, hasCorners, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
 import { LETTER_SPACING_RANGE } from '../../core/textFx'
 import { useT } from '../../i18n'
 import * as assets from './assets'
@@ -143,8 +143,7 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
       <button type="button" className="v2-color" title={t('สีองค์ประกอบ', 'Element color')}
         aria-label={t('สีองค์ประกอบ', 'Element color')} disabled={blocked || color === undefined}
         style={{ background: selected && 'grad' in selected && selected.grad
-          ? selected.grad.radial ? `radial-gradient(${selected.grad.from}, ${selected.grad.to})`
-            : `linear-gradient(${selected.grad.angle}deg, ${selected.grad.from}, ${selected.grad.to})`
+          ? gradCss(selected.grad)
           : color && color !== 'none' ? color : '#00a896' }} onClick={() => onColor('fill')} /></>}
       {!text && (selected?.type === 'shape' || selected?.type === 'path') && (
         <button type="button" className="v2-color v2-stroke-color" title={t('สีเส้นขอบ', 'Stroke color')}

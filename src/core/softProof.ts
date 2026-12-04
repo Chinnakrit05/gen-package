@@ -89,7 +89,7 @@ function proofTextFx(fx: TextFx): TextFx {
 }
 
 function proofGrad(g: GradientDef): GradientDef {
-  return { ...g, from: proofHex(g.from), to: proofHex(g.to) }
+  return { ...g, from: proofHex(g.from), to: proofHex(g.to), ...(g.stops ? { stops: g.stops.map((st) => ({ ...st, color: proofHex(st.color) })) } : {}) }
 }
 
 // สำเนาลายที่เปลี่ยนเฉพาะ "สีที่พิมพ์" — id/ตำแหน่ง/ขนาดเดิมทุกอย่าง (callback ของ blueprint อ้าง id
