@@ -129,7 +129,7 @@ export function EditorToolbar({ selected, backgroundColor, onColor, count, disab
       {count > 1 && <span className="v2-selection-count">{t(`${count} ชิ้น`, `${count} items`)}</span>}
       {text && <>
         <button type="button" className="v2-text-color" title={t('สีตัวอักษร', 'Text color')} aria-label={t('สีตัวอักษร', 'Text color')} disabled={blocked}
-          onClick={() => onColor('fill')}><TextColorIcon /></button>
+          onClick={() => onColor('fill')}><TextColorIcon color={text.grad ? text.grad.from : text.color} /></button>
         <button type="button" title={t('ตัวหนา ตัวเอียง ขีดเส้นใต้', 'Bold, italic, underline')} aria-label={t('ตัวหนา ตัวเอียง ขีดเส้นใต้', 'Bold, italic, underline')} aria-expanded={popover === 'textStyle'} disabled={blocked} onClick={(e) => togglePop('textStyle', e.currentTarget)}><img src={assets.imgSectionToolbarIconBoldStateNormal} alt="" /></button>
         <button type="button" title={t('ปรับแต่งตัวอักษรเพิ่มเติม', 'More text options')} aria-label={t('ปรับแต่งตัวอักษรเพิ่มเติม', 'More text options')} aria-expanded={advanced} disabled={blocked} onClick={onAdvanced}><img src={assets.imgSectionToolbarIconALargeSmallStateNormal} alt="" /></button>
         <button type="button" title={t('จัดชิดข้อความ', 'Text alignment')} aria-label={t('จัดชิดข้อความ', 'Text alignment')} aria-expanded={popover === 'align'} disabled={blocked} onClick={(e) => togglePop('align', e.currentTarget)}><img src={assets.imgSectionToolbarIconLeftAlignStateNormal} alt="" /></button>
@@ -303,10 +303,11 @@ function toggleLinePrefix(e: TextEl, prefix: string): string {
 }
 
 // ไอคอนแถบข้อความวาดตามดีไซน์ผู้ใช้ 4 ธ.ค. 2026 (เส้น 2px สี ink ปลายมน กรอบ 24) — B/AA/จัดชิดใช้ไอคอนจาก Figma เดิม
-// สีตัวอักษร: A เส้นบาง + ขีดล่างยาวกว่าตัว A
-function TextColorIcon() {
+// สีตัวอักษร: A เส้นบาง + ขีดล่างยาวกว่าตัว A เป็นสีตัวอักษรจริง (ไล่สี = สีแรก; ผู้ใช้ขอ 4 ธ.ค. 2026)
+function TextColorIcon({ color }: { color: string }) {
   return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="m6.5 16 5.5-12 5.5 12M8.6 11.5h6.8M4 20.5h16" />
+    <path d="m6.5 16 5.5-12 5.5 12M8.6 11.5h6.8" />
+    <path className="v2-text-color-bar" d="M4 20.5h16" stroke={color} strokeWidth="3" />
   </svg>
 }
 // ระยะห่าง: T มีเชิงบน-ล่าง เหนือลูกศรสองหัวที่มีขีดปลาย |<—>| (กว้างกว่าตัว T)
