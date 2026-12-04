@@ -106,7 +106,7 @@
   display: flex;
   gap: 12px;
   margin: -4px -4px 0;
-  padding: 4px 4px 8px;
+  padding: 4px 4px 6px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
@@ -130,10 +130,16 @@
   pointer-events: none;
 }
 
+/* ช่องหมวด + แถบบอกตำแหน่งอยู่ในกล่องเดียวไม่มี gap (แถบห่างใต้ช่อง 6 px = padding ล่างของแถบช่อง);
+   ดึงหัวข้อ "รูปแบบภาชนะ" ขึ้นเล็กน้อย — เดิมแถบ + gap ของ grid ทำให้ห่างหัวข้อ 35 px (ผู้ใช้แจ้งกว้างไป 4 ธ.ค. 2026) */
+.v2-model-filter-strip {
+  min-width: 0;
+  margin-bottom: -6px;
+}
+
 .v2-model-filters-bar {
   position: relative;
   height: 3px;
-  margin-top: -14px; /* ห่างใต้ช่อง ~6 px (ชดเชย gap 12 ของ .v2-model-type-tools + padding ล่างของแถบ) */
   overflow: hidden;
   border-radius: 3px;
   background: #eef1f2;

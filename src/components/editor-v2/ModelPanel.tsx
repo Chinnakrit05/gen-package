@@ -181,6 +181,7 @@ export function ModelPanel({ tab, onTab, options, material, size, onNext, disabl
                   />
                   <img src={modelTypeAssets.search} alt="" />
                 </label>
+                <div className="v2-model-filter-strip">
                 <div ref={filtersRef} className="v2-model-filters" role="group" aria-label={t('หมวดรูปแบบภาชนะ', 'Package categories')}>
                   {filters.map(({ id: key, label, image }) => (
                     <button
@@ -195,6 +196,7 @@ export function ModelPanel({ tab, onTab, options, material, size, onNext, disabl
                   ))}
                 </div>
                 <div ref={filtersBarRef} className="v2-model-filters-bar" aria-hidden="true"><span /></div>
+                </div>
               </div>
               <div className="v2-model-scroll">
                 <h2 className="v2-model-heading">{t('รูปแบบภาชนะ', 'Package styles')}</h2>
