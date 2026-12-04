@@ -119,12 +119,14 @@ function GradientStopRow({ stop, index, selected, canRemove, onSelect, onColor, 
   </div>
 }
 
-// ตัวอย่างสไตล์ไล่สีในช่อง Style — Angular/Diamond ยังไม่รองรับในตัววาด (SVG ไม่มี conic) จึงปิดไว้
+// ช่อง Style = ภาพตัวอย่างคงที่ตามดีไซน์ผู้ใช้ (4 ธ.ค. 2026: เขียว→ขาว ไม่ใช่สีของงาน) — Angular/Diamond ยังไม่รองรับในตัววาด (SVG ไม่มี conic) จึงกดไม่ได้
+const STYLE_TEAL = '#12c79b'
 const GRADIENT_STYLES = [
-  { id: 'linear', th: 'เส้นตรง', en: 'Linear', css: (list: string) => `linear-gradient(90deg, ${list})` },
-  { id: 'radial', th: 'วงกลม', en: 'Radial', css: (list: string) => `radial-gradient(circle, ${list})` },
-  { id: 'angular', th: 'รอบจุด', en: 'Angular', css: (list: string) => `conic-gradient(from 90deg, ${list})` },
-  { id: 'diamond', th: 'ข้าวหลามตัด', en: 'Diamond', css: (list: string) => `radial-gradient(closest-side, ${list})` },
+  { id: 'linear', th: 'เส้นตรง', en: 'Linear', css: `linear-gradient(90deg, ${STYLE_TEAL}, #fff)` },
+  { id: 'radial', th: 'วงกลม', en: 'Radial', css: `radial-gradient(circle closest-side, #fff, ${STYLE_TEAL} 100%)` },
+  { id: 'angular', th: 'รอบจุด', en: 'Angular', css: `conic-gradient(#fff, ${STYLE_TEAL})` },
+  // ไล่จากกลางเป็นข้าวหลามตัด = สี่ส่วนไล่แนวทแยงออกจากจุดกลาง
+  { id: 'diamond', th: 'ข้าวหลามตัด', en: 'Diamond', css: (['top left', 'top right', 'bottom left', 'bottom right'] as const).map(to => `linear-gradient(to ${to}, #fff, #b8efe0 30%, ${STYLE_TEAL} 78%) ${to.replace(' ', ' ')} / 50% 50% no-repeat`).join(', ') },
 ] as const
 
 export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, swatchTitle, colors }: EditorColorPanelProps) {
@@ -343,11 +345,10 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
         <div className="v2-cp-gradient-styles">{GRADIENT_STYLES.map(style => {
           const enabled = style.id === 'linear' || style.id === 'radial'
           const active = (style.id === 'radial') === !!gradient.radial && enabled
-          const list = stops.map(st => `${st.color} ${st.at * 100}%`).join(', ')
           return <button key={style.id} type="button" className="v2-cp-gradient-style" aria-pressed={active} disabled={!enabled}
             aria-label={enabled ? t(style.th, style.en) : `${t(style.th, style.en)} (${t('เร็ว ๆ นี้', 'coming soon')})`}
             title={enabled ? t(style.th, style.en) : `${t(style.th, style.en)} — ${t('เร็ว ๆ นี้', 'coming soon')}`}
-            onClick={() => onGradientChange({ ...gradient, radial: style.id === 'radial' || undefined })}><span style={{ backgroundImage: style.css(list) }} /></button>
+            onClick={() => onGradientChange({ ...gradient, radial: style.id === 'radial' || undefined })}><span style={{ background: style.css }} /></button>
         })}</div>
         {!gradient.radial && <div className="v2-cp-gradient-options"><NumericField label={t('มุม', 'Angle')} value={gradient.angle} max={360} suffix="°" onCommit={angle => onGradientChange({ ...gradient, angle })} /></div>}
       </div> : <>
