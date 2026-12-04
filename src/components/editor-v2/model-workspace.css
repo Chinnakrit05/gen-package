@@ -9,9 +9,12 @@
 
 .editor-v2 .panels.show3d .viewer-main .v2-model-fold,
 .editor-v2 .viewer-pip.expanded .v2-model-fold {
-  min-height: 62px;
-  gap: 16px;
-  padding: 12px;
+  /* สูง 38 (ผู้ใช้กำหนด 5 ธ.ค. 2026): ปุ่มเริ่มการพับ 30 + ขอบใน 4 */
+  box-sizing: border-box;
+  height: 38px;
+  min-height: 38px;
+  gap: 14px;
+  padding: 4px 16px 4px 4px;
   border: 0;
   border-radius: 50px;
   background: radial-gradient(ellipse at left, #126063, #154049 78%);
@@ -32,8 +35,9 @@
 .editor-v2 .v2-model-fold .fold-play {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 20px;
+  gap: 8px;
+  height: 30px;
+  padding: 0 16px 0 12px;
   border: 0;
   background: #02c39a;
   box-shadow: none;
@@ -41,6 +45,11 @@
   font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.editor-v2 .v2-model-fold .fold-play img {
+  width: 14px;
+  height: 14px;
 }
 
 .editor-v2 .v2-model-fold .fold-play:hover {
@@ -350,9 +359,8 @@
 @media (max-width: 600px) {
   .editor-v2 .panels.show3d .viewer-main .v2-model-fold,
   .editor-v2 .viewer-pip.expanded .v2-model-fold {
-    min-height: 52px;
     gap: 7px;
-    padding: 8px;
+    padding: 4px 10px 4px 4px;
   }
 
   .editor-v2 .v2-model-fold .fold-play {
