@@ -409,3 +409,16 @@
     padding-top: 28px;
   }
 }
+
+/* โหมดมืด V2 (ผู้ใช้แจ้ง 5 ธ.ค. 2026): ไอคอนขนาด/แสง (SVG สี ink) กลับเป็นสีสว่างบนการ์ดมืด;
+   ป้ายตัวเลขบอกขนาดบนโมเดลเป็นสีสว่างมีเงาเข้ม — เส้นวัดเปลี่ยนสีใน DimBadge3D (useV2DarkScene) */
+[data-theme='dark'] .editor-v2 :is(.v2-model-view-tools, .v2-model-light-options) img {
+  filter: brightness(0) invert(0.92);
+}
+[data-theme='dark'] .editor-v2 .v2-model-light-options button {
+  color: var(--v2-ink);
+}
+[data-theme='dark'] .editor-v2 .dim3d-label {
+  color: #e1f1f2;
+  text-shadow: 0 0 2px rgba(10, 25, 30, 0.95), 0 0 2px rgba(10, 25, 30, 0.95);
+}

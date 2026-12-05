@@ -4105,14 +4105,14 @@ export default function App({
             dims={dims3dOn}
             lengthUnit={unit}
             dimVariant="lines"
-            transparentBackground={v2Model || (isV2 && expand3d)}
+            transparentBackground={isV2}
             lightMode={lightMode3d}
             watermark={watermark}
           />
         ) : kind === 'vessel' ? (
-          <VesselViewer3D vessel={vessel!} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} dims={dims3dOn} lengthUnit={unit} transparentBackground={v2Model || (isV2 && expand3d)} lightMode={lightMode3d} watermark={watermark} capStyle={capStyle} capColor={capColor} />
+          <VesselViewer3D vessel={vessel!} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} dims={dims3dOn} lengthUnit={unit} transparentBackground={isV2} lightMode={lightMode3d} watermark={watermark} capStyle={capStyle} capColor={capColor} />
         ) : (
-          <PouchViewer3D pouch={pouch!} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} dims={dims3dOn} lengthUnit={unit} dimVariant="lines" transparentBackground={v2Model || (isV2 && expand3d)} lightMode={lightMode3d} watermark={watermark} />
+          <PouchViewer3D pouch={pouch!} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} dims={dims3dOn} lengthUnit={unit} dimVariant="lines" transparentBackground={isV2} lightMode={lightMode3d} watermark={watermark} />
         )}
       </Suspense>
       {/* V2: แท็บโมเดล + มุมมอง 3D ที่ขยายจากจอเล็ก ใช้แถบพับ/เครื่องมือขนาด-แสงชุดเดียวกัน (ดีไซน์ผู้ใช้ 4 ธ.ค. 2026) */}

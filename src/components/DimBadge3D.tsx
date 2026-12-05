@@ -1,6 +1,6 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { fmtDim, type LengthUnit } from '../core/units'
 import { useLang } from '../i18n'
@@ -10,8 +10,24 @@ export interface Dim3D {
   mm: number
 }
 
-// สีเส้นบอกขนาด — เข้มพออ่านบนพื้นขาวของฉาก 3D (ฉากตั้งพื้นขาวเสมอ)
+// สีเส้นบอกขนาด — เข้มพออ่านบนพื้นขาวของฉาก 3D; V2 โหมดมืดฉากโปร่งใสบนพื้นมืด → เส้นสว่าง (ป้ายตัวเลขสลับสีด้วย CSS)
 const LINE_COLOR = '#5a696c'
+const LINE_COLOR_DARK = '#a9c3c8'
+
+// ฉากนี้อยู่ใน Editor V2 และธีมมืดอยู่หรือไม่ — ตามการสลับธีมสด ๆ (data-theme บน <html>)
+function useV2DarkScene(): boolean {
+  const el = useThree((state) => state.gl.domElement)
+  const read = () => document.documentElement.dataset.theme === 'dark' && !!el.closest('.editor-v2')
+  const [dark, setDark] = useState(read)
+  useEffect(() => {
+    setDark(read())
+    const mo = new MutationObserver(() => setDark(read()))
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => mo.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [el])
+  return dark
+}
 
 type Vec3 = [number, number, number]
 // เส้นวัดหนึ่งเส้น: ขอบจริง p0→p1 + ทิศ/ระยะยื่นออก off (เวกเตอร์เต็มรวมความยาวแล้ว) + ข้อความ
@@ -176,6 +192,7 @@ function DimLines({
   build: (b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: 'th' | 'en') => Measure[]
 }) {
   const lang = useLang()
+  const dark = useV2DarkScene()
   const geoRef = useRef<THREE.BufferGeometry>(null)
   // 3 เส้น × 7 ช่วง (ต่อ 2 + เส้นวัด 1 + หัวลูกศร 4) × 2 จุด × 3 พิกัด
   const posAttr = useMemo(() => new THREE.BufferAttribute(new Float32Array(3 * 7 * 2 * 3), 3), [])
@@ -263,7 +280,7 @@ function DimLines({
         <bufferGeometry ref={geoRef}>
           <primitive object={posAttr} attach="attributes-position" />
         </bufferGeometry>
-        <lineBasicMaterial color={LINE_COLOR} depthTest={false} transparent toneMapped={false} />
+        <lineBasicMaterial color={dark ? LINE_COLOR_DARK : LINE_COLOR} depthTest={false} transparent toneMapped={false} />
       </lineSegments>
       {labelGroups.map((gr, i) => (
         <group key={i} ref={gr}>
