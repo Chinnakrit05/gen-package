@@ -391,6 +391,8 @@
   font-size: 14px;
   font-weight: 700;
 }
+/* โหมดมืด: พื้นปุ่มโทนเข้มเดียวกับช่องค้นหา ตัวอักษร ink สว่าง (ผู้ใช้แจ้ง 6 ธ.ค. 2026) */
+[data-theme='dark'] .editor-v2 .v2-background-trigger { background: var(--surface-2); }
 .v2-background-swatch {
   display: block;
   flex: none;
