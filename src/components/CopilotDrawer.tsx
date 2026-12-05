@@ -483,31 +483,39 @@ export function CopilotDrawer({
               })}
             </div>
           )}
-          {/* ขอบเขตการออกแบบ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026): แถวเดียวโชว์ตัวที่เลือก กดแล้วกางเป็นสองตัวเลือก
-              ปรับแต่งทั้งแพคเกจ (แทนที่ลายเดิม) / ออกแบบต่อจากเดิม (เพิ่มต่อ — ต้องมีลายอยู่แล้ว) */}
+          {/* ขอบเขตการออกแบบ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026): แถวเดียวโชว์ตัวที่เลือก กดแล้วกางเป็นการ์ดสามตัวเลือก
+              ปรับแต่งทั้งแพคเกจ (แทนที่ลายเดิม) / ออกแบบต่อจากเดิม (เพิ่มต่อ — ต้องมีลายอยู่แล้ว) / สร้างแพคเกจใหม่ (Coming Soon);
+              การ์ดลอยทับชิปสไตล์ด้านบน ไม่ดันช่องพิมพ์ (ผู้ใช้ขอ 5 ธ.ค. 2026) */}
           {artworkOn && (() => {
             const mode = artMode === 'append' && canAppend ? 'append' : 'replace'
             const cost = showCredits && <span className="cpp-cost" title={t('ใช้ 1 เครดิตต่อครั้ง', '1 credit per request')}>1<span className="v2-credit-coin cpp-coin"><img src={imgCreditCoin} alt="" /></span></span>
             const label = (m: 'replace' | 'append') => (m === 'replace' ? t('ปรับแต่งทั้งแพคเกจ', 'Redesign the whole package') : t('ออกแบบต่อจากเดิม', 'Continue from current design'))
-            return scopeOpen ? (
-              <div className="cpp-scope-list" role="radiogroup" aria-label={t('ขอบเขตการออกแบบ', 'Design scope')}
-                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setScopeOpen(false) }}
-                onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setScopeOpen(false) } }}>
-                {(['replace', 'append'] as const).map((m) => (
-                  <button key={m} type="button" role="radio" aria-checked={mode === m} className="cpp-scope-opt" autoFocus={mode === m}
-                    disabled={!!busy || (m === 'append' && !canAppend)}
-                    title={m === 'append' && !canAppend ? t('ยังไม่มีลายในงานให้ออกแบบต่อ', 'No artwork yet to continue from') : undefined}
-                    onClick={() => { setArtMode(m); setScopeOpen(false) }}>
-                    <span>{label(m)}</span>{cost}
-                  </button>
-                ))}
+            return (
+              <div className="cpp-scope-wrap">
+                <button type="button" className="cpp-scope" disabled={!!busy} aria-expanded={scopeOpen} tabIndex={scopeOpen ? -1 : undefined}
+                  aria-label={`${t('ขอบเขตการออกแบบ', 'Design scope')}: ${label(mode)}`} onClick={() => setScopeOpen(true)}>
+                  <span>{label(mode)}</span>{cost}
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button>
+                {scopeOpen && (
+                  <div className="cpp-scope-list" role="radiogroup" aria-label={t('ขอบเขตการออกแบบ', 'Design scope')}
+                    onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setScopeOpen(false) }}
+                    onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setScopeOpen(false) } }}>
+                    {(['replace', 'append'] as const).map((m) => (
+                      <button key={m} type="button" role="radio" aria-checked={mode === m} className="cpp-scope-opt" autoFocus={mode === m}
+                        disabled={!!busy || (m === 'append' && !canAppend)}
+                        title={m === 'append' && !canAppend ? t('ยังไม่มีลายในงานให้ออกแบบต่อ', 'No artwork yet to continue from') : undefined}
+                        onClick={() => { setArtMode(m); setScopeOpen(false) }}>
+                        <span>{label(m)}</span>{cost}
+                      </button>
+                    ))}
+                    <button type="button" role="radio" aria-checked={false} className="cpp-scope-opt soon" disabled
+                      title={t('เร็ว ๆ นี้', 'Coming soon')}>
+                      <span>{t('สร้างแพคเกจใหม่', 'Create a new package')}</span><em>Coming Soon</em>
+                    </button>
+                  </div>
+                )}
               </div>
-            ) : (
-              <button type="button" className="cpp-scope" disabled={!!busy} aria-expanded={false}
-                aria-label={`${t('ขอบเขตการออกแบบ', 'Design scope')}: ${label(mode)}`} onClick={() => setScopeOpen(true)}>
-                <span>{label(mode)}</span>{cost}
-                <ChevronRight size={18} aria-hidden="true" />
-              </button>
             )
           })()}
           <div className="cpp-box">
