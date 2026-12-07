@@ -127,7 +127,7 @@
 .editor-v2 .v2-polygon-row button.filtered { opacity: 1; background: var(--v2-paper); }
 .editor-v2 .v2-shape:hover, .editor-v2 .v2-free-shapes button:hover, .editor-v2 .v2-table-shape:hover, .editor-v2 .v2-polygon-row button:not(.filtered):hover { outline: 2px solid #00a89655; outline-offset: 3px; background: transparent; }
 .v2-free-shapes { display: flex; gap: 12px; }
-.editor-v2 .v2-next { align-self: flex-end; width: auto; padding: 7px 18px; border: 0; border-radius: 24px; background: #02c39a; color: white; font-size: 14px; font-weight: 600; }
+.editor-v2 .v2-next { align-self: flex-end; width: auto; min-width: 72px; padding: 7px 18px; border: 0; border-radius: 24px; background: #02c39a; color: white; font-size: 14px; font-weight: 600; }
 .v2-insertion-panel { display: flex; flex-direction: column; gap: 14px; }
 .editor-v2 .v2-insertion-panel h2 { margin: 4px 0 0; text-transform: none; letter-spacing: 0; color: var(--v2-ink); font-size: 16px; }
 .editor-v2 .v2-add-text { padding: 12px; border: 0; background: #00a896; color: white; }
@@ -634,8 +634,8 @@
 .v2-ts-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #f0f3f4; }
 .editor-v2 .v2-ts-tabs button { flex: 1; min-height: 34px; padding: 4px 8px; border: 0; border-radius: 9px; background: none; box-shadow: none; color: var(--v2-ink); font-size: 14px; font-weight: 500; cursor: pointer; }
 .editor-v2 .v2-ts-tabs button[aria-selected='true'] { background: #00a896; color: #fff; font-weight: 700; }
-.v2-ts-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.editor-v2 .v2-ts-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; aspect-ratio: 1; min-height: 0; padding: 6px 4px; border: 1px solid #e6ecee; border-radius: 14px; background: var(--v2-paper); box-shadow: 0 1px 3px #15404914; color: var(--v2-ink); font-size: 11px; line-height: 1.2; cursor: pointer; }
+.v2-ts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } /* minmax(0) — ช่องกว้างเท่ากันทุกภาษา ป้ายอังกฤษยาวไม่ดันช่อง/ล้นแผง (ผู้ใช้แจ้ง 7 ธ.ค. 2026) */
+.editor-v2 .v2-ts-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 6px 4px; border: 1px solid #e6ecee; border-radius: 14px; background: var(--v2-paper); box-shadow: 0 1px 3px #15404914; color: var(--v2-ink); font-size: 11px; line-height: 1.2; cursor: pointer; }
 .editor-v2 .v2-ts-grid button:hover:not(:disabled) { border-color: #9fd9d0; }
 .editor-v2 .v2-ts-grid button:is([aria-checked='true'], [aria-pressed='true']) { border: 1.5px solid #00a896; background: #d9f2ee; }
 .v2-ts-grid button svg { width: 44px; height: 30px; overflow: visible; }

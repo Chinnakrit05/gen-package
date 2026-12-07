@@ -1063,6 +1063,10 @@ function V2FxPreview({ base, fx }: { base: TextEl; fx: TextFx | undefined }) {
     dangerouslySetInnerHTML={{ __html: textInnerSVG(sample) }} />
 }
 
+// ป้ายอังกฤษแบบสั้นในช่องสไตล์/การพิมพ์ (กว้างได้ ~66px ที่ 11px) — ชื่อเต็มยาวเกินจนต้องขึ้นสองบรรทัด ช่องไม่เท่าภาษาไทย;
+// ชื่อเต็มยังอยู่ใน title/aria-label (ผู้ใช้แจ้ง 7 ธ.ค. 2026)
+const V2_TILE_EN: Record<string, string> = { double: 'Double line', long: '3D shadow', 'foil-rose': 'Rose gold' }
+
 function V2StylePanel({ selected, disabled, onClose, patch, tab, onTab }: {
   selected: Deco | null
   disabled: boolean
@@ -1146,10 +1150,11 @@ function V2StylePanel({ selected, disabled, onClose, patch, tab, onTab }: {
         <h4>{t('สไตล์', 'Style')}</h4>
         <div className="v2-ts-grid" role="radiogroup" aria-label={t('เอฟเฟกต์ข้อความ', 'Text effect')}>
           {kinds.map((k) => (
-            <button key={k.id ?? 'none'} type="button" role="radio" aria-checked={kind === k.id} disabled={disabled} onClick={() => choose(k.id)}>
+            <button key={k.id ?? 'none'} type="button" role="radio" aria-checked={kind === k.id} disabled={disabled} onClick={() => choose(k.id)}
+              title={t(k.nameTh, k.nameEn)} aria-label={t(k.nameTh, k.nameEn)}>
               <V2FxPreview base={text}
                 fx={k.id ? (k.id === 'splice' ? { kind: k.id, color: '#9adbd2' } : { kind: k.id }) : undefined} />
-              <span>{t(k.nameTh, k.nameEn)}</span>
+              <span aria-hidden="true">{t(k.nameTh, V2_TILE_EN[k.id ?? ''] ?? k.nameEn)}</span>
             </button>
           ))}
         </div>
@@ -1197,9 +1202,10 @@ function V2StylePanel({ selected, disabled, onClose, patch, tab, onTab }: {
         <h4>{t('พิมพ์สีพิเศษ', 'Special inks')}</h4>
         <div className="v2-ts-grid">
           {specials.map((f) => (
-            <button key={f.id} type="button" aria-pressed={finish === f.id} disabled={disabled || !!selected.locked} onClick={() => pickFinish(f.id)}>
+            <button key={f.id} type="button" aria-pressed={finish === f.id} disabled={disabled || !!selected.locked} onClick={() => pickFinish(f.id)}
+              title={f.id === 'spot-uv' ? 'Spot UV' : t(f.nameTh, f.nameEn)} aria-label={f.id === 'spot-uv' ? 'Spot UV' : t(f.nameTh, f.nameEn)}>
               <i className="v2-ts-dot" style={finishSwatch(f)} aria-hidden="true" />
-              <span>{f.id === 'spot-uv' ? 'Spot UV' : t(f.nameTh, f.nameEn)}</span>
+              <span aria-hidden="true">{f.id === 'spot-uv' ? 'Spot UV' : t(f.nameTh, V2_TILE_EN[f.id] ?? f.nameEn)}</span>
             </button>
           ))}
         </div>
