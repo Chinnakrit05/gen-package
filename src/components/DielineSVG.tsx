@@ -456,6 +456,19 @@ function LowResBadge({ x, y, fs, text }: { x: number; y: number; fs: number; tex
   )
 }
 
+// ขอบกันของการจัดพอดีจอ (px) จากตัวแปร CSS --bp-fit-t/r/b/l บน .dieline-svg (ค่า px ล้วน ไม่ใช้ calc — ตัวแปร CSS
+// อ่านได้เป็นข้อความ) นับจากกรอบ .bp-canvas; svg ที่ถูกดึงออกนอกกรอบด้วย margin ลบ (V2 ขึ้นไปชน header) บวกส่วนนั้นให้ — ไม่ตั้ง = 0
+function fitInsets(cs: CSSStyleDeclaration) {
+  const v = (n: string) => Math.max(0, parseFloat(cs.getPropertyValue(n)) || 0)
+  const out = (m: string) => Math.max(0, -(parseFloat(m) || 0))
+  return {
+    t: v('--bp-fit-t') + out(cs.marginTop),
+    r: v('--bp-fit-r') + out(cs.marginRight),
+    b: v('--bp-fit-b') + out(cs.marginBottom),
+    l: v('--bp-fit-l') + out(cs.marginLeft),
+  }
+}
+
 export const DielineSVG = memo(function DielineSVG({
   dieline,
   showDims,
@@ -550,11 +563,13 @@ export const DielineSVG = memo(function DielineSVG({
   const t = useT()
   const svgRef = useRef<SVGSVGElement>(null)
   // ขนาด SVG บนจอ (px) — ใช้แปลงพิกเซลเป็น มม. ของ viewBox ปัจจุบันให้มือจับคงขนาดทุกระดับซูม
-  const [svgPx, setSvgPx] = useState({ w: 0, h: 0 })
+  // it/ir/ib/il = ขอบกันที่ "พอดีจอ" (px) จากตัวแปร CSS --bp-fit-* — V2 ให้ภาพเต็มพื้นที่ใต้แถบเครื่องมือที่ลอยทับ
+  // (ผู้ใช้ขอ 7 ธ.ค. 2026) แต่ซูมพอดีจอยังวางแผ่นในช่องที่ไม่โดนแถบบัง
+  const [svgPx, setSvgPx] = useState({ w: 0, h: 0, it: 0, ir: 0, ib: 0, il: 0 })
   useLayoutEffect(() => {
     const el = svgRef.current
     if (!el) return
-    // วัดเฉพาะกล่องเนื้อหา — viewBox วางในพื้นที่ใน padding/border (V2 มี padding บนของ .dieline-svg 82–164px);
+    // วัดเฉพาะกล่องเนื้อหา — viewBox วางในพื้นที่ใน padding/border;
     // วัดรวม padding ได้ px/มม. สูงเกิน → ตัวอักษร/มือจับ "14px" ออกมาเล็กกว่าจริง (~12px)
     const measure = () => {
       const r = el.getBoundingClientRect()
@@ -562,7 +577,9 @@ export const DielineSVG = memo(function DielineSVG({
       const px = (v: string) => parseFloat(v) || 0
       const w = r.width - px(cs.paddingLeft) - px(cs.paddingRight) - px(cs.borderLeftWidth) - px(cs.borderRightWidth)
       const h = r.height - px(cs.paddingTop) - px(cs.paddingBottom) - px(cs.borderTopWidth) - px(cs.borderBottomWidth)
-      setSvgPx((cur) => (cur.w === w && cur.h === h ? cur : { w, h }))
+      const ins = fitInsets(cs)
+      setSvgPx((cur) => (cur.w === w && cur.h === h && cur.it === ins.t && cur.ir === ins.r && cur.ib === ins.b && cur.il === ins.l
+        ? cur : { w, h, it: ins.t, ir: ins.r, ib: ins.b, il: ins.l }))
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
@@ -669,13 +686,14 @@ export const DielineSVG = memo(function DielineSVG({
     const hr = host.getBoundingClientRect()
     const sr = sheet.getBoundingClientRect()
     const vr = svg.getBoundingClientRect()
-    // ถังอยู่ในกล่องเนื้อหาของ SVG (V2 เว้น padding บนไว้ให้แถบเครื่องมือ) — เทียบ .bp-canvas
+    // ถังอยู่ในกล่องเนื้อหาของ SVG ส่วนที่ไม่โดนแถบเครื่องมือลอยบัง (--bp-fit-*) — เทียบ .bp-canvas
     const cs = getComputedStyle(svg)
+    const ins = fitInsets(cs)
     const box = {
-      l: vr.left + (parseFloat(cs.paddingLeft) || 0) - hr.left + 22,
-      r: vr.right - (parseFloat(cs.paddingRight) || 0) - hr.left - 22,
-      t: vr.top + (parseFloat(cs.paddingTop) || 0) - hr.top + 22,
-      b: vr.bottom - (parseFloat(cs.paddingBottom) || 0) - hr.top - 22,
+      l: vr.left + (parseFloat(cs.paddingLeft) || 0) + ins.l - hr.left + 22,
+      r: vr.right - (parseFloat(cs.paddingRight) || 0) - ins.r - hr.left - 22,
+      t: vr.top + (parseFloat(cs.paddingTop) || 0) + ins.t - hr.top + 22,
+      b: vr.bottom - (parseFloat(cs.paddingBottom) || 0) - ins.b - hr.top - 22,
     }
     const GAP = 60 // กึ่งกลางถังห่างขอบแผ่น (เดิม 30 ทับป้ายบอกขนาด — ผู้ใช้ขอให้ห่างอีก 2 ธ.ค. 2026)
     const cx = (v: number) => Math.min(box.r, Math.max(box.l, v))
@@ -1349,13 +1367,17 @@ export const DielineSVG = memo(function DielineSVG({
   // ไม้บรรทัดอยู่ซ้าย/ล่างของแผ่นเท่านั้น บน/ขวาเว้นแค่ป้ายขนาด (เดิมเว้นเท่ากันทุกด้าน แผ่นดูเล็กเกิน)
   // ตัวอักษรคงที่เป็นพิกเซล (16px) จึงยาวเป็นมม. ต่างกันตามขนาดแผ่น/จอ; คิดที่ซูมพอดีจอ (zoom 1) ไม่ให้ขอบเปลี่ยนตอนซูม;
   // ด้านของแผ่นหมุนตามมุมมอง → แปลงเป็นด้านบนจอ; pad กับ px/มม. ขึ้นต่อกัน → วนหาค่าคงที่ 4 รอบ
+  // px/มม. ตอนพอดีจอ: แผ่น + ขอบ (มม.) ต้องพอดีช่องที่ไม่โดนแถบบัง (svg หัก --bp-fit-*)
+  const safeW = Math.max(1, svgPx.w - svgPx.il - svgPx.ir)
+  const safeH = Math.max(1, svgPx.h - svgPx.it - svgPx.ib)
+  const fitPpm = (s: { t: number; r: number; b: number; l: number }) => Math.min(safeW / (sheetW + s.l + s.r), safeH / (sheetH + s.t + s.b))
   const padSides = (() => {
     const fallback = { t: 26, r: 26, b: 26, l: 26 }
     if (!(svgPx.w > 0 && svgPx.h > 0)) return fallback
     const k = (((rot / 90) % 4) + 4) % 4
     let scr = { t: 12, r: 12, b: 12, l: 12 }
     for (let iter = 0; iter < 4; iter++) {
-      const ppm = Math.min(svgPx.w / (sheetW + scr.l + scr.r), svgPx.h / (sheetH + scr.t + scr.b))
+      const ppm = fitPpm(scr)
       const em = 16 / ppm // ป้ายขนาด/ไม้บรรทัด 16px เป็นมม.
       const px = (n: number) => n / ppm
       // เส้นบอกขนาดหลังจัดชั้น (ตำแหน่งที่วาดจริง) ยื่นพ้นแผ่นแต่ละด้าน (มม.) — ลำดับตามเข็ม [บน, ขวา, ล่าง, ซ้าย] ของแผ่น
@@ -1401,8 +1423,14 @@ export const DielineSVG = memo(function DielineSVG({
     return scr
   })()
   const pad = Math.max(padSides.t, padSides.r, padSides.b, padSides.l) // ขอบเขตแพน/เส้นไกด์ (ใช้ด้านกว้างสุด)
-  const baseW = sheetW + padSides.l + padSides.r
-  const baseH = sheetH + padSides.t + padSides.b
+  // ขอบสำหรับจัดพอดีจอ = ขอบป้ายขนาด/ไม้บรรทัด + ช่องที่แถบเครื่องมือลอยทับ (px → มม. ที่ซูมพอดีจอ)
+  const fitSides = (() => {
+    if (!(svgPx.w > 0 && svgPx.h > 0)) return padSides
+    const ppm = fitPpm(padSides)
+    return { t: padSides.t + svgPx.it / ppm, r: padSides.r + svgPx.ir / ppm, b: padSides.b + svgPx.ib / ppm, l: padSides.l + svgPx.il / ppm }
+  })()
+  const baseW = sheetW + fitSides.l + fitSides.r
+  const baseH = sheetH + fitSides.t + fitSides.b
   const vw = baseW / zoom
   const vh = baseH / zoom
   // พิกเซลบนจอ → มม. ของ viewBox (preserveAspectRatio meet = ด้านที่แคบกว่าเป็นตัวกำหนด)
@@ -1411,12 +1439,16 @@ export const DielineSVG = memo(function DielineSVG({
   // เส้นบอกขนาดที่วาดบนจอ: เส้นนอกแผ่นจัดเป็นชั้นห่างคงที่เป็นพิกเซล ไม่ชิดแผ่น/ไม่ทับกัน (`layoutDims`) — ไฟล์ส่งออกใช้ตำแหน่งเดิม
   const shownDims = layoutDims(dieline.dims, dieline.width, dieline.height, pxPerMm > 0 ? pxPerMm : 1 / 0.6)
   // กึ่งกลางมุมมองพอดีจอ: เลื่อนตามขอบที่ไม่เท่ากัน (ซ้าย/ล่างเว้นที่ไม้บรรทัดมากกว่า)
-  const viewCx = center?.x ?? dieline.width / 2 + (padSides.r - padSides.l) / 2
-  const viewCy = center?.y ?? dieline.height / 2 + (padSides.b - padSides.t) / 2
+  const viewCx = center?.x ?? dieline.width / 2 + (fitSides.r - fitSides.l) / 2
+  const viewCy = center?.y ?? dieline.height / 2 + (fitSides.b - fitSides.t) / 2
   // ส่วนของแผ่นที่เห็นบนจอจริง (พิกัดแผ่น มม.) — meet ทำให้ด้านที่เหลือกว้างกว่า viewBox; หมุนมุมมองแล้วแปลงกลับรอบกึ่งกลางแผ่น
   const visRect = (() => {
+    // ช่องที่ไม่โดนแถบเครื่องมือลอยบัง (เทียบกึ่งกลาง svg = กึ่งกลาง viewBox)
+    const k = pxPerMm > 0 ? 1 / pxPerMm : 0
     const hw = (pxPerMm > 0 ? svgPx.w / pxPerMm : vw) / 2
     const hh = (pxPerMm > 0 ? svgPx.h / pxPerMm : vh) / 2
+    const x0 = -hw + svgPx.il * k, x1 = hw - svgPx.ir * k
+    const y0 = -hh + svgPx.it * k, y1 = hh - svgPx.ib * k
     const cx = dieline.width / 2
     const cy = dieline.height / 2
     const a = (-rot * Math.PI) / 180
@@ -1424,7 +1456,7 @@ export const DielineSVG = memo(function DielineSVG({
     const sin = Math.round(Math.sin(a))
     const xs: number[] = []
     const ys: number[] = []
-    for (const [dx, dy] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+    for (const [dx, dy] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
       const ox = viewCx + dx - cx
       const oy = viewCy + dy - cy
       xs.push(cx + ox * cos - oy * sin)

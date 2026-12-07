@@ -87,7 +87,7 @@
 .editor-v2 .v2-rail .v2-rail-copilot img { filter: brightness(0) saturate(100%) invert(58%) sepia(69%) saturate(1289%) hue-rotate(125deg) brightness(92%) contrast(100%); }
 .editor-v2 .v2-rail .v2-rail-copilot span { color: var(--accent); }
 .editor-v2 .v2-rail .v2-rail-copilot[aria-expanded='true'] { background: var(--accent-weak); }
-.editor-v2 .body { position: relative; flex-direction: row; gap: 12px; padding: 24px 12px 12px; min-height: 0; overflow: hidden; }
+.editor-v2 .body { position: relative; flex-direction: row; gap: 12px; padding: var(--v2-body-top) 12px 12px; min-height: 0; overflow: hidden; }
 .editor-v2 button:focus-visible, .editor-v2 summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .editor-v2 .v2-rail { flex: 0 0 68px; display: flex; flex-direction: column; justify-content: space-between; min-height: 0; background: var(--v2-paper); border-radius: 20px; padding: 4px; box-shadow: var(--v2-shadow); z-index: 10; }
 .v2-rail-top, .v2-rail-bottom { display: flex; flex-direction: column; align-items: center; }
@@ -144,7 +144,11 @@
 .editor-v2 .panels { flex-direction: row; }
 .editor-v2 .blueprint { height: auto; min-height: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
 .editor-v2 .bp-canvas { background: transparent; }
-.editor-v2 .dieline-svg { padding: 82px 12px 42px; }
+.editor-v2 { --v2-body-top: 24px; }
+/* พื้นที่วางแบบเต็มกรอบ: ขึ้นไปชนขอบล่าง header (ดึงขึ้นเท่า padding บนของ .body) ลงถึงขอบล่างแถบซูม
+   แถบเครื่องมือ/ย้อน-ทำซ้ำ/ดูสีแบบพิมพ์/เครื่องมือมุมมอง/เลเยอร์ลอยทับเหมือนจอ 3D เล็ก (ผู้ใช้ขอ 7 ธ.ค. 2026);
+   --bp-fit-* = ช่องที่ "พอดีจอ" เว้นให้แถบเหล่านั้น นับจากกรอบ .bp-canvas (ส่วนที่ดึงขึ้นด้วย margin ลบ DielineSVG บวกเอง) (DielineSVG อ่านไปจัด viewBox) — ซูมแล้วแบบเลื่อนเข้าใต้แถบได้ */
+.editor-v2 .dieline-svg { padding: 0; margin-top: calc(-1 * var(--v2-body-top)); --bp-fit-t: 82px; --bp-fit-r: 12px; --bp-fit-b: 42px; --bp-fit-l: 12px; }
 .editor-v2 .bp-legend { display: none; }
 .editor-v2 .viewer-main { border: 0; box-shadow: none; background: var(--v2-paper); border-radius: 20px; }
 .editor-v2 .panels.show3d .viewer-main .fold-bar { padding-right: 12px; }
@@ -319,14 +323,14 @@
   .editor-v2 .v2-toolbar { left: 0; top: 52px; right: 0; }
   .editor-v2 .deco-topbar { left: 0; top: 104px; }
   .editor-v2 .v2-toolbar.expanded ~ .deco-topbar-host .deco-topbar { top: 244px; }
-  .editor-v2 .dieline-svg { padding-top: 140px; }
+  .editor-v2 .dieline-svg { --bp-fit-t: 140px; }
 }
 @container editor-canvas (max-width: 340px) {
   .editor-v2 .v2-toolbar { height: auto; min-height: 40px; gap: 4px; padding: 6px 8px; flex-wrap: wrap; justify-content: flex-start; }
   .editor-v2 .v2-toolbar select { min-width: 50px; max-width: 70px; }
   .editor-v2 .v2-font-size input { width: 26px; }
   .editor-v2 .v2-toolbar-more { margin-left: auto; }
-  .editor-v2 .dieline-svg { padding-top: 164px; }
+  .editor-v2 .dieline-svg { --bp-fit-t: 164px; }
 }
 @media (max-width: 1250px) {
   .editor-v2 > header { gap: 12px; }
@@ -353,7 +357,8 @@
   .editor-v2 .lang-btn img { display: none; }
   .editor-v2 .pb-fab { font-size: 12px; padding: 6px 10px; min-height: 32px; gap: 4px; }
   .editor-v2 .logout-btn { width: 24px; }
-  .editor-v2 .body { padding: 16px 8px 8px; gap: 10px; }
+  .editor-v2 { --v2-body-top: 16px; }
+  .editor-v2 .body { padding: var(--v2-body-top) 8px 8px; gap: 10px; }
   .editor-v2 .v2-rail { flex-basis: 50px; padding: 3px; border-radius: 16px; }
   .editor-v2 .v2-rail button { width: 44px; height: 56px; }
   .editor-v2 .v2-rail-divider { width: 40px; }
