@@ -172,6 +172,8 @@ const pathSchema = z.object({
   ...baseFields,
   type: z.literal('path'),
   anchors: z.array(anchorSchema).min(2).max(20_000),
+  // เส้นรอบรูปเพิ่มจากรวม/หักลบรูปร่าง (src/core/shapeBoolean.ts) — เติม evenodd
+  subpaths: z.array(z.array(anchorSchema).min(3).max(20_000)).max(1_000).optional(),
   closed: z.boolean(),
   w: positiveSize,
   h: positiveSize,
@@ -276,7 +278,7 @@ export const cloudProjectDocumentSchema = z.object({
   histIdx: z.number().int().min(-1).max(29),
 }).strict().superRefine((document, context) => {
   const pathPoints = document.decos.reduce(
-    (total, deco) => total + (deco.type === 'path' ? deco.anchors.length : 0),
+    (total, deco) => total + (deco.type === 'path' ? deco.anchors.length + (deco.subpaths ?? []).reduce((n, ring) => n + ring.length, 0) : 0),
     0,
   )
   if (pathPoints > 20_000) {

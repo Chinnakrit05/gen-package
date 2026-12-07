@@ -131,8 +131,9 @@ function artworkFrame(deco: Deco): Bounds {
 
   const stroke = (deco.type === 'shape' || deco.type === 'path') && deco.stroke !== 'none' ? deco.strokeW / 2 : 0
   // Bézier control points can extend beyond the nominal path frame.
-  const pathXs = deco.type === 'path' ? deco.anchors.flatMap((point) => [point.nx, point.ix ?? point.nx, point.ox ?? point.nx]) : []
-  const pathYs = deco.type === 'path' ? deco.anchors.flatMap((point) => [point.ny, point.iy ?? point.ny, point.oy ?? point.ny]) : []
+  const pathPoints = deco.type === 'path' ? [...deco.anchors, ...(deco.subpaths ?? []).flat()] : []
+  const pathXs = pathPoints.flatMap((point) => [point.nx, point.ix ?? point.nx, point.ox ?? point.nx])
+  const pathYs = pathPoints.flatMap((point) => [point.ny, point.iy ?? point.ny, point.oy ?? point.ny])
   return {
     x0: w * (Math.min(0, ...pathXs) - 0.5) - stroke,
     x1: w * (Math.max(1, ...pathXs) - 0.5) + stroke,

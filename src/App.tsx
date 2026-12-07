@@ -8,6 +8,8 @@ import { EditorVersionSwitch, EDITOR_VERSION_KEY, loadEditorVersion, type Editor
 import { EditorRail, ElementLibrary, type EditorTool } from './components/editor-v2/EditorSidebar'
 import { EditorToolbar } from './components/editor-v2/EditorToolbar'
 import { EditorLayersPanel } from './components/editor-v2/EditorLayersPanel'
+import { ShapeBooleanIcon } from './components/editor-v2/ShapeBooleanIcon'
+import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { EditorColorPanel } from './components/editor-v2/EditorColorPanel'
 import { ModelPanel, ModelTile, type ModelOption, type ModelTab } from './components/editor-v2/ModelPanel'
 import { modelMaterialAssets, modelPreviewAssets, modelSizeAssets, modelTypeAssets, modelViewerAssets } from './components/editor-v2/modelAssets'
@@ -1067,8 +1069,18 @@ function V2FxPreview({ base, fx }: { base: TextEl; fx: TextFx | undefined }) {
 // ชื่อเต็มยังอยู่ใน title/aria-label (ผู้ใช้แจ้ง 7 ธ.ค. 2026)
 const V2_TILE_EN: Record<string, string> = { double: 'Double line', long: '3D shadow', 'foil-rose': 'Rose gold' }
 
-function V2StylePanel({ selected, disabled, onClose, patch, tab, onTab }: {
+const BOOLEAN_LABELS: Record<ShapeBooleanOp, { th: string; en: string; tipTh: string; tipEn: string }> = {
+  union: { th: 'ผนวกรวม', en: 'Union', tipTh: 'ผนวกวัตถุเข้าด้วยกันเป็นชิ้นเดียว', tipEn: 'Merge the shapes into one' },
+  difference: { th: 'หักลบ', en: 'Difference', tipTh: 'หักลบชิ้นด้านบนออกจากชิ้นล่างสุด', tipEn: 'Cut the upper shapes out of the bottom one' },
+  intersection: { th: 'ส่วนซ้อนทับ', en: 'Intersect', tipTh: 'เก็บไว้เฉพาะส่วนที่วัตถุซ้อนทับกัน', tipEn: 'Keep only where the shapes overlap' },
+}
+
+function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTab, booleanReady, onBoolean }: {
   selected: Deco | null
+  /** ทุกชิ้นที่เลือก (เลือกหลายชิ้น selected = null) — หัวแผง/คำสั่งรวมรูปร่างดูจากชุดนี้ */
+  selection: Deco[]
+  booleanReady: boolean
+  onBoolean: (op: ShapeBooleanOp) => void
   disabled: boolean
   onClose: () => void
   patch: (fn: (d: Deco) => Deco) => void
@@ -1134,18 +1146,42 @@ function V2StylePanel({ selected, disabled, onClose, patch, tab, onTab }: {
   const def = finish ? finishDef(finish) : undefined
   const baseColor = selected?.type === 'text' ? selected.color : selected?.type === 'shape' && selected.fill !== 'none' ? selected.fill : null
   const kinds: { id: TextFxKind | null; nameTh: string; nameEn: string }[] = [{ id: null, nameTh: 'ไม่มี', nameEn: 'None' }, ...TEXT_FX_KINDS]
+  // หัวแผงตามชนิดที่เลือก — รูปร่าง (รูปทรง/เส้นวาดเอง) = สไตล์รูปร่าง (ผู้ใช้แจ้ง 7 ธ.ค. 2026 เดิมขึ้นสไตล์ตัวอักษรทุกชนิด)
+  const shapeSel = !text && selection.length > 0 && selection.every((d) => d.type === 'shape' || d.type === 'path')
+  const imageSel = !text && selection.length > 0 && selection.every((d) => d.type === 'image')
+  const styleTitle = text || !selection.length ? t('สไตล์ตัวอักษร', 'Text style')
+    : shapeSel ? t('สไตล์รูปร่าง', 'Shape style') : imageSel ? t('สไตล์รูปภาพ', 'Image style') : t('สไตล์', 'Style')
+  const title = tab === 'style' ? styleTitle : t('ปรับแต่งการพิมพ์', 'Print finish')
   return (
-    <section className="v2-text-style" aria-label={tab === 'style' ? t('สไตล์ตัวอักษร', 'Text style') : t('ปรับแต่งการพิมพ์', 'Print finish')}>
+    <section className="v2-text-style" aria-label={title}>
       <div className="v2-cp-head">
-        <h3>{tab === 'style' ? t('สไตล์ตัวอักษร', 'Text style') : t('ปรับแต่งการพิมพ์', 'Print finish')}</h3>
+        <h3>{title}</h3>
         <button type="button" className="v2-cp-head-close" aria-label={t('ปิด', 'Close')} title={t('ปิด', 'Close')} onClick={onClose}><X size={20} aria-hidden="true" /></button>
       </div>
       <div className="v2-ts-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'style'} onClick={() => onTab('style')}>{t('สไตล์', 'Style')}</button>
         <button type="button" role="tab" aria-selected={tab === 'print'} onClick={() => onTab('print')}>{t('การพิมพ์', 'Print')}</button>
       </div>
-      {!selected && <p className="hint">{t('เลือกข้อความหรือชิ้นงานบนแบบก่อน', 'Select text or an item on the design first')}</p>}
-      {selected && tab === 'style' && !text && <p className="hint">{t('สไตล์ใช้กับข้อความ — เลือกข้อความบนแบบ หรือใช้แท็บการพิมพ์กับชิ้นนี้', 'Styles apply to text — select some text, or use the Print tab for this item')}</p>}
+      {!selection.length && <p className="hint">{t('เลือกข้อความหรือชิ้นงานบนแบบก่อน', 'Select text or an item on the design first')}</p>}
+      {selection.length > 0 && !selected && tab === 'print' && <p className="hint">{t('งานพิมพ์พิเศษตั้งทีละชิ้น — เลือกชิ้นเดียว', 'Print finishes are set one item at a time — select a single item')}</p>}
+      {shapeSel && tab === 'style' && <>
+        <h4>{t('การรวมรูปร่าง', 'Combine shapes')}</h4>
+        <div className="v2-ts-grid" role="group" aria-label={t('การรวมรูปร่าง', 'Combine shapes')}>
+          {SHAPE_BOOLEAN_OPS.map((op) => {
+            const l = BOOLEAN_LABELS[op]
+            return (
+              <button key={op} type="button" disabled={disabled || !booleanReady} title={t(l.tipTh, l.tipEn)} aria-label={`${t(l.th, l.en)} — ${t(l.tipTh, l.tipEn)}`} onClick={() => onBoolean(op)}>
+                <ShapeBooleanIcon op={op} />
+                <span aria-hidden="true">{t(l.th, l.en)}</span>
+              </button>
+            )
+          })}
+        </div>
+        <p className="hint v2-ts-note">{booleanReady
+          ? t('ผลเป็นรูปร่างชิ้นเดียว ใช้สีของชิ้นล่างสุด · หักลบ = เอาชิ้นด้านบนออกจากชิ้นล่างสุด', 'The result is one shape in the bottom shape’s color · Difference cuts the upper shapes out of the bottom one')
+          : t('เลือกรูปร่างตั้งแต่ 2 ชิ้นขึ้นไป (Shift+คลิก หรือลากคลุม) แล้วกดคำสั่ง', 'Select 2 or more shapes (Shift+click or drag a box), then pick a command')}</p>
+      </>}
+      {selected && tab === 'style' && !text && !shapeSel && <p className="hint">{t('สไตล์ใช้กับข้อความ — เลือกข้อความบนแบบ หรือใช้แท็บการพิมพ์กับชิ้นนี้', 'Styles apply to text — select some text, or use the Print tab for this item')}</p>}
       {text && tab === 'style' && <>
         <h4>{t('สไตล์', 'Style')}</h4>
         <div className="v2-ts-grid" role="radiogroup" aria-label={t('เอฟเฟกต์ข้อความ', 'Text effect')}>
@@ -3769,6 +3805,18 @@ export default function App({
     const sel = new Set(selectedIds)
     setDecos((ds) => ds.map((d) => (sel.has(d.id) ? { ...d, groupId: undefined } : d)))
   }
+  // รวม/หักลบ/ซ้อนทับรูปร่างที่เลือก (แผงสไตล์รูปร่าง V2 — ผู้ใช้ขอ 7 ธ.ค. 2026) → path ชิ้นเดียว ณ เลเยอร์ของชิ้นล่างสุด; undo ก้าวเดียว
+  const booleanSelected = (op: ShapeBooleanOp) => {
+    if (!canShapeBoolean(decos, selectedIds)) return
+    const res = applyShapeBoolean(decos, selectedIds, op)
+    if (!res) {
+      window.alert(t('ไม่มีพื้นที่เหลือจากคำสั่งนี้ — ให้รูปร่างซ้อนทับกันก่อน', 'Nothing is left after this — make the shapes overlap first'))
+      return
+    }
+    editDecos(() => res.decos)
+    setSelectedIds([res.id])
+    setMultiMode(false)
+  }
   // โหมดเลือกหลายรายการ V2 (flow ผู้ใช้ 5 ธ.ค. 2026; ปุ่มในแท่งเครื่องมือมุมมอง ทุกอุปกรณ์):
   // 'pick' = แตะ/คลิกชิ้นเพิ่ม-เอาออก แสดงจำนวน ขยับ/ย่อ/หมุนไม่ได้ ที่ว่างไม่ออกจากโหมด → ยืนยัน →
   // 'edit' = ชุดที่ยืนยันย้าย/ย่อ/หมุน/จัดกลุ่มได้ คลิกที่ว่างหรือ "เสร็จสิ้น" = กลับโหมดปกติและยกเลิกการเลือกทั้งหมด
@@ -5241,8 +5289,9 @@ export default function App({
               } : undefined}>
               {!selectedPaint && <p className="hint">{t('เลือกข้อความหรือรูปทรงบนแบบเพื่อปรับสี', 'Select text or a shape to edit its color')}</p>}
             </EditorColorPanel>}
-            {v2Tool === 'style' && <V2StylePanel selected={selected ?? null} disabled={aiBusy || projectBusy}
-              tab={v2StyleTab} onTab={setV2StyleTab} onClose={() => chooseV2Tool('elements')} patch={patchSelected} />}
+            {v2Tool === 'style' && <V2StylePanel selected={selected ?? null} selection={decos.filter((d) => selectedIds.includes(d.id))} disabled={aiBusy || projectBusy}
+              tab={v2StyleTab} onTab={setV2StyleTab} onClose={() => chooseV2Tool('elements')} patch={patchSelected}
+              booleanReady={canShapeBoolean(decos, selectedIds)} onBoolean={booleanSelected} />}
             {v2Tool === 'layers' && <EditorLayersPanel decos={decos} selectedIds={selectedIds} disabled={aiBusy || projectBusy}
               lockAspect={lockAspect} onLockAspect={setLockAspect} onSelect={selectDeco}
               onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}
@@ -8011,7 +8060,7 @@ export default function App({
             <>
             {/* host แถบเครื่องมือ (Canva) — ลอยทับบน dieline (portal มาลงที่นี่เมื่อเลือกชิ้น) */}
             {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar backgroundColor={fillColor} backgroundGrad={fillGrad} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }}
-              onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode('pick')} onMultiConfirm={confirmMultiMode} onMultiDone={finishMultiMode} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
+              onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' || (selectedIds.length > 0 && decos.every((d) => !selectedIds.includes(d.id) || d.type === 'shape' || d.type === 'path')) ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode('pick')} onMultiConfirm={confirmMultiMode} onMultiDone={finishMultiMode} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
             {isV2 && sideTab === 'artwork' && softProof && <span className="v2-print-mode" role="status">{t('โหมดสีพิมพ์ CMYK', 'Print Mode · CMYK')}</span>}
             <div className="deco-topbar-host" ref={setDecoBar} />
             <div className="blueprint card">

@@ -475,6 +475,9 @@ export interface PathAnchor {
 export interface PathEl extends BaseEl {
   type: 'path'
   anchors: PathAnchor[]
+  /** เส้นรอบรูปเพิ่ม (ปิดเสมอ, พิกัด normalized กรอบเดียวกับ anchors) — มีแล้วเติมแบบ evenodd ได้ทั้งรูและหลายเกาะ;
+   *  มาจากรวม/หักลบ/ซ้อนทับรูปร่าง (shapeBoolean.ts) เท่านั้น — เส้นวาดเองมีวงเดียว; PROJECT_FILE_VERSION 34 */
+  subpaths?: PathAnchor[][]
   closed: boolean // ปิดรูป (มีพื้นได้) หรือเส้นเปิด
   w: number
   h: number
@@ -1171,7 +1174,7 @@ function centerOnFace(dieline: Dieline, w: number, h: number): Vec2 {
 }
 
 let seq = 0
-const newId = () => `el-${Date.now().toString(36)}-${(seq++).toString(36)}`
+export const newId = () => `el-${Date.now().toString(36)}-${(seq++).toString(36)}`
 
 export function makeImageEl(dieline: Dieline, src: string, aspect: number): ImageEl {
   const b = bbox(showFace(dieline).outline)
@@ -1683,7 +1686,7 @@ export function cloneDeco(e: Deco, dx = 5, dy = 5): Deco {
     hidden: false,
     locked: false,
     // path: คัดลอก anchors เป็นชุดใหม่ กันแก้ไขไปกระทบต้นฉบับ
-    ...(e.type === 'path' ? { anchors: e.anchors.map((a) => ({ ...a })) } : {}),
+    ...(e.type === 'path' ? { anchors: e.anchors.map((a) => ({ ...a })), ...(e.subpaths ? { subpaths: e.subpaths.map((r) => r.map((a) => ({ ...a }))) } : {}) } : {}),
   }
 }
 
@@ -1999,32 +2002,53 @@ export function makePathEl(raw: RawAnchor[], closed: boolean): PathEl | null {
   }
 }
 
+// แก้จุดทีละจุดบน blueprint ได้ไหม — ผลรวม/หักลบรูปร่างมีหลายวงหรือจุดถี่ตามโค้ง (วงรีแบ่ง 96 ช่วง)
+// มือจับทุกจุดจะทับกันเป็นแถบหนา จึงแก้ได้แค่ทั้งชิ้น (ย้าย/ย่อ/หมุน): หลายวง / เกิน 48 จุด /
+// เกิน 12 จุดและช่วงระหว่างจุด (ค่ากลาง) สั้นกว่า 2% ของเส้นรอบ = จุดจากโค้งที่แบ่งย่อย ไม่ใช่จุดที่คนวาด
+export const PATH_EDIT_MAX_ANCHORS = 48
+export function pathPointEditable(e: PathEl): boolean {
+  const a = e.anchors
+  if (e.subpaths?.length || a.length > PATH_EDIT_MAX_ANCHORS) return false
+  if (a.length <= 12) return true
+  const n = e.closed ? a.length : a.length - 1
+  const segs = Array.from({ length: n }, (_, i) => {
+    const p = a[i], q = a[(i + 1) % a.length]
+    return Math.hypot((q.nx - p.nx) * e.w, (q.ny - p.ny) * e.h)
+  }).sort((x, y) => x - y)
+  const total = segs.reduce((sum, v) => sum + v, 0)
+  return segs[Math.floor(segs.length / 2)] >= total * 0.02
+}
+
 // สร้างสตริง path `d` ผ่าน mapper (nx,ny)→[X,Y] — ใช้ร่วม SVG (สัมบูรณ์) และ canvas (ท้องถิ่น)
 export function pathDataString(e: PathEl, map: (nx: number, ny: number) => [number, number]): string {
-  const a = e.anchors
-  if (a.length === 0) return ''
-  const P = (i: number) => map(a[i].nx, a[i].ny)
-  const outH = (i: number) => (a[i].ox != null && a[i].oy != null ? map(a[i].ox, a[i].oy) : null)
-  const inH = (i: number) => (a[i].ix != null && a[i].iy != null ? map(a[i].ix, a[i].iy) : null)
-  const [sx, sy] = P(0)
-  let d = `M ${sx} ${sy}`
-  if (a.length === 1) return d
-  const seg = (i: number, j: number) => {
-    const o = outH(i)
-    const n = inH(j)
-    const [px, py] = P(j)
-    if (o || n) {
-      const [ox, oy] = o ?? P(i)
-      const [ix, iy] = n ?? P(j)
-      d += ` C ${ox} ${oy} ${ix} ${iy} ${px} ${py}`
-    } else d += ` L ${px} ${py}`
+  const ring = (a: PathAnchor[], closed: boolean) => {
+    if (a.length === 0) return ''
+    const P = (i: number) => map(a[i].nx, a[i].ny)
+    const outH = (i: number) => (a[i].ox != null && a[i].oy != null ? map(a[i].ox, a[i].oy) : null)
+    const inH = (i: number) => (a[i].ix != null && a[i].iy != null ? map(a[i].ix, a[i].iy) : null)
+    const [sx, sy] = P(0)
+    let d = `M ${sx} ${sy}`
+    if (a.length === 1) return d
+    const seg = (i: number, j: number) => {
+      const o = outH(i)
+      const n = inH(j)
+      const [px, py] = P(j)
+      if (o || n) {
+        const [ox, oy] = o ?? P(i)
+        const [ix, iy] = n ?? P(j)
+        d += ` C ${ox} ${oy} ${ix} ${iy} ${px} ${py}`
+      } else d += ` L ${px} ${py}`
+    }
+    for (let i = 1; i < a.length; i++) seg(i - 1, i)
+    if (closed) {
+      seg(a.length - 1, 0)
+      d += ' Z'
+    }
+    return d
   }
-  for (let i = 1; i < a.length; i++) seg(i - 1, i)
-  if (e.closed) {
-    seg(a.length - 1, 0)
-    d += ' Z'
-  }
-  return d
+  const main = ring(e.anchors, e.closed)
+  if (!main || !e.closed || !e.subpaths?.length) return main
+  return [main, ...e.subpaths.map((r) => ring(r, true))].filter(Boolean).join(' ')
 }
 
 // พิกัดสัมบูรณ์บนแผ่นสำหรับ SVG
@@ -2038,40 +2062,47 @@ export function pathSVG(e: PathEl, rot: string): string {
   const dash = e.dash && e.strokeW > 0 ? ` stroke-dasharray="${dashArray(e.strokeW)}"` : ''
   const stroke =
     e.stroke !== 'none' && e.strokeW > 0 ? ` stroke="${e.stroke}" stroke-width="${e.strokeW}"${dash}` : ''
-  return defs + `<path d="${d}" fill="${fill}"${stroke} stroke-linejoin="round" stroke-linecap="round"${rot}/>`
+  const rule = e.closed && e.subpaths?.length ? ' fill-rule="evenodd"' : ''
+  return defs + `<path d="${d}" fill="${fill}"${rule}${stroke} stroke-linejoin="round" stroke-linecap="round"${rot}/>`
 }
 
 // วาด path ลง canvas 2D — ctx ถูก translate ไปกึ่งกลาง+หมุนไว้แล้ว (พิกัดท้องถิ่นกึ่งกลาง=origin)
 export function drawPath2D(ctx: CanvasRenderingContext2D, e: PathEl, s: number) {
-  const a = e.anchors
-  if (a.length < 2) return
+  if (e.anchors.length < 2) return
   const mx = (nx: number) => (nx * e.w - e.w / 2) * s
   const my = (ny: number) => (ny * e.h - e.h / 2) * s
-  const P = (i: number) => [mx(a[i].nx), my(a[i].ny)] as const
-  const outH = (i: number) => (a[i].ox != null && a[i].oy != null ? ([mx(a[i].ox!), my(a[i].oy!)] as const) : null)
-  const inH = (i: number) => (a[i].ix != null && a[i].iy != null ? ([mx(a[i].ix!), my(a[i].iy!)] as const) : null)
+  const ring = (a: PathAnchor[], closed: boolean) => {
+    if (a.length < 2) return
+    const P = (i: number) => [mx(a[i].nx), my(a[i].ny)] as const
+    const outH = (i: number) => (a[i].ox != null && a[i].oy != null ? ([mx(a[i].ox!), my(a[i].oy!)] as const) : null)
+    const inH = (i: number) => (a[i].ix != null && a[i].iy != null ? ([mx(a[i].ix!), my(a[i].iy!)] as const) : null)
+    const [sx, sy] = P(0)
+    ctx.moveTo(sx, sy)
+    const seg = (i: number, j: number) => {
+      const o = outH(i)
+      const n = inH(j)
+      const [px, py] = P(j)
+      if (o || n) {
+        const [ox, oy] = o ?? P(i)
+        const [ix, iy] = n ?? P(j)
+        ctx.bezierCurveTo(ox, oy, ix, iy, px, py)
+      } else ctx.lineTo(px, py)
+    }
+    for (let i = 1; i < a.length; i++) seg(i - 1, i)
+    if (closed) {
+      seg(a.length - 1, 0)
+      ctx.closePath()
+    }
+  }
   ctx.beginPath()
-  const [sx, sy] = P(0)
-  ctx.moveTo(sx, sy)
-  const seg = (i: number, j: number) => {
-    const o = outH(i)
-    const n = inH(j)
-    const [px, py] = P(j)
-    if (o || n) {
-      const [ox, oy] = o ?? P(i)
-      const [ix, iy] = n ?? P(j)
-      ctx.bezierCurveTo(ox, oy, ix, iy, px, py)
-    } else ctx.lineTo(px, py)
-  }
-  for (let i = 1; i < a.length; i++) seg(i - 1, i)
-  if (e.closed) {
-    seg(a.length - 1, 0)
-    ctx.closePath()
-  }
+  ring(e.anchors, e.closed)
+  const multi = e.closed && !!e.subpaths?.length
+  if (multi) for (const r of e.subpaths!) ring(r, true)
   const grad = shapeGradient(ctx, e, (e.w / 2) * s, (e.h / 2) * s)
   if (e.closed && (grad || e.fill !== 'none')) {
     ctx.fillStyle = grad ?? e.fill
-    ctx.fill()
+    if (multi) ctx.fill('evenodd')
+    else ctx.fill()
   }
   if (e.stroke !== 'none' && e.strokeW > 0) {
     ctx.strokeStyle = e.stroke
@@ -2730,6 +2761,14 @@ export function parseDeco(v: unknown): Deco | null {
       })
     }
     if (anchors.length < 2) return null
+    // เส้นรอบรูปเพิ่มจากรวม/หักลบรูปร่าง — วงละ ≥ 3 จุด (จุดยึดตรง ๆ ไม่มีแขนโค้ง)
+    const subpaths = o.closed === true && Array.isArray(o.subpaths)
+      ? (o.subpaths as unknown[]).filter(Array.isArray).map((ring) => (ring as Record<string, unknown>[]).flatMap((raw) => {
+          const nx = num(raw?.nx)
+          const ny = num(raw?.ny)
+          return nx === null || ny === null ? [] : [{ nx, ny }]
+        })).filter((ring) => ring.length >= 3)
+      : []
     const fill = typeof o.fill === 'string' ? o.fill : 'none'
     const stroke = typeof o.stroke === 'string' ? o.stroke : '#222222'
     const strokeW = Number(o.strokeW) >= 0 ? Number(o.strokeW) : 2
@@ -2738,6 +2777,7 @@ export function parseDeco(v: unknown): Deco | null {
       id,
       type: 'path',
       anchors,
+      ...(subpaths.length ? { subpaths } : {}),
       closed: o.closed === true,
       w,
       h,

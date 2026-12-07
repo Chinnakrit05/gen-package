@@ -3,7 +3,7 @@ import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
-import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathPointEditable, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import { dimTextSize } from '../core/templates/shared'
@@ -1928,7 +1928,7 @@ export const DielineSVG = memo(function DielineSVG({
                 onSelect?.(d.id, false)
                 cropZoomRef.current = (d as ImageEl).cropZoom ?? 1
                 setCropId(d.id)
-              } else if (d.type === 'path' && editable && !d.locked && !penMode) {
+              } else if (d.type === 'path' && editable && !d.locked && !penMode && pathPointEditable(d)) {
                 // ดับเบิลคลิกบนเส้น = เพิ่มจุด
                 e.stopPropagation()
                 const sp = toSheet(e.clientX, e.clientY)
@@ -2101,7 +2101,7 @@ export const DielineSVG = memo(function DielineSVG({
                   </g>
                 )}
                 {/* แก้จุด path ทีละจุด — จุด anchor (เหลี่ยม) + แขน bezier (กลม) */}
-                {d.type === 'path' && editable && single && !d.locked && !penMode &&
+                {d.type === 'path' && editable && single && !d.locked && !penMode && pathPointEditable(d) &&
                   d.anchors.map((a, i) => {
                     const ap = nAbsLocal(d, a.nx, a.ny)
                     return (

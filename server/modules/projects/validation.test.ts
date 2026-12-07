@@ -31,6 +31,14 @@ describe('cloud project validation', () => {
     expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), fillGrad: { ...fillGrad, stops: [{ color: '#fff', at: 2 }] } }).success).toBe(false)
   })
 
+  it('accepts boolean-shape paths with extra rings (subpaths) and rejects degenerate rings', () => {
+    const ring = [{ nx: 0, ny: 0 }, { nx: 1, ny: 0 }, { nx: 1, ny: 1 }, { nx: 0, ny: 1 }]
+    const hole = [{ nx: 0.25, ny: 0.25 }, { nx: 0.25, ny: 0.75 }, { nx: 0.75, ny: 0.75 }]
+    const path = { id: 'p1', type: 'path', x: 10, y: 10, w: 30, h: 30, rot: 0, anchors: ring, subpaths: [hole], closed: true, fill: '#ff0000', stroke: 'none', strokeW: 0 }
+    expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), decos: [path] }).success).toBe(true)
+    expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), decos: [{ ...path, subpaths: [hole.slice(0, 2)] }] }).success).toBe(false)
+  })
+
   it('rejects unknown fields, unsupported registry values, and out-of-range dimensions', () => {
     expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), hiddenPayload: true }).success).toBe(false)
     expect(cloudProjectDocumentSchema.safeParse({
