@@ -56,7 +56,11 @@
 .v2-layer-card.is-selected {background: #00a89633; border-color: #02c39a; box-shadow: 0 4px 7px #02c39a40}
 .v2-layer-card.in-group {margin-inline-start: 10px}
 .v2-layer-card.is-hidden .v2-layer-preview {opacity: .35}
-.v2-layer-card.is-drop-target {outline: 2px solid #02c39a; outline-offset: 2px}
+/* ลากจัดลำดับ: การ์ดอื่นเลื่อนหลบแบบนุ่ม การ์ดที่ลากตามเมาส์ทันที ลอยเหนือการ์ดอื่น */
+.v2-layers-list.is-sorting > li {transition: transform .16s ease; user-select: none}
+.v2-layers-list.is-sorting > li.is-dragging {transition: none; z-index: 2; box-shadow: 0 10px 22px #1540492e; cursor: grabbing}
+.v2-layers-list > li.v2-layer-group {position: relative}
+@media (prefers-reduced-motion: reduce) {.v2-layers-list.is-sorting > li {transition: none}}
 .v2-layers-panel .v2-layer-name,
 .v2-layers-panel .v2-layer-name-edit {
   display: block;
@@ -87,7 +91,7 @@
   border-radius: 5px;
 }
 
-.v2-layers-panel .v2-layer-grip {width: 32px; min-height: 32px; cursor: grab}
+.v2-layers-panel .v2-layer-grip {width: 32px; min-height: 32px; cursor: grab; touch-action: none}
 .v2-layers-panel .v2-layer-grip:active {cursor: grabbing}
 .v2-layers-panel .v2-layer-preview {flex: 0 1 75px; min-width: 0; min-height: 40px; padding: 0}
 .v2-layer-preview canvas {display: block; width: 40px; height: 40px; pointer-events: none}

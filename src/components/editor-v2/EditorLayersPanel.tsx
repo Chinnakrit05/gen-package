@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { EyeOff, LockKeyhole, Ungroup, X } from 'lucide-react'
 import {
   decoLabel, drawDecoPreview, elH, elW, ensureThaiFont, expandGroups, fontCss,
@@ -66,8 +67,9 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
   const t = useT()
   const lang = useLang()
   const [tab, setTab] = useState<'layers' | 'position' | 'size'>('layers')
-  const [draggedId, setDraggedId] = useState<string | null>(null)
-  const [dropId, setDropId] = useState<string | null>(null)
+  const listRef = useRef<HTMLOListElement>(null)
+  const sortRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => sortRef.current?.(), [])
   const tabId = useId()
   const selected = props.decos.filter((deco) => props.selectedIds.includes(deco.id))
   const single = selected.length === 1 ? selected[0] : undefined
@@ -148,6 +150,89 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
     })
   }
 
+  // ลากจัดลำดับแบบเห็นผลทันที (ผู้ใช้แจ้ง 7 ธ.ค. 2026 — HTML5 drag เห็นแค่ภาพเงา การ์ดไม่ขยับจนปล่อย):
+  // การ์ดที่ลากเลื่อนตามเมาส์/นิ้ว การ์ดอื่นเลื่อนหลบเป็น "ก้อน" (กลุ่ม = หัวกลุ่ม+สมาชิกย้ายทั้งก้อน แบบเดียวกับ reorder)
+  // จัด transform ตรงที่ DOM ระหว่างลาก (ไม่ re-render ทุก pointermove) แล้วปล่อยค่อยแก้ลำดับจริงด้วย flushSync ก่อนล้าง transform — ไม่กระพริบ
+  const startSort = (event: ReactPointerEvent<HTMLButtonElement>, id: string) => {
+    if (event.button !== 0 || props.disabled || !listRef.current) return
+    const list = listRef.current
+    const grip = event.currentTarget
+    const blocks: { els: HTMLElement[]; ids: string[]; top: number; bottom: number }[] = []
+    for (const el of Array.from(list.children) as HTMLElement[]) {
+      const r = el.getBoundingClientRect()
+      const startsBlock = !el.classList.contains('in-group') || !blocks.length
+      if (startsBlock) blocks.push({ els: [el], ids: [], top: r.top, bottom: r.bottom })
+      else { const b = blocks[blocks.length - 1]; b.els.push(el); b.bottom = r.bottom }
+      if (el.dataset.layerId) blocks[blocks.length - 1].ids.push(el.dataset.layerId)
+    }
+    const from = blocks.findIndex((b) => b.ids.includes(id))
+    if (from < 0 || blocks.length < 2) return
+    event.preventDefault()
+    grip.setPointerCapture(event.pointerId)
+    const src = blocks[from]
+    const gap = parseFloat(getComputedStyle(list).rowGap) || 0
+    const shift = src.bottom - src.top + gap
+    const mids = blocks.map((b) => (b.top + b.bottom) / 2)
+    let scroller: HTMLElement | null = list.parentElement
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
+    const scroll0 = scroller?.scrollTop ?? 0
+    const y0 = event.clientY
+    let y = y0
+    let to = from
+    let active = false
+    let raf = 0
+    const all = blocks.flatMap((b) => b.els)
+    const layout = () => {
+      const dy = y - y0 + (scroller ? scroller.scrollTop - scroll0 : 0)
+      if (!active) {
+        if (Math.abs(dy) < 3) return
+        active = true
+        list.classList.add('is-sorting')
+        src.els.forEach((el) => el.classList.add('is-dragging'))
+      }
+      const center = (src.top + src.bottom) / 2 + dy
+      to = from
+      for (let i = from - 1; i >= 0 && center < mids[i]; i--) to = i
+      for (let i = from + 1; i < blocks.length && center > mids[i]; i++) to = i
+      blocks.forEach((b, i) => {
+        const off = i === from ? dy : i >= to && i < from ? shift : i <= to && i > from ? -shift : 0
+        b.els.forEach((el) => { el.style.transform = off ? `translateY(${off}px)` : '' })
+      })
+    }
+    // เลื่อนแผงเองเมื่อลากเข้าใกล้ขอบบน/ล่างของพื้นที่เลื่อน
+    const autoScroll = () => {
+      raf = requestAnimationFrame(autoScroll)
+      if (!active || !scroller) return
+      const r = scroller.getBoundingClientRect()
+      const v = y < r.top + 40 ? -Math.ceil((r.top + 40 - y) / 4) : y > r.bottom - 40 ? Math.ceil((y - r.bottom + 40) / 4) : 0
+      if (v) { scroller.scrollTop += v; layout() }
+    }
+    raf = requestAnimationFrame(autoScroll)
+    const finish = (commit: boolean) => {
+      cancelAnimationFrame(raf)
+      grip.removeEventListener('pointermove', onMove)
+      grip.removeEventListener('pointerup', onUp)
+      grip.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('keydown', onKey, true)
+      sortRef.current = null
+      if (commit && active && to !== from) {
+        const target = blocks[to].ids[0]
+        flushSync(() => reorder(id, target, to < from))
+      }
+      list.classList.remove('is-sorting')
+      all.forEach((el) => { el.classList.remove('is-dragging'); el.style.transform = '' })
+    }
+    const onMove = (e: PointerEvent) => { y = e.clientY; layout() }
+    const onUp = () => finish(true)
+    const onCancel = () => finish(false)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false) } }
+    grip.addEventListener('pointermove', onMove)
+    grip.addEventListener('pointerup', onUp)
+    grip.addEventListener('pointercancel', onCancel)
+    window.addEventListener('keydown', onKey, true)
+    sortRef.current = () => finish(false)
+  }
+
   return <section className="v2-layers-panel" aria-label={t('เลเยอร์และการจัดวาง', 'Layers and layout')}>
     {props.onClose && <div className="v2-layers-head">
       <h2>{t('เลเยอร์', 'Layers')}</h2>
@@ -169,7 +254,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
       {tab === 'layers' ? <>
         {!props.onClose && <h3>{t('เลเยอร์', 'Layers')}</h3>}
         {props.decos.length === 0 && <p className="v2-layers-hint">{t('เพิ่มรูปทรง รูปภาพ หรือข้อความเพื่อเริ่มออกแบบ', 'Add a shape, image or text to start designing')}</p>}
-        <ol className="v2-layers-list">
+        <ol className="v2-layers-list" ref={listRef}>
           {layerRows(props.decos).map((row) => {
             if (row.kind === 'head') return <li key={`group-${row.groupId}`} className="v2-layer-group">
               <button type="button" aria-pressed={row.members.every((deco) => props.selectedIds.includes(deco.id))}
@@ -187,25 +272,13 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
             const groupIds = new Set(expandGroups(props.decos, [deco.id]))
             const groupLocked = props.decos.some((item) => groupIds.has(item.id) && item.locked)
             return <li key={deco.id} data-layer-id={deco.id}
-              className={`v2-layer-card${chosen ? ' is-selected' : ''}${deco.hidden ? ' is-hidden' : ''}${row.inGroup ? ' in-group' : ''}${dropId === deco.id ? ' is-drop-target' : ''}`}
-              onDragOver={(event) => {
-                if (!draggedId || props.disabled) return
-                event.preventDefault()
-                event.dataTransfer.dropEffect = 'move'
-                setDropId(deco.id)
-              }} onDrop={(event) => {
-                event.preventDefault()
-                if (draggedId) reorder(draggedId, deco.id, event.clientY < event.currentTarget.getBoundingClientRect().top + event.currentTarget.clientHeight / 2)
-                setDraggedId(null)
-                setDropId(null)
-              }}>
+              className={`v2-layer-card${chosen ? ' is-selected' : ''}${deco.hidden ? ' is-hidden' : ''}${row.inGroup ? ' in-group' : ''}`}>
               <LayerName deco={deco} disabled={props.disabled} selected={chosen} onSelect={props.onSelect} onRename={props.onRename} />
               <div className="v2-layer-card-tools">
-                <button type="button" className="v2-layer-grip" draggable={!props.disabled && !groupLocked}
+                <button type="button" className="v2-layer-grip"
                   disabled={props.disabled || groupLocked} aria-label={t(`ย้ายลำดับ ${label}`, `Reorder ${label}`)}
                   title={t('ลากเพื่อจัดลำดับ · ปุ่มลูกศรขึ้น/ลงเพื่อย้าย', 'Drag to reorder · Up/Down to move')}
-                  onDragStart={(event) => { event.dataTransfer.setData('text/plain', deco.id); event.dataTransfer.effectAllowed = 'move'; setDraggedId(deco.id) }}
-                  onDragEnd={() => { setDraggedId(null); setDropId(null) }}
+                  onPointerDown={(event) => startSort(event, deco.id)}
                   onKeyDown={(event) => {
                     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
                     event.preventDefault()
