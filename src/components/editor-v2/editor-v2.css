@@ -439,7 +439,7 @@
   border-radius: 12px;
   box-shadow: none;
 }
-/* แถบข้อความ: กว้างตามเนื้อหา ปุ่มชิดกันระยะคงที่ กึ่งกลางพื้นที่วางแบบเหมือนแถบรูปทรง (เดิม space-between เต็มความกว้าง ปุ่มห่างเกิน — ผู้ใช้แจ้ง 4 ธ.ค. 2026) */
+/* แถบข้อความ: กว้างตามเนื้อหา ปุ่มระยะคงที่ กึ่งกลางพื้นที่วางแบบเหมือนแถบรูปทรง (เดิม space-between เต็มความกว้าง ปุ่มห่างเกิน — ผู้ใช้แจ้ง 4 ธ.ค. 2026) */
 .editor-v2 .v2-toolbar.v2-text-toolbar {
   left: 50%;
   right: auto;
@@ -447,7 +447,8 @@
   width: max-content;
   max-width: calc(100% - 210px);
   justify-content: flex-start;
-  gap: 10px;
+  /* 12px เท่าแถบรูปทรง/รูปภาพ (ผู้ใช้ขอ 7 ธ.ค. 2026 — เดิม 10) */
+  gap: 12px;
 }
 .editor-v2 .v2-toolbar.v2-text-toolbar.expanded { flex-wrap: wrap; }
 .v2-selection-tools {
