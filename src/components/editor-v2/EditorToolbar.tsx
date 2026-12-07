@@ -166,10 +166,10 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
       <button type="button" className="v2-toolbar-more" aria-label={t('เครื่องมือเพิ่มเติม', 'More tools')} title={t('เครื่องมือเพิ่มเติม', 'More tools')} aria-expanded={advanced} onClick={onAdvanced}>•••</button>
       {multiCard}
       {popover === 'radius' && cornered && selected?.type === 'shape' && (() => {
-        // แสดงเป็น % ของรัศมีสูงสุด (ครึ่งด้านสั้น) ตามดีไซน์ — เก็บจริงเป็นมม.
+        // ค่า 0–100 = สัดส่วนของรัศมีสูงสุด (ครึ่งด้านสั้น) — โชว์ตัวเลขไม่มี % (ผู้ใช้ขอ 7 ธ.ค. 2026); เก็บจริงเป็นมม.
         const rMax = shapeRadiusMax(selected.w, selected.h)
         const pct = rMax > 0 ? Math.round((Math.min(selected.radius ?? 0, rMax) / rMax) * 100) : 0
-        return <div ref={card} className="v2-toolbar-popover v2-slider-pop"><SmoothRange label={t('ขอบมน', 'Corner radius')} min={0} max={100} step={1} value={pct} disabled={rMax <= 0} format={(v) => `${Math.round(v)} %`}
+        return <div ref={card} className="v2-toolbar-popover v2-slider-pop"><SmoothRange label={t('ขอบมน', 'Corner radius')} min={0} max={100} step={1} value={pct} disabled={rMax <= 0} format={(v) => String(Math.round(v))}
           onChange={(v) => onPatch(d => { if (d.type !== 'shape') return d; const radius = Math.round(shapeRadiusMax(d.w, d.h) * v / 10) / 10; return { ...d, radius: radius > 0 ? radius : undefined } })} /></div>
       })()}
       {popover === 'opacity' && <div ref={card} className="v2-toolbar-popover v2-slider-pop"><SmoothRange label={t('ความทึบแสง', 'Opacity')} min={0} max={100} step={1} value={Math.round((selected?.opacity ?? 1) * 100)} format={(v) => `${Math.round(v)} %`} onChange={(v) => onPatch(d => ({ ...d, opacity: v / 100 }))} /></div>}
