@@ -4344,13 +4344,13 @@ export default function App({
     },
     boxOptions.find((option) => option.id === 'mailer')!,
     {
-      id: 'tube', title: t('หลอดครีม', 'Cosmetic tube'), category: 'flexible', selected: isTube, image: modelPreviewAssets.tube, icon: <IconTube size={40} />,
+      id: 'tube', title: t('หลอดครีม', 'Cosmetic tube'), category: 'tube', selected: isTube, image: modelPreviewAssets.tube, icon: <IconTube size={40} />,
       onSelect: () => selectModelOption({ template: 'tuck-end', materialId: 'tube-laminate' }, isTube),
     },
     ...POUCH_STYLES.filter((option) => option.id !== 'box' || pouchStyle === 'box').map((option): ModelOption => {
       const selected = kind === 'pouch' && pouchStyle === option.id
       return {
-        id: `pouch-${option.id}`, title: t(option.nameTh, option.nameEn), detail: t(option.detail, option.detailEn), category: 'flexible', selected,
+        id: `pouch-${option.id}`, title: t(option.nameTh, option.nameEn), detail: t(option.detail, option.detailEn), category: 'pouch', selected,
         image: modelPreviewAssets[`pouch-${option.id}`], icon: <IconPouch size={40} />,
         onSelect: () => selectModelOption({
           template: 'tuck-end', materialId: kind === 'pouch' ? materialId : 'pouch-foil', pouchStyle: option.id,

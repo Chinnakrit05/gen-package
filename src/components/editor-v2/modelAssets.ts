@@ -3,6 +3,8 @@ import search from '../../assets/editor-v2/43835.svg'
 import box from '../../assets/editor-v2/699af.svg'
 import vessel from '../../assets/editor-v2/b53f6.svg'
 import tube from '../../assets/editor-v2/8a5bb.svg'
+// ไอคอนหมวดถุง — วาดตามไอคอนที่ผู้ใช้แนบ (7 ธ.ค. 2026; Figma ไม่มี) สี/เส้นแบบเดียวกับไอคอนหลอด
+import pouch from '../../assets/editor-v2/pouch-filter.svg'
 import card from '../../assets/editor-v2/43520.svg'
 import sticker from '../../assets/editor-v2/c7907.svg'
 import foldingBox from '../../assets/editor-v2/51e03.png'
@@ -41,6 +43,7 @@ export const modelPreviewAssets: Record<string, string> = Object.fromEntries(
 export const modelTypeAssets = {
   search,
   box,
+  pouch,
   vessel,
   tube,
   card,

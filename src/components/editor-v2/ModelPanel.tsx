@@ -4,7 +4,7 @@ import { modelTypeAssets } from './modelAssets'
 import './model-panel.css'
 
 export type ModelTab = 'type' | 'material' | 'size'
-export type ModelFilter = 'box' | 'vessel' | 'flexible' | 'card' | 'sticker'
+export type ModelFilter = 'box' | 'pouch' | 'vessel' | 'tube' | 'card' | 'sticker'
 
 export interface ModelOption {
   id: string
@@ -42,8 +42,9 @@ export function ModelPanel({ tab, onTab, options, material, size, onNext, disabl
   const filters = [
     { id: 'all', label: t('ทั้งหมด', 'All'), image: null },
     { id: 'box', label: t('กล่อง', 'Boxes'), image: modelTypeAssets.box },
+    { id: 'pouch', label: t('ถุง', 'Pouches'), image: modelTypeAssets.pouch },
     { id: 'vessel', label: t('ขวดและภาชนะ', 'Bottles and vessels'), image: modelTypeAssets.vessel },
-    { id: 'flexible', label: t('ถุงและหลอด', 'Pouches and tubes'), image: modelTypeAssets.tube },
+    { id: 'tube', label: t('หลอด', 'Tubes'), image: modelTypeAssets.tube },
     { id: 'card', label: t('นามบัตร', 'Business cards'), image: modelTypeAssets.card },
     { id: 'sticker', label: t('สติกเกอร์', 'Stickers'), image: modelTypeAssets.sticker },
   ] as const
