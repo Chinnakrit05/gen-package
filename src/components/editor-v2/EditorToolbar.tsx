@@ -190,8 +190,8 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
         <SmoothRange label={t('ระยะห่างระหว่างตัวอักษร', 'Letter spacing')} min={LETTER_SPACING_RANGE[0]} max={LETTER_SPACING_RANGE[1]} step={1} value={text.ls ?? 0} disabled={blocked}
           box={{ min: LETTER_SPACING_RANGE[0], max: LETTER_SPACING_RANGE[1] }} format={(v) => String(Math.round(v))}
           onChange={(v) => onPatch(d => d.type === 'text' ? withTextW({ ...d, ls: Math.round(v) || undefined }) : d)} />
-        {/* ระยะบรรทัดแสดงเป็นส่วนเพิ่มจากค่าเริ่มต้น 1.25 (0 = ปกติ, หน่วย % ขนาดตัวอักษร) — แถบเริ่มที่ 0, ช่องตัวเลขพิมพ์ติดลบได้ถึง 0.8 เท่า */}
-        <SmoothRange label={t('ระยะห่างระหว่างบรรทัด', 'Line spacing')} min={0} max={LINE_EXTRA_MAX} step={1} value={Math.round((text.lh ?? 1.25) * 100 - 125)} disabled={blocked}
+        {/* ระยะบรรทัดแสดงเป็นส่วนเพิ่มจากค่าเริ่มต้น 1.25 (0 = ปกติ, หน่วย % ขนาดตัวอักษร) — แถบลากติดลบได้ถึง 0.8 เท่า (−45; ผู้ใช้ขอ 7 ธ.ค. 2026) */}
+        <SmoothRange label={t('ระยะห่างระหว่างบรรทัด', 'Line spacing')} min={LINE_EXTRA_MIN} max={LINE_EXTRA_MAX} step={1} value={Math.round((text.lh ?? 1.25) * 100 - 125)} disabled={blocked}
           box={{ min: LINE_EXTRA_MIN, max: LINE_EXTRA_MAX }} format={(v) => String(Math.round(v))}
           onChange={(v) => onPatch(d => { if (d.type !== 'text') return d; const lh = Math.round(125 + v) / 100; return { ...d, lh: lh === 1.25 ? undefined : lh } })} />
         <h4>{t('ตำแหน่งของกล่องข้อความ', 'Text box position')}</h4>
