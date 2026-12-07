@@ -7400,7 +7400,11 @@ export default function App({
                             disabled={aiBusy}
                             onClick={() => patchSelected((d) => (d.type === 'image' ? { ...d, h: Math.round((d.w / d.aspect) * 10) / 10 } : d))}
                           >
-                            {t('สัดส่วนเดิม', 'Original ratio')}
+                            {/* กว้างเท่ากันทั้งสองภาษา: คำของอีกภาษาซ้อนในช่องเดียวกันแบบมองไม่เห็น ปุ่มจึงกว้างเท่าคำที่ยาวกว่าเสมอ (ผู้ใช้ขอ 7 ธ.ค. 2026) */}
+                            <span className="same-w">
+                              <span>{t('สัดส่วนเดิม', 'Original ratio')}</span>
+                              <span className="same-w-ghost" aria-hidden="true">{t('Original ratio', 'สัดส่วนเดิม')}</span>
+                            </span>
                           </button>
                         </div>
                         {imgDpi.dpiById.has(selected.id) &&

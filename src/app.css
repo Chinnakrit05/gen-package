@@ -2936,6 +2936,17 @@ aside .art-actions .file-pick:only-child {
   font-size: 12px;
   white-space: nowrap;
 }
+/* ป้ายที่กว้างเท่ากันทุกภาษา — ซ้อนคำของอีกภาษาไว้ในช่อง grid เดียวกันแบบมองไม่เห็น */
+.same-w {
+  display: inline-grid;
+  justify-items: center;
+}
+.same-w > * {
+  grid-area: 1 / 1;
+}
+.same-w-ghost {
+  visibility: hidden;
+}
 
 /* --- ไลบรารีลาย/รูปทรงสำเร็จ --- */
 .preset-lib {
