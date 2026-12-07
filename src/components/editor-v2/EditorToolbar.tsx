@@ -187,7 +187,7 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
         <button type="button" title={t('รายการสัญลักษณ์', 'Bulleted list')} aria-label={t('รายการสัญลักษณ์', 'Bulleted list')} aria-pressed={allLinesStart(text, BULLET)} disabled={blocked} onClick={() => patchText({ text: toggleLinePrefix(text, BULLET) })}><List size={22} strokeWidth={2} aria-hidden="true" /></button>
       </div>}
       {popover === 'spacing' && text && <div ref={card} className="v2-toolbar-popover v2-spacing-pop">
-        <SmoothRange label={t('ระยะห่างระหว่างตัวอักษร', 'Letter spacing')} min={0} max={LETTER_SPACING_RANGE[1]} step={1} value={text.ls ?? 0} disabled={blocked}
+        <SmoothRange label={t('ระยะห่างระหว่างตัวอักษร', 'Letter spacing')} min={LETTER_SPACING_RANGE[0]} max={LETTER_SPACING_RANGE[1]} step={1} value={text.ls ?? 0} disabled={blocked}
           box={{ min: LETTER_SPACING_RANGE[0], max: LETTER_SPACING_RANGE[1] }} format={(v) => String(Math.round(v))}
           onChange={(v) => onPatch(d => d.type === 'text' ? withTextW({ ...d, ls: Math.round(v) || undefined }) : d)} />
         {/* ระยะบรรทัดแสดงเป็นส่วนเพิ่มจากค่าเริ่มต้น 1.25 (0 = ปกติ, หน่วย % ขนาดตัวอักษร) — แถบเริ่มที่ 0, ช่องตัวเลขพิมพ์ติดลบได้ถึง 0.8 เท่า */}
@@ -330,6 +330,8 @@ function SmoothRange({ label, min, max, step, value, disabled, onChange, format,
   /** ช่องตัวเลขพิมพ์ค่าได้แทนป้ายค่า (ช่วงกว้างกว่าแถบได้ เช่น ค่าติดลบ) */
   box?: { min: number; max: number }
 }) {
+  // ช่วงคร่อม 0 (ระยะห่างตัวอักษร −20..100 — ผู้ใช้ขอ 7 ธ.ค. 2026): ขีดบอก 0 ใต้ราง และแถบสีเติมจาก 0 ไปถึงค่า
+  const zero = min < 0 && max > 0 ? (0 - min) / (max - min) : null
   const [draft, setDraft] = useState<number | null>(null)
   const pending = useRef<number | null>(null)
   const frame = useRef(0)
@@ -347,14 +349,11 @@ function SmoothRange({ label, min, max, step, value, disabled, onChange, format,
     if (v !== null) startTransition(() => latest.current(v))
   }
   const shown = draft ?? value
-  const fill = max > min ? ((shown - min) / (max - min)) * 100 : 0
-  return <>
-    <div className="v2-slider-head"><span>{label}</span>{box
-      ? <NumberBox label={label} value={shown} min={box.min} max={box.max} disabled={disabled} format={format}
-          onCommit={(v) => { pending.current = null; cancelAnimationFrame(frame.current); frame.current = 0; setDraft(v); latest.current(v) }} />
-      : <output>{format(shown)}</output>}</div>
-    <input type="range" min={min} max={max} step={step} value={Math.min(max, Math.max(min, shown))} disabled={disabled} aria-label={label}
-      style={{ '--fill': `${fill}%` } as CSSProperties}
+  const fill = max > min ? ((Math.min(max, Math.max(min, shown)) - min) / (max - min)) * 100 : 0
+  const fillStyle = zero === null ? { '--fill': `${fill}%` }
+    : { '--fill-a': `${Math.min(fill, zero * 100)}%`, '--fill-b': `${Math.max(fill, zero * 100)}%`, '--zero': zero }
+  const range = <input type="range" min={min} max={max} step={step} value={Math.min(max, Math.max(min, shown))} disabled={disabled} aria-label={label}
+      className={zero === null ? undefined : 'v2-range-zero'} style={fillStyle as CSSProperties}
       onChange={(e) => {
         const v = Number(e.target.value)
         setDraft(v)
@@ -364,6 +363,12 @@ function SmoothRange({ label, min, max, step, value, disabled, onChange, format,
       onPointerUp={() => { cancelAnimationFrame(frame.current); flush() }}
       onKeyUp={() => { cancelAnimationFrame(frame.current); flush() }}
       onBlur={() => { if (pending.current === null) setDraft(null) }} />
+  return <>
+    <div className="v2-slider-head"><span>{label}</span>{box
+      ? <NumberBox label={label} value={shown} min={box.min} max={box.max} disabled={disabled} format={format}
+          onCommit={(v) => { pending.current = null; cancelAnimationFrame(frame.current); frame.current = 0; setDraft(v); latest.current(v) }} />
+      : <output>{format(shown)}</output>}</div>
+    {zero === null ? range : <div className="v2-range-zero-wrap" style={{ '--zero': zero } as CSSProperties}>{range}<i className="v2-range-zero-tick" aria-hidden="true" /></div>}
   </>
 }
 

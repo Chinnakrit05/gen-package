@@ -244,7 +244,16 @@
 .editor-v2 .v2-spacing-pop input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #154049; -webkit-appearance: none; appearance: none; }
 .editor-v2 .v2-spacing-pop input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #154049; }
 [data-theme='dark'] .editor-v2 .v2-spacing-pop input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(90deg, #7fd3c7 var(--fill, 0%), #ffffff26 var(--fill, 0%)); }
-[data-theme='dark'] .editor-v2 .v2-spacing-pop input[type='range']::-webkit-slider-thumb, [data-theme='dark'] .editor-v2 .v2-spacing-pop input[type='range']::-moz-range-thumb { background: #7fd3c7; }
+/* แยกสองกฎ: selector ::-moz-* ที่ Chrome ไม่รู้จักทำให้ทั้งกฎถูกทิ้ง (ปุ่มเลื่อนโหมดมืดเคยมืดจนมองไม่เห็น) */
+[data-theme='dark'] .editor-v2 .v2-spacing-pop input[type='range']::-webkit-slider-thumb { background: #7fd3c7; }
+[data-theme='dark'] .editor-v2 .v2-spacing-pop input[type='range']::-moz-range-thumb { background: #7fd3c7; }
+/* แถบคร่อม 0 (ระยะห่างตัวอักษร −20..100): เติมสีจาก 0 ถึงค่า + ขีด 0 ใต้ราง ตรงกึ่งกลางปุ่มเลื่อนที่ค่า 0 */
+.editor-v2 .v2-spacing-pop input[type='range'].v2-range-zero::-webkit-slider-runnable-track { background: linear-gradient(90deg, #e4eaec var(--fill-a), #154049 var(--fill-a), #154049 var(--fill-b), #e4eaec var(--fill-b)); }
+[data-theme='dark'] .editor-v2 .v2-spacing-pop input[type='range'].v2-range-zero::-webkit-slider-runnable-track { background: linear-gradient(90deg, #ffffff26 var(--fill-a), #7fd3c7 var(--fill-a), #7fd3c7 var(--fill-b), #ffffff26 var(--fill-b)); }
+.v2-spacing-pop .v2-range-zero-wrap { position: relative; margin-bottom: 10px; }
+.editor-v2 .v2-spacing-pop .v2-range-zero-wrap input[type='range'] { margin-bottom: 0; }
+.v2-range-zero-tick { position: absolute; top: 12px; left: calc(6px + (100% - 12px) * var(--zero)); width: 2px; height: 6px; border-radius: 1px; background: #154049; opacity: .6; transform: translateX(-50%); pointer-events: none; }
+[data-theme='dark'] .v2-range-zero-tick { background: #e7f4f7; }
 [data-theme='dark'] .editor-v2 .v2-toolbar-popover.v2-icon-pop button:hover, [data-theme='dark'] .editor-v2 .v2-spacing-pop .v2-spacing-pos button:hover { background: #ffffff14; }
 [data-theme='dark'] .editor-v2 .v2-toolbar-popover.v2-icon-pop button[aria-pressed='true'] { background: #2b5a5f; }
 /* แท่งเครื่องมือมุมมอง (ปุ่มวงกลมขวาบน → แท่งแนวตั้ง) — แอนิเมชันเฉพาะตอนคลิก ไม่มี hover (ผู้ใช้กำหนด 2 ธ.ค. 2026):
