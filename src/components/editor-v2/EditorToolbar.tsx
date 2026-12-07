@@ -157,8 +157,8 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
       {/* รูปทรงที่มีมุม (สี่เหลี่ยม/สามเหลี่ยม/หลายเหลี่ยม/ดาว) ปรับขอบมนได้ — วงรี/เส้นไม่มีปุ่มนี้ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) */}
       {cornered && <button type="button" className="v2-radius-btn" title={t('ขอบมน', 'Corner radius')} aria-label={t('ขอบมน', 'Corner radius')} aria-expanded={popover === 'radius'} disabled={blocked} onClick={(e) => togglePop('radius', e.currentTarget)}><SquareRoundCorner size={20} strokeWidth={1.8} aria-hidden="true" /></button>}
       {!text && !multiMode && <button type="button" className="v2-toolbar-label v2-multi-enter" title={t('เลือกหลายรายการ — แตะชิ้นเพื่อเพิ่ม/เอาออก', 'Multi-select — tap items to add or remove')} disabled={disabled} onClick={onMultiMode}>{t('เลือกหลายรายการ', 'Multi-select')}</button>}
-      <button type="button" className="v2-toolbar-secondary v2-toolbar-label" onClick={onLayers}>{t('เลเยอร์', 'Layers')}</button>
-      <button type="button" className="v2-toolbar-secondary v2-toolbar-label" disabled={!count} onClick={onStyle ?? onAdvanced}>{t('สไตล์', 'Style')}</button>
+      <button type="button" className="v2-toolbar-secondary v2-toolbar-label v2-tb-layers" onClick={onLayers}>{t('เลเยอร์', 'Layers')}</button>
+      <button type="button" className="v2-toolbar-secondary v2-toolbar-label v2-tb-style" disabled={!count} onClick={onStyle ?? onAdvanced}>{t('สไตล์', 'Style')}</button>
       <span className="v2-toolbar-divider v2-toolbar-secondary" />
       <button type="button" className="v2-toolbar-secondary" aria-label={t('ทำสำเนา', 'Duplicate')} title={t('ทำสำเนา', 'Duplicate')} disabled={disabled || !count} onClick={onDuplicate}><img src={assets.imgSectionToolbarIconCopyStateNormal} alt="" /></button>
       <button type="button" className="v2-toolbar-secondary" aria-label={t('ล็อก/ปลดล็อก', 'Lock / unlock')} title={t('ล็อก/ปลดล็อก', 'Lock / unlock')} aria-pressed={!!selected?.locked} disabled={disabled || !count} onClick={onLock}><img src={assets.imgSectionToolbarIconUnlockStateNormal} alt="" /></button>

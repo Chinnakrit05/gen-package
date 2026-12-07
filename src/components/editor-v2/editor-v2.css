@@ -186,6 +186,9 @@
 .v2-color:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
 .editor-v2 .v2-toolbar .v2-opacity { height: 24px; background: linear-gradient(90deg, #15404988, #ffffff22), url('../../assets/editor-v2/4a32d.png') center / cover; }
 .editor-v2 .v2-toolbar .v2-toolbar-label { flex-basis: auto; width: auto; padding: 0 2px; white-space: nowrap; font-weight: 600; }
+/* กว้างเท่ากันทั้งไทย/อังกฤษ = ความกว้างของคำที่ยาวกว่า (Layers 42.3 / Style 32.5px) ตัวอักษรอยู่กลาง (ผู้ใช้ขอ 7 ธ.ค. 2026) */
+.editor-v2 .v2-toolbar .v2-tb-layers { min-width: 43px; }
+.editor-v2 .v2-toolbar .v2-tb-style { min-width: 33px; }
 .v2-selection-count { white-space: nowrap; font-size: 12px; }
 /* โหมดเลือกหลายรายการ: การ์ดกึ่งกลางใต้แถบเครื่องมือ — ขั้นเลือก "เลือกหลายรายการ N ชิ้น | ยืนยัน",
    ขั้นจัดการ "N องค์ประกอบ | จัดกลุ่ม · เสร็จสิ้น" (ดีไซน์ผู้ใช้ 5 ธ.ค. 2026); ยังไม่เลือกชิ้น = การ์ดเดี่ยวกึ่งกลางแถวบน */
