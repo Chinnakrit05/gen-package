@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeLibraryShape } from './editorElements'
-import { faceBounds, makeShapeEl, parseDeco, pathDataString, svgArtworkLayer } from './artwork'
+import { faceBounds, makeShapeEl, parseDeco, pathDataString, pathPointEditable, svgArtworkLayer } from './artwork'
 import { TEMPLATES } from './templates'
 import { getMaterial } from './materials'
 
@@ -45,4 +45,34 @@ describe('รูปทรงเริ่มในกรอบจัตุรั�
       expect(el.w / el.h).toBeGreaterThan(2)
     })
   }
+})
+
+// ผู้ใช้แจ้ง 7 ธ.ค. 2026: หัวใจขยายใหญ่แล้วเห็นเป็นเหลี่ยม (เส้นตรง 64 ช่วง) — ต้องเป็นเส้นโค้งจุดน้อย แก้จุดได้ และไม่ล้นกรอบ
+describe('หัวใจเป็นเส้นโค้งเรียบ', () => {
+  const d = TEMPLATES[0].generate({ W: 80, D: 50, H: 120, handle: false }, getMaterial('carton-300'))
+  const el = makeLibraryShape(d, 'heart')!
+  it('จุดน้อย มีแขนโค้ง และแก้จุดได้', () => {
+    expect(el.anchors.length).toBeLessThanOrEqual(12)
+    expect(el.anchors.filter((a) => a.ox != null && a.ix != null).length).toBeGreaterThanOrEqual(el.anchors.length - 2)
+    expect(pathPointEditable(el)).toBe(true)
+  })
+  it('เส้นโค้งอยู่ในกรอบชิ้น (ยอดพู/ข้าง/ปลายเป็นจุด anchor)', () => {
+    const a = el.anchors
+    const bez = (p0: number, p1: number, p2: number, p3: number, t: number) => {
+      const u = 1 - t
+      return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3
+    }
+    for (let i = 0; i < a.length; i++) {
+      const p = a[i], q = a[(i + 1) % a.length]
+      for (let k = 0; k <= 20; k++) {
+        const t = k / 20
+        const x = bez(p.nx, p.ox ?? p.nx, q.ix ?? q.nx, q.nx, t)
+        const y = bez(p.ny, p.oy ?? p.ny, q.iy ?? q.ny, q.ny, t)
+        expect(x).toBeGreaterThan(-0.005)
+        expect(x).toBeLessThan(1.005)
+        expect(y).toBeGreaterThan(-0.005)
+        expect(y).toBeLessThan(1.005)
+      }
+    }
+  })
 })
