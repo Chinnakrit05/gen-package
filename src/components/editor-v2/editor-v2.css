@@ -110,7 +110,7 @@
 .editor-v2 .v2-categories button { width: auto; height: 38px; padding: 7px; border: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--surface-2); font-size: 14px; font-weight: 600; }
 .editor-v2 .v2-categories button[aria-pressed='true'] { color: white; background: #00a896; box-shadow: 0 3px 6px #00a89630; }
 .v2-categories button[aria-pressed='true'] img { filter: brightness(0) invert(1); }
-.v2-library-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.v2-library-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 .v2-element-group { margin-bottom: 24px; }
 .v2-element-group summary { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; list-style: none; cursor: pointer; font-size: 13px; font-weight: 600; }
 .v2-element-group summary::-webkit-details-marker { display: none; }
@@ -120,7 +120,7 @@
 .v2-shape img { flex: none; }
 .v2-shape.rect span { width: 50px; height: 50px; background: #00a896; }
 .v2-shape.line span { width: 50px; height: 1px; background: #00a896; }
-.v2-polygon-row { position: relative; height: 50px; width: 249px; }
+.v2-polygon-row { position: relative; height: 50px; width: 100%; max-width: 249px; overflow: hidden; } /* เดิมกว้างตายตัว 249 → ล้นเมื่อมีแถบเลื่อน (ภาพดาว+หกเหลี่ยมอยู่ซ้าย ตัดขวาได้) */
 .v2-polygon-row > img { display: block; }
 .editor-v2 .v2-polygon-row button { position: absolute; top: 0; left: 0; width: 50px; height: 50px; border: 0; padding: 0; background: transparent; border-radius: 6px; }
 .editor-v2 .v2-polygon-row button:last-child { left: 61px; }
@@ -172,7 +172,15 @@
 .v2-font-size-menu li[aria-selected='true'] { background: var(--accent-weak); font-weight: 600; }
 /* แถบเลื่อนบางไม่มีปุ่มลูกศร: Chrome บน Windows วาดลูกศรบน-ล่างให้แถบ scrollbar-width (ค่าทั่วแอปใน shell.css)
    — เบราว์เซอร์ที่มี ::-webkit-scrollbar คืนค่ามาตรฐานเป็น auto ให้ใช้แถบที่กำหนดเองแทน; Firefox ไม่มีลูกศรอยู่แล้ว */
+/* แถบเลื่อนแผงซ้าย (คลังองค์ประกอบ + ตัวแผง) กว้าง 6px ไม่มีลูกศร ไม่มีแถบแนวนอน — thin ของ Chrome Windows ยังหนา+มีลูกศร (ผู้ใช้แจ้ง 7 ธ.ค. 2026) */
 @supports selector(::-webkit-scrollbar) {
+  .editor-v2 :is(aside.v2-panel, .v2-library-scroll) { scrollbar-width: auto; scrollbar-color: auto; }
+  .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar { width: 6px; height: 6px; }
+  .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-track { background: transparent; margin: 6px 0; }
+  .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-thumb { border: 0; border-radius: 6px; background: #15404933; }
+  .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-thumb:hover { background: #15404959; }
+  [data-theme='dark'] .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-thumb { background: #ffffff38; }
   .v2-font-size-menu { scrollbar-width: auto; scrollbar-color: auto; }
   .v2-font-size-menu::-webkit-scrollbar { width: 4px; }
   .v2-font-size-menu::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
