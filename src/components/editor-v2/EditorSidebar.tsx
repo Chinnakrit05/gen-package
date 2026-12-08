@@ -36,7 +36,7 @@ export function EditorRail({ active, onSelect, copilotOpen, onCopilot, copilotTi
       ))}
         {onCopilot && <button type="button" className="v2-rail-copilot" aria-label="Copilot" title={copilotTitle ?? t('เปิดแผง Copilot', 'Open Copilot')}
           aria-expanded={!!copilotOpen} onClick={onCopilot}>
-          <RailIcon src={assets.imgLucideSparkle} size={20} />{copilotOpen && <span>Copilot</span>}
+          <RailIcon src={assets.imgLucideSparkle} />{copilotOpen && <span>Copilot</span>}
         </button>}
       </div>
       <div className="v2-rail-bottom">

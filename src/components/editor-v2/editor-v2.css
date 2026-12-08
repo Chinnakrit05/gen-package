@@ -95,7 +95,9 @@
 .v2-rail-top, .v2-rail-bottom { display: flex; flex-direction: column; align-items: center; }
 .editor-v2 .v2-rail button { width: 60px; height: 60px; padding: 8px 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 1px; background: none; border: 0; border-radius: 12px; color: var(--accent); }
 .v2-rail button img { flex: none; }
-.v2-rail button span { font-size: 10px; line-height: 13px; }
+/* ชื่อเครื่องมือที่เลือกลอยใต้ไอคอน ไม่ดันไอคอนขึ้น — ไอคอนอยู่กึ่งกลางปุ่มเสมอ ระยะระหว่างไอคอนจึงเท่ากันทุกสถานะ (ผู้ใช้แจ้ง 8 ธ.ค. 2026) */
+.editor-v2 .v2-rail button { position: relative; }
+.v2-rail button span:not(.v2-rail-ic) { position: absolute; left: 0; right: 0; top: calc(50% + 13px); font-size: 10px; line-height: 13px; text-align: center; white-space: nowrap; pointer-events: none; }
 .editor-v2 .v2-rail button:hover { background: var(--accent-weak); }
 .editor-v2 .v2-rail button[aria-pressed='true'] img { filter: brightness(0) saturate(100%) invert(58%) sepia(69%) saturate(1289%) hue-rotate(125deg) brightness(92%) contrast(100%); }
 .v2-rail-divider { margin-bottom: 4px; }
