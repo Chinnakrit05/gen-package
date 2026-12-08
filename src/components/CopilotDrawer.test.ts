@@ -77,8 +77,8 @@ describe('CopilotDrawer', () => {
     for (const [label, price] of [['Opus 5.5', '$4 / $20'], ['Sonnet 5.5', '$2 / $10'], ['Haiku 5.5', '$0.1 / $0.5']]) {
       expect(on).toContain(`<strong>${label}</strong><em>${price}</em>`)
     }
-    // เริ่มที่ Opus (รุ่นของ server ตอนนี้) — localStorage ไม่มีใน node จึงตกค่าเริ่มต้น
-    expect(on).toMatch(/aria-checked="true" class="cp-model on"[^>]*><strong>Opus 5\.5<\/strong>/)
+    // เริ่มที่ Basic = Haiku (ผู้ใช้ขอ 8 ธ.ค. 2026) — localStorage ไม่มีใน node จึงตกค่าเริ่มต้น
+    expect(on).toMatch(/aria-checked="true" class="cp-model on"[^>]*><strong>Haiku 5\.5<\/strong>/)
     const off = renderToStaticMarkup(createElement(CopilotDrawer, { ...base, artwork }))
     expect(off).not.toContain('cp-models')
     expect(off).not.toContain('Haiku 5.5')
