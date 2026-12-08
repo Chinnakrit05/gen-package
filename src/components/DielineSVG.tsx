@@ -895,6 +895,9 @@ export const DielineSVG = memo(function DielineSVG({
     editable && onGroupTransform && !multiSelect && selectedIds.length > 1 && !cropId && !decos.some((d) => selectedIds.includes(d.id) && d.locked)
       ? rotatedSelectionBounds(decos.filter((d) => !d.hidden), selectedIds)
       : null
+  // โหมดเลือกหลายรายการขั้นเลือก: กรอบรวมครอบทุกชิ้นที่เลือก (ดูอย่างเดียว ไม่มีมือจับ — ขั้นนี้ขยับ/ย่อ/หมุนไม่ได้; ผู้ใช้ขอ 8 ธ.ค. 2026)
+  const pickBox =
+    multiSelect && selectedIds.length > 1 && !cropId ? rotatedSelectionBounds(decos.filter((d) => !d.hidden), selectedIds) : null
   const startGroupScale = (e: React.PointerEvent, corner: 'nw' | 'ne' | 'sw' | 'se') => {
     if (!groupBox) return
     const b = groupBox
@@ -2389,6 +2392,10 @@ export const DielineSVG = memo(function DielineSVG({
         )
       })()}
 
+      {pickBox && (
+        <rect className="pick-box" x={pickBox.x0} y={pickBox.y0} width={pickBox.x1 - pickBox.x0} height={pickBox.y1 - pickBox.y0}
+          fill="none" stroke={SEL_COLOR} strokeWidth={1.2} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+      )}
       {groupBox && (
         <g className="group-box">
           <rect x={groupBox.x0} y={groupBox.y0} width={groupBox.x1 - groupBox.x0} height={groupBox.y1 - groupBox.y0} fill="none" stroke={SEL_COLOR} strokeWidth={1.2} vectorEffect="non-scaling-stroke" pointerEvents="none" />
