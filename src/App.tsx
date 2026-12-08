@@ -1748,7 +1748,8 @@ function cloudSaveLabel(state: ProjectSaveState, error: Error | null | undefined
     case 'dirty': return t('มีการแก้ไข', 'Unsaved changes')
     case 'saving': return t('กำลังบันทึก…', 'Saving…')
     case 'offline': return t('ออฟไลน์ · เก็บ draft แล้ว', 'Offline · draft kept')
-    case 'conflict': return t('มีการแก้ไขจากอีกแท็บ', 'Changed in another tab')
+    // 409 REVISION_CONFLICT = มีการบันทึกงานนี้จากที่อื่นก่อน — แท็บอื่นหรืออุปกรณ์อื่น (เช่นเปิดงานเดียวกันทั้งคอมและ iPad); เดิมเขียนว่า "อีกแท็บ" ชวนสับสน
+    case 'conflict': return t('มีการแก้ไขจากที่อื่น', 'Changed elsewhere')
     // โควตาพื้นที่เก็บงาน (ยังไม่เปิดใช้ — src/core/storageQuota.ts): draft ยังอยู่ในเครื่อง ลบงาน/รูปแล้วกดลองอีกครั้งได้
     case 'error': return isStorageQuotaError(error) ? t('พื้นที่เก็บงานเต็ม', 'Storage full') : t('บันทึกไม่สำเร็จ', 'Save failed')
   }
@@ -5205,7 +5206,10 @@ export default function App({
               className={`cloud-save-state ${projectOperationLabel ? 'saving' : cloud.saveState}`}
               title={projectOperationLabel || (cloud.saveState === 'error' && isStorageQuotaError(cloud.saveError)
                 ? storageQuotaHint(storageQuotaDetails(cloud.saveError), lang)
-                : t('สถานะบันทึก cloud', 'Cloud save status'))}
+                : cloud.saveState === 'conflict'
+                  ? t('งานนี้ถูกบันทึกจากแท็บหรืออุปกรณ์อื่นหลังจากที่หน้านี้เปิดไว้ การแก้ไขในหน้านี้จึงยังไม่ถูกบันทึก — เลือกโหลดเวอร์ชันล่าสุด (ทิ้งการแก้ไขในหน้านี้) หรือเก็บการแก้ไขในหน้านี้เป็นงานสำเนา',
+                    'This project was saved from another tab or device after this page opened, so the edits here are not saved yet — reload the latest version (drops the edits here) or keep the edits here as a copy')
+                  : t('สถานะบันทึก cloud', 'Cloud save status'))}
               role={projectOperationLabel ? 'status' : undefined}
               aria-live={projectOperationLabel ? 'polite' : undefined}
             >
@@ -5218,7 +5222,7 @@ export default function App({
                   disabled={projectBusy || !cloud.online}
                   onClick={() => {
                     const current = flushInto(projects).find((project) => project.id === activeId)
-                    if (!current || !window.confirm(t('ทิ้ง draft ในแท็บนี้แล้วโหลด cloud ล่าสุด?', 'Discard this tab’s draft and reload the latest cloud version?'))) return
+                    if (!current || !window.confirm(t('ทิ้งการแก้ไขในหน้านี้แล้วโหลดเวอร์ชันล่าสุดจาก cloud?', 'Discard the edits on this page and reload the latest cloud version?'))) return
                     startProjectOperation('reload')
                     void cloud.resolveConflict(current, 'reload').then((resolved) => {
                       setProjects([resolved])
@@ -5227,6 +5231,7 @@ export default function App({
                       window.alert(error instanceof Error ? error.message : t('โหลด cloud ล่าสุดไม่สำเร็จ', 'Could not load the latest cloud version'))
                     }).finally(() => setProjectOperation(null))
                   }}
+                title={t('โหลดเวอร์ชันล่าสุดที่บันทึกจากที่อื่น — ทิ้งการแก้ไขในหน้านี้', 'Load the latest version saved elsewhere — drops the edits on this page')}
                 >{t('โหลดล่าสุด', 'Reload latest')}</button>
                 <button
                   className="cloud-conflict-btn"
@@ -5245,6 +5250,7 @@ export default function App({
                       window.alert(error instanceof Error ? error.message : t('บันทึกเป็นสำเนาไม่สำเร็จ', 'Could not save as a copy'))
                     }).finally(() => setProjectOperation(null))
                   }}
+                title={t('เก็บการแก้ไขในหน้านี้เป็นงานใหม่ (สำเนา) — งานเดิมเป็นเวอร์ชันจากที่อื่น', 'Keep the edits on this page as a new project (copy) — the original keeps the other version')}
                 >{t('เก็บเป็นสำเนา', 'Save as copy')}</button>
               </>
             )}
