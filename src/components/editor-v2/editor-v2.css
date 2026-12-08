@@ -545,7 +545,8 @@
 /* ===== Copilot ในแผงซ้าย (V2, ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) — แทนเนื้อหาเครื่องมือทั้งแผงเมื่อกดปุ่ม Copilot ในแถบซ้าย ===== */
 .editor-v2 aside.v2-panel.copilot-on { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .editor-v2 aside.v2-panel.copilot-on > :not(.copilot-panel) { display: none; }
-.editor-v2 .copilot.copilot-panel { flex: 1; width: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; color: var(--v2-ink); }
+/* position/inset/z-index: ล้างกฎ V1 จอ < 1200 ที่ให้แผง Copilot ลอย fixed ด้านขวา — iPad แนวนอนแผง V2 หลุดออกจากแผงซ้าย (ผู้ใช้แจ้ง 8 ธ.ค. 2026) */
+.editor-v2 .copilot.copilot-panel { position: static; inset: auto; z-index: auto; flex: 1; width: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; color: var(--v2-ink); }
 .copilot-panel .cpp-head { display: flex; align-items: center; gap: 8px; padding: 12px 10px 8px; }
 .editor-v2 .copilot-panel .cpp-icon-btn { display: grid; place-items: center; flex: none; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--v2-ink); cursor: pointer; }
 .editor-v2 .copilot-panel .cpp-icon-btn:hover:not(:disabled) { background: var(--accent-weak); }
