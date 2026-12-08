@@ -581,6 +581,7 @@
 .copilot-panel .cpp-mode.soon em { padding: 2px 10px; border-radius: 6px; background: #e7f4f7; color: #154049; font-size: 12px; font-style: normal; font-weight: 700; }
 /* ชิปสไตล์ + ขอบเขต + ช่องพิมพ์ */
 .copilot-panel .cpp-composer { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; }
+.copilot-panel .cpp-composer[hidden] { display: none; }
 .copilot-panel .cpp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .editor-v2 .copilot-panel .cpp-chips button { width: auto; min-height: 30px; padding: 4px 14px; border: 1px solid transparent; border-radius: 50px; background: #e7f4f7; box-shadow: none; color: var(--v2-ink); font-size: 13px; cursor: pointer; }
 .editor-v2 .copilot-panel .cpp-chips button[aria-pressed='true'] { border-color: #00a896; background: var(--v2-paper); }

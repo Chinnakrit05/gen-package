@@ -390,6 +390,8 @@ export function CopilotDrawer({
     const showCredits = credits !== undefined && credits !== null
     const jobKey = jobKeyOf(job)
     const jobReady = !!job && artworkOn && (confirmedJob === jobKey || !empty)
+    // หน้าเริ่ม (การ์ดโหมด) มีแค่หัวข้อ + การ์ด — ชิปสไตล์/ขอบเขต/ช่องพิมพ์โผล่หลังกด "ออกแบบแพคเกจบนพื้นที่นี้" (ดีไซน์ผู้ใช้ 8 ธ.ค. 2026)
+    const startScreen = empty && !(jobReady && job)
     return (
       <section className="copilot copilot-panel" aria-label={t('แผง Copilot AI', 'AI Copilot panel')}>
         <div className="cpp-head">
@@ -457,7 +459,7 @@ export function CopilotDrawer({
             <button type="button" onClick={onBlocked}>{t('ดูแพ็กเกจ', 'See plans')}</button>
           </div>
         )}
-        <form className="cpp-composer" hidden={showHistory} onSubmit={(e) => { e.preventDefault(); void send(text) }}>
+        <form className="cpp-composer" hidden={showHistory || startScreen} onSubmit={(e) => { e.preventDefault(); void send(text) }}>
           {(refs.length > 0 || (artworkOn && logo)) && (
             <div className="cp-attach-row">
               {refs.map((r, i) => (
