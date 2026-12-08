@@ -63,7 +63,6 @@ import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
   newGroupId,
   type AlignMode,
   recenter,
-  cloneDeco,
   withTextW,
   measureText,
   textInnerSVG,
@@ -91,6 +90,7 @@ import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
   gradWithKind,
   isCutout,
 } from './core/artwork'
+import { DECO_CLIP_MIME, decodeDecoClip, decoClipText, encodeDecoClip, pasteCopies } from './core/decoClipboard'
 import { applyCutouts, CUTOUT_MARGIN, CUTOUT_MIN, type CutoutStatus } from './core/cutouts'
 import { CutoutIcon } from './components/editor-v2/CutoutIcon'
 import { TEXT_FX_KINDS, TEXT_FX_RANGE, LETTER_SPACING_RANGE, MIN_PRINT_LINE_MM, lightenHex, resolveTextFx, textFxAutoColor, textFxReach, type TextFx, type TextFxKind } from './core/textFx'
@@ -3954,16 +3954,7 @@ export default function App({
   // ทำสำเนาทุกชิ้นที่เลือก (สำเนาของกลุ่มเดิม → กลุ่มใหม่ร่วมกัน) แล้วเลือกสำเนา
   const duplicateSelected = () => {
     if (!selectedIds.length) return
-    const sel = decos.filter((d) => selectedIds.includes(d.id))
-    const regroup = new Map<string, string>()
-    const copies = sel.map((d) => {
-      const c = cloneDeco(d)
-      if (d.groupId) {
-        if (!regroup.has(d.groupId)) regroup.set(d.groupId, newGroupId())
-        return { ...c, groupId: regroup.get(d.groupId) }
-      }
-      return c
-    })
+    const copies = pasteCopies(decos.filter((d) => selectedIds.includes(d.id)))
     editDecos((ds) => [...ds, ...copies])
     setSelectedIds(copies.map((c) => c.id))
   }
@@ -4067,6 +4058,81 @@ export default function App({
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIds, selected, undoStack, redoStack, aiBusy, decos, templateId, materialId, W, D, H, handle, qty, fillColor, readOnly, showingLegacyArtworkPreview, multiMode, penMode, sideTab])
+
+  // คัดลอก/ตัด/วางชิ้นงาน (Ctrl+C / Ctrl+X / Ctrl+V — ผู้ใช้แจ้ง 8 ธ.ค. 2026): ใช้เหตุการณ์ copy/cut/paste ของเบราว์เซอร์
+  // (ไม่ใช่ keydown) จึงเขียน/อ่านคลิปบอร์ดระบบได้โดยไม่ต้องขอสิทธิ์ — ข้ามเมื่อพิมพ์อยู่ในช่อง/กล่องแก้ข้อความ (คัดลอกตัวอักษรตามปกติ)
+  // วาง: ชิ้นงานของ PackIt (แท็บนี้ใช้ชุดในหน่วยความจำ, แท็บอื่นผ่าน JSON) → รูปจากคลิปบอร์ด → ข้อความธรรมดาเป็นกล่องข้อความใหม่
+  const clipRef = useRef<{ sig: string; text: string; decos: Deco[]; n: number } | null>(null)
+  useEffect(() => {
+    if (readOnly || showingLegacyArtworkPreview) return
+    const busyTarget = () => {
+      const a = document.activeElement as HTMLElement | null
+      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return true
+      // มีตัวอักษรถูกลากเลือกบนหน้า (เช่นข้อความในแผง) = ให้เบราว์เซอร์คัดลอกตามปกติ
+      return !!window.getSelection()?.toString()
+    }
+    const copyOut = (e: ClipboardEvent): boolean => {
+      if (busyTarget() || !e.clipboardData) return false
+      const sel = decos.filter((d) => selectedIds.includes(d.id))
+      if (!sel.length) return false
+      const sig = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      const text = decoClipText(sel)
+      e.preventDefault()
+      e.clipboardData.setData('text/plain', text)
+      e.clipboardData.setData(DECO_CLIP_MIME, encodeDecoClip({ sig, decos: sel }))
+      clipRef.current = { sig, text, decos: sel, n: 0 }
+      return true
+    }
+    const onCopy = (e: ClipboardEvent) => { copyOut(e) }
+    const onCut = (e: ClipboardEvent) => {
+      if (!copyOut(e)) return
+      // ตัด = วางกลับที่ตำแหน่งเดิม (ไม่เยื้อง) เหมือนย้าย; ชิ้นที่ล็อกไม่ถูกลบ (removeSelected ข้ามเอง)
+      if (clipRef.current) clipRef.current.n = -1
+      removeSelected()
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      if (busyTarget() || !dieline || aiBusy || projectBusy) return
+      const cd = e.clipboardData
+      if (!cd) return
+      const own = clipRef.current
+      const raw = cd.getData(DECO_CLIP_MIME)
+      const fromClip = raw ? decodeDecoClip(raw) : null
+      const plain = cd.getData('text/plain')
+      const file = [...cd.files].find((f) => f.type.startsWith('image/'))
+      // ชุดในแท็บนี้: รหัสตรง JSON หรือ (เบราว์เซอร์ที่ไม่เก็บชนิดพิเศษ) ข้อความตรงกับที่คัดลอกไว้และไม่มีรูปมาแทน
+      const mine = own && (fromClip ? fromClip.sig === own.sig : !raw && !file && plain === own.text) ? own : null
+      const src = mine?.decos ?? fromClip?.decos
+      if (src?.length) {
+        e.preventDefault()
+        const n = mine ? (mine.n += 1) : 1
+        const copies = pasteCopies(src, Math.max(0, n))
+        editDecos((ds) => [...ds, ...copies])
+        setSelectedIds(copies.map((c) => c.id))
+        return
+      }
+      if (file) {
+        e.preventDefault()
+        void addImage(file)
+        return
+      }
+      const text = plain.replace(/\r\n?/g, '\n').trim()
+      if (text) {
+        e.preventDefault()
+        const el = withTextW(makeTextEl(dieline, text.slice(0, 2000)))
+        editDecos((ds) => [...ds, el])
+        setSelectedIds([el.id])
+      }
+    }
+    document.addEventListener('copy', onCopy)
+    document.addEventListener('cut', onCut)
+    document.addEventListener('paste', onPaste)
+    return () => {
+      document.removeEventListener('copy', onCopy)
+      document.removeEventListener('cut', onCut)
+      document.removeEventListener('paste', onPaste)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIds, decos, dieline, readOnly, showingLegacyArtworkPreview, aiBusy, projectBusy])
 
   // ควบคุมการพับ — แถบบนสุดของมุมมอง 3D (โชว์เฉพาะวัสดุที่พับได้)
   const foldBar = mat.foldable && (!v2Model || (!isCard && !isSticker)) ? (
