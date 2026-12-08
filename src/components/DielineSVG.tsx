@@ -233,14 +233,15 @@ function DecoBody({ e }: { e: Deco }) {
   return e.opacity !== undefined && e.opacity < 1 ? <g opacity={e.opacity}>{body}</g> : body
 }
 
-// พื้นที่คลิกตามเส้นรอบรูปของรูปทรงที่ไม่มีพื้น — เส้นใสหนา sw (มม.) ทับขอบ เรขาคณิตเดียวกับ decoInner
+// พื้นที่คลิกของรูปทรงที่ไม่มีพื้น — เส้นใสหนา sw (มม.) ทับขอบ + พื้นใสด้านใน (คลิกกลางรูปก็เลือกได้แบบ Canva —
+// ผู้ใช้ขอ 8 ธ.ค. 2026) เรขาคณิตเดียวกับ decoInner
 function ShapeOutlineHit({ e, sw }: { e: Deco; sw: number }) {
   if (e.type !== 'shape' || e.shape === 'line') return null
   const w = elW(e)
   const h = elH(e)
   const cx = e.x + w / 2
   const cy = e.y + h / 2
-  const hit = { className: 'line-hit', fill: 'none', stroke: 'transparent', strokeWidth: sw, strokeLinejoin: 'round' as const }
+  const hit = { className: 'line-hit', fill: 'transparent', stroke: 'transparent', strokeWidth: sw, strokeLinejoin: 'round' as const }
   const body = isRounded(e) ? (
     <path d={roundedShapeD({ ...e, w, h }, cx, cy)} {...hit} />
   ) : isPolyShape(e.shape) ? (
@@ -2063,7 +2064,7 @@ export const DielineSVG = memo(function DielineSVG({
               <line className="line-hit" x1={d.x} y1={c.y} x2={d.x + w} y2={c.y} stroke="transparent" strokeWidth={Math.max(d.strokeW, hpx(LINE_HIT_PX))} strokeLinecap="round" />
             )}
             {d.type === 'path' && !(d.closed && (d.fill !== 'none' || d.grad)) && (
-              <path className="line-hit" d={pathDataString(d, pathAbsMap(d))} transform={flipTransform(d).trim() || undefined} fill="none" stroke="transparent" strokeWidth={Math.max(d.strokeW, hpx(LINE_HIT_PX))} strokeLinecap="round" strokeLinejoin="round" />
+              <path className="line-hit" d={pathDataString(d, pathAbsMap(d))} transform={flipTransform(d).trim() || undefined} fill={d.closed ? 'transparent' : 'none'} fillRule={d.subpaths?.length ? 'evenodd' : undefined} stroke="transparent" strokeWidth={Math.max(d.strokeW, hpx(LINE_HIT_PX))} strokeLinecap="round" strokeLinejoin="round" />
             )}
             {d.type === 'shape' && d.shape !== 'line' && d.fill === 'none' && !d.grad && (
               <ShapeOutlineHit e={d} sw={Math.max(d.strokeW, hpx(LINE_HIT_PX))} />
