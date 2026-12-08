@@ -80,14 +80,16 @@ const ART_PHASES: { at: number; th: string; en: string }[] = [
   { at: 140, th: 'ตรวจระยะขอบและวางลงแผ่นคลี่', en: 'Checking margins and placing on the sheet' },
 ]
 const ART_EXPECTED_S = 160
-// รุ่นที่เลือกล่าสุด (จำต่อเบราว์เซอร์ — เปิดแผงใหม่ไม่ต้องเลือกซ้ำ); อ่าน/เขียนไม่ได้ (โหมดส่วนตัว) = เริ่มที่ Opus
+// รุ่นที่เลือกล่าสุด (จำต่อเบราว์เซอร์ — เปิดแผงใหม่ไม่ต้องเลือกซ้ำ); ยังไม่เคยเลือก/อ่านไม่ได้ (โหมดส่วนตัว) = Basic (Haiku)
+// — ค่าเริ่มต้น Basic ตามที่ผู้ใช้ขอ 8 ธ.ค. 2026 (เดิม Opus)
 const MODEL_KEY = 'packit-ai-model'
+const DEFAULT_MODEL_CHOICE: AiModelChoice = 'claude-haiku-5-5'
 function loadModelChoice(): AiModelChoice {
   try {
     const v = localStorage.getItem(MODEL_KEY)
-    return isAiModelChoice(v) ? v : AI_MODEL_CHOICES[0].id
+    return isAiModelChoice(v) ? v : DEFAULT_MODEL_CHOICE
   } catch {
-    return AI_MODEL_CHOICES[0].id
+    return DEFAULT_MODEL_CHOICE
   }
 }
 
