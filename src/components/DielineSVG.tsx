@@ -233,6 +233,27 @@ function DecoBody({ e }: { e: Deco }) {
   return e.opacity !== undefined && e.opacity < 1 ? <g opacity={e.opacity}>{body}</g> : body
 }
 
+// พื้นที่คลิกตามเส้นรอบรูปของรูปทรงที่ไม่มีพื้น — เส้นใสหนา sw (มม.) ทับขอบ เรขาคณิตเดียวกับ decoInner
+function ShapeOutlineHit({ e, sw }: { e: Deco; sw: number }) {
+  if (e.type !== 'shape' || e.shape === 'line') return null
+  const w = elW(e)
+  const h = elH(e)
+  const cx = e.x + w / 2
+  const cy = e.y + h / 2
+  const hit = { className: 'line-hit', fill: 'none', stroke: 'transparent', strokeWidth: sw, strokeLinejoin: 'round' as const }
+  const body = isRounded(e) ? (
+    <path d={roundedShapeD({ ...e, w, h }, cx, cy)} {...hit} />
+  ) : isPolyShape(e.shape) ? (
+    <polygon points={shapeVertices(e.shape, w, h, e.sides).map((p) => `${cx + p.x},${cy + p.y}`).join(' ')} {...hit} />
+  ) : e.shape === 'ellipse' ? (
+    <ellipse cx={cx} cy={cy} rx={w / 2} ry={h / 2} {...hit} />
+  ) : (
+    <rect x={e.x} y={e.y} width={w} height={h} {...hit} />
+  )
+  const ft = flipTransform(e).trim()
+  return ft ? <g transform={ft}>{body}</g> : body
+}
+
 // หน้าตางานพิมพ์พิเศษบน blueprint (พรีวิวเท่านั้น — ไฟล์ส่งออกใช้เพลต spot แยก):
 // ฟอยล์ = รูปทรงชิ้นเติมไล่แสงโลหะ (ไม่มีหมึกเดิมให้เห็น), Spot UV = ลายเดิม + แถบเงาสะท้อน,
 // ปั๊มนูน = ลายเดิม + ขอบไฮไลต์/เงาจาก alpha ที่เบลอแล้วเลื่อน (สว่างซ้ายบน ลาดทั้งในและนอกขอบ),
@@ -2037,12 +2058,15 @@ export const DielineSVG = memo(function DielineSVG({
             {/* รูปที่ถูกครอป/ใส่กรอบจะคลิกได้เฉพาะพื้นที่ที่เห็น — เพิ่มพื้นที่จับใส (โปร่งใสแต่รับคลิก)
                 คลุมทั้งกรอบ เพื่อให้เลือก/ลาก/ย่อได้จากทั้งกล่องเหมือนรูปปกติ */}
             {d.type === 'image' && cropId !== d.id && <rect x={d.x} y={d.y} width={w} height={h} fill="transparent" />}
-            {/* เส้นตรง/เส้นปากกาที่ไม่มีพื้น: เส้นใสหนา LINE_HIT_PX บนจอทับตัวเส้น ให้คลิกเลือก/ลากได้ง่าย (ไม่ไปถึงไฟล์ส่งออก) */}
+            {/* เส้นตรง/เส้นปากกา/รูปทรงที่ไม่มีพื้น: เส้นใสหนา LINE_HIT_PX บนจอทับตัวเส้น ให้คลิกเลือก/ลากได้ง่าย (ไม่ไปถึงไฟล์ส่งออก) */}
             {d.type === 'shape' && d.shape === 'line' && (
               <line className="line-hit" x1={d.x} y1={c.y} x2={d.x + w} y2={c.y} stroke="transparent" strokeWidth={Math.max(d.strokeW, hpx(LINE_HIT_PX))} strokeLinecap="round" />
             )}
             {d.type === 'path' && !(d.closed && (d.fill !== 'none' || d.grad)) && (
               <path className="line-hit" d={pathDataString(d, pathAbsMap(d))} transform={flipTransform(d).trim() || undefined} fill="none" stroke="transparent" strokeWidth={Math.max(d.strokeW, hpx(LINE_HIT_PX))} strokeLinecap="round" strokeLinejoin="round" />
+            )}
+            {d.type === 'shape' && d.shape !== 'line' && d.fill === 'none' && !d.grad && (
+              <ShapeOutlineHit e={d} sw={Math.max(d.strokeW, hpx(LINE_HIT_PX))} />
             )}
             {/* ข้อความรับคลิกทั้งกรอบ (ไม่ใช่แค่เส้นอักษร) — จำเป็นกับเอฟเฟกต์กลวง/ซ้อนเหลื่อมที่ตัวอักษรไม่มีพื้น */}
             {d.type === 'text' && <rect x={d.x} y={d.y} width={w} height={h} fill="transparent" />}
