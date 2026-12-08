@@ -3710,6 +3710,10 @@ export default function App({
   const rotateDeco = (id: string, deg: number) =>
     editDecos((ds) => ds.map((d) => (d.id === id ? { ...d, rot: deg } : d)))
 
+  // ลากจุดปลายเส้นตรง — ตำแหน่ง/ความยาว/มุมเปลี่ยนพร้อมกัน (ความหนา h คงเดิม)
+  const lineEndsDeco = (id: string, x: number, y: number, w: number, rot: number) =>
+    editDecos((ds) => ds.map((d) => (d.id === id && d.type === 'shape' && d.shape === 'line' ? { ...d, x, y, w: Math.max(2, w), rot } : d)))
+
   const removeDeco = (id: string) =>
     setDecos((ds) => {
       setSelectedIds((cur) => cur.filter((x) => x !== id))
@@ -8101,6 +8105,7 @@ export default function App({
                   onMultiSelectToggle: () => setMultiMode((v) => (v ? false : 'pick')),
                   onMove: moveDeco,
                   onRotate: rotateDeco,
+                  onLineEnds: lineEndsDeco,
                   onResize: resizeDeco,
                   resizeAspect,
                   penMode,

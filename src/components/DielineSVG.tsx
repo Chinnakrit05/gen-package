@@ -422,6 +422,7 @@ const isEdge = (h: ResizeHandle): h is Edge => h.length === 1
 type Grab =
   | { mode: 'move'; id: string; dx: number; dy: number }
   | { mode: 'rotate'; id: string }
+  | { mode: 'lineEnd'; id: string; end: 0 | 1; fx: number; fy: number } // ลากจุดปลายเส้นตรง: f = ปลายอีกข้างที่ตรึง
   | {
       mode: 'resize'
       id: string
@@ -488,6 +489,7 @@ export const DielineSVG = memo(function DielineSVG({
   darkMarks = false,
   onMove,
   onRotate,
+  onLineEnds,
   onResize,
   resizeAspect,
   onRemove,
@@ -536,6 +538,8 @@ export const DielineSVG = memo(function DielineSVG({
   multiSelectOn?: boolean // อยู่ในโหมดเลือกหลายรายการ (ขั้นเลือกหรือขั้นจัดการ) — สถานะกดของปุ่ม (ไม่ส่ง = ตาม multiSelect)
   onMove?: (id: string, x: number, y: number) => void
   onRotate?: (id: string, deg: number) => void
+  // เส้นตรง (shape line): ลากจุดปลาย → ตั้ง x/y/ความยาว/มุมพร้อมกัน (จุดปลายอีกข้างตรึง)
+  onLineEnds?: (id: string, x: number, y: number, w: number, rot: number) => void
   // anchor = มุมที่ตรึงไว้ (เครื่องหมายจากกึ่งกลาง) ให้ผู้รับวางชิ้นใหม่ได้เมื่อขนาดจริงไม่เท่ากรอบที่ขอ
   onResize?: (id: string, x: number, y: number, w: number, h: number, anchor: ResizeAnchor) => void
   resizeAspect?: number | null // ล็อกสัดส่วนตอนย่อ-ขยาย (รูป/ข้อความ); null = อิสระ
@@ -811,6 +815,19 @@ export const DielineSVG = memo(function DielineSVG({
   const startRotate = (e: React.PointerEvent, d: Deco) => {
     if (!editable) return
     grab.current = { mode: 'rotate', id: d.id }
+    setActive(true)
+    capture(e)
+    e.stopPropagation()
+    e.preventDefault()
+  }
+
+  // เส้นตรงมีมือจับแค่จุดปลายสองจุด (ผู้ใช้ขอ 8 ธ.ค. 2026) — end 0 = ปลายซ้าย (x), 1 = ปลายขวา (x + w) ในแกนของเส้น
+  const startLineEnd = (e: React.PointerEvent, d: Deco, end: 0 | 1) => {
+    if (!editable || d.locked) return
+    const c = elCenter(d)
+    const rad = (d.rot * Math.PI) / 180
+    const k = (end === 0 ? 1 : -1) * (d.w / 2) // ปลายที่ตรึง = ฝั่งตรงข้าม
+    grab.current = { mode: 'lineEnd', id: d.id, end, fx: c.x + Math.cos(rad) * k, fy: c.y + Math.sin(rad) * k }
     setActive(true)
     capture(e)
     e.stopPropagation()
@@ -1189,6 +1206,22 @@ export const DielineSVG = memo(function DielineSVG({
         }
       }
       onEditPath?.(d.id, d.anchors.map((x, i) => (i === g.idx ? a : x)))
+      return
+    }
+    if (g.mode === 'lineEnd') {
+      // ทิศของเส้นคงเดิม (ปลายซ้าย → ปลายขวา) จึงไม่พลิกเมื่อลากข้ามปลายที่ตรึง; Shift = มุมทีละ 15°
+      let vx = g.end === 1 ? p.x - g.fx : g.fx - p.x
+      let vy = g.end === 1 ? p.y - g.fy : g.fy - p.y
+      let len = Math.max(MIN_SIZE, Math.hypot(vx, vy))
+      let a = Math.atan2(vy, vx)
+      if (e.shiftKey) a = (Math.round((a * 180) / Math.PI / 15) * 15 * Math.PI) / 180
+      vx = Math.cos(a) * len
+      vy = Math.sin(a) * len
+      len = Math.round(len * 100) / 100
+      const sgn = g.end === 1 ? 1 : -1
+      const cx = g.fx + (sgn * vx) / 2
+      const cy = g.fy + (sgn * vy) / 2
+      onLineEnds?.(g.id, cx - len / 2, cy - elH(d) / 2, len, Math.round(((a * 180) / Math.PI) * 10) / 10)
       return
     }
     if (g.mode === 'resize') {
@@ -2021,6 +2054,25 @@ export const DielineSVG = memo(function DielineSVG({
         const handleY = d.y - hpx(ROT_GAP_PX) // ก้านหมุนเหนือกล่อง (ระยะคงที่บนจอ)
         // พื้นที่กดของมุมหดลงเมื่อกล่องเล็กบนจอ (≥ ขนาดที่เห็น) — เหลือที่ให้มือจับกลางขอบของข้อความบรรทัดเดียว
         const cornerHitPx = Math.min(HANDLE_HIT_PX, Math.max(HANDLE_PX + 1, (Math.min(w, h) * (pxPerMm || 1)) / 4))
+        if (d.type === 'shape' && d.shape === 'line') {
+          // เส้นตรง: ไม่มีกรอบ/ก้านหมุน/มุมย่อขยาย — มีแค่จุดปลายสองจุด (ลากเปลี่ยนความยาว+มุมในครั้งเดียว)
+          const ends = [d.x, d.x + w] as const
+          return (
+            <g key={d.id} data-id={d.id} className="deco-handles line-ends" transform={`rotate(${d.rot} ${c.x} ${c.y})`}>
+              {ends.map((hx, i) =>
+                editable && single && onLineEnds && !d.locked ? (
+                  <g key={i} style={{ cursor: 'move' }} onPointerDown={(e) => startLineEnd(e, d, i as 0 | 1)}>
+                    <circle cx={hx} cy={c.y} r={hpx(HANDLE_HIT_PX)} fill="transparent" />
+                    <circle className="line-end" cx={hx} cy={c.y} r={hpx(HANDLE_PX + 1)} fill={HANDLE_FILL} stroke={SEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                  </g>
+                ) : (
+                  // เลือกหลายชิ้น/ล็อก: จุดปลายให้เห็นว่าเลือกอยู่ แต่ลากไม่ได้
+                  <circle key={i} cx={hx} cy={c.y} r={hpx(HANDLE_PX)} fill={HANDLE_FILL} stroke={SEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                ),
+              )}
+            </g>
+          )
+        }
         return (
           <g key={d.id} data-id={d.id} className="deco-handles" transform={`rotate(${d.rot} ${c.x} ${c.y})`}>
               <>
