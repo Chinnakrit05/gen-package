@@ -212,6 +212,10 @@
 /* คำแนะนำขั้นเลือก: กึ่งกลางล่างพื้นที่วางแบบ แนวเดียวกับแถบซูม (bottom 0 สูง 38) — ไม่รับคลิก ไม่บังการเลือกชิ้น */
 .bp-multi-hint { position: absolute; left: 50%; bottom: 0; z-index: 9; display: flex; align-items: center; box-sizing: border-box; height: 38px; padding: 0 16px; border-radius: 12px; background: #154049; color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; transform: translateX(-50%); pointer-events: none; box-shadow: 0 3px 8px #15404933; }
 [data-theme='dark'] .bp-multi-hint { background: #e1f1f2; color: #154049; }
+/* เด้งขึ้นจากขอบล่างตอนเข้าโหมดเลือก (ผู้ใช้ขอ 8 ธ.ค. 2026) — ใช้ property translate แยกจาก transform (กึ่งกลาง translateX(-50%) / .narrow ไม่มี) จึงไม่ชนกัน */
+.bp-multi-hint { animation: bp-hint-pop .5s cubic-bezier(.34, 1.56, .64, 1) both; }
+@keyframes bp-hint-pop { from { translate: 0 calc(100% + 24px); opacity: 0; } 40% { opacity: 1; } to { translate: 0 0; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bp-multi-hint { animation: none; } }
 /* พื้นที่วางแบบแคบ (iPad แนวตั้งที่เปิดแผง/มือถือ) กึ่งกลางล่างจะชนแถบซูมมุมขวา → วางกึ่งกลางช่องว่างซ้ายของแถบซูมแทน (การ์ด 3D จอเล็กอยู่เหนือแถบซูม ยกขึ้นก็ชน) (.narrow ตั้งจากความกว้าง svg ที่ DielineSVG วัดอยู่แล้ว — ไม่ใช้ container query เพราะ container-type ทำให้ position: fixed ข้างในยึดกรอบนี้) */
 .bp-multi-hint.narrow { left: 0; right: 220px; width: fit-content; max-width: calc(100% - 228px); height: auto; min-height: 38px; margin: 0 auto; padding: 6px 14px; transform: none; white-space: normal; text-align: center; line-height: 1.3; }
 @media (max-width: 760px) { .bp-multi-hint.narrow { right: 168px; max-width: calc(100% - 172px); padding: 5px 10px; font-size: 12.5px; } }
