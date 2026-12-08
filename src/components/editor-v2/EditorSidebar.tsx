@@ -22,7 +22,7 @@ export function EditorRail({ active, onSelect, copilotOpen, onCopilot, copilotTi
   const t = useT()
   const items = [
     ['model', t('โมเดล', 'Model'), assets.imgIconButton1],
-    ['elements', t('ตกแต่ง', 'Elements'), assets.imgIconButton2],
+    ['elements', t('ตกแต่ง', 'Elements'), assets.imgRailPalette],
     ['text', t('ตัวอักษร', 'Text'), assets.imgIconButton3],
     ['images', t('เพิ่มรูป', 'Images'), assets.imgIconButton4],
     ['templates', t('เทมเพลต', 'Patterns'), assets.imgIconButton5],
