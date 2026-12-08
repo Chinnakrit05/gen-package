@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { drawSilhouette, type Deco } from '../core/artwork'
+import { drawSilhouette, isInked, type Deco } from '../core/artwork'
 import { finishDef } from '../core/finish'
 import { hasGrain, paperGrain } from '../core/paperSurface'
 import type { PaperSurface } from '../core/types'
@@ -71,7 +71,7 @@ export function useFinishMaps(opts: {
   const [maps, setMaps] = useState<FinishMaps>({ orm: null, bump: null })
   const imgCache = useRef(new Map<string, HTMLImageElement>())
   const [imgTick, setImgTick] = useState(0)
-  const fin = decos.filter((d) => !d.hidden && d.finish)
+  const fin = decos.filter((d) => isInked(d) && d.finish)
   // คีย์เฉพาะสิ่งที่มีผลต่อแผนที่ (ชิ้นงานพิเศษ + ขนาดแผ่น) — แก้ชิ้นอื่นไม่ต้องวาดใหม่
   const key = JSON.stringify([sheetW, sheetH, baseRough, baseMetal, deps, extra?.key ?? null, grain, fin.map((d) => (d.type === 'image' ? { ...d, src: d.src.length + d.src.slice(-32) } : d))])
 

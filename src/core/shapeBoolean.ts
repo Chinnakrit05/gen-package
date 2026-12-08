@@ -159,6 +159,7 @@ export function shapeBoolean(decos: Deco[], ids: string[], op: ShapeBooleanOp): 
     ...style,
     ...(base.opacity !== undefined ? { opacity: base.opacity } : {}),
     ...(base.finish ? { finish: base.finish } : {}),
+    ...(base.cutout ? { cutout: true } : {}), // ฐานเป็นรูเจาะ → ผลยังเป็นรูเจาะ
     ...(base.groupId ? { groupId: base.groupId } : {}),
   }
 }

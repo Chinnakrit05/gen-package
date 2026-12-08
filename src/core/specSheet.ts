@@ -1,7 +1,7 @@
 import type { Dieline } from './types'
 import type { VentConfig } from './vents'
 import { pathToPolylines } from './dxf'
-import { ensureThaiFont, drawFill, drawFillImage, drawDecoPreview, type Deco, type FillImage, type GradientDef } from './artwork'
+import { ensureThaiFont, isInked, drawFill, drawFillImage, drawDecoPreview, type Deco, type FillImage, type GradientDef } from './artwork'
 import type { DesignPalette } from './designColors'
 
 // ใบสรุปสเปก 1 หน้า (A4) สำหรับส่งโรงงานขอราคา — ไม่ใช่ไฟล์ผลิต
@@ -127,7 +127,7 @@ function drawDielinePreview(
     if (art.fillColor) drawFill(ctx, d, art.fillColor, 1, art.fillGrad)
     const fimg = art.fillImage ? art.imgs.get(art.fillImage.src) : undefined
     if (art.fillImage && fimg) drawFillImage(ctx, d, fimg, art.fillImage, 1)
-    for (const e of art.decos) if (!e.hidden) drawDecoPreview(ctx, e, 1, (src) => art.imgs.get(src))
+    for (const e of art.decos) if (isInked(e)) drawDecoPreview(ctx, e, 1, (src) => art.imgs.get(src))
   }
   for (const seg of d.segments) {
     ctx.beginPath()
@@ -271,7 +271,7 @@ function renderCanvas(input: SpecSheetInput, imgs: Map<string, HTMLImageElement>
   y += 20
 
   const previewH = CH - M - y - 70
-  const decos = (input.decos ?? []).filter((e) => !e.hidden)
+  const decos = (input.decos ?? []).filter(isInked)
   const art =
     decos.length || input.fillColor || input.fillImage
       ? { decos, fillColor: input.fillColor, fillImage: input.fillImage, fillGrad: input.fillGrad, imgs }

@@ -22,6 +22,7 @@ import {
   elW,
   elH,
   sheetUV,
+  isInked,
   type Deco,
   type FillImage,
   type GradientDef,
@@ -133,7 +134,7 @@ function useSheetTexture(
       // วาดทีละชิ้นแบบกันพลาด — ชิ้นที่วาดไม่ได้ (เช่นค่ารัศมี/ขนาดผิดปกติทำให้ canvas โยน error)
       // ต้องไม่ทำให้ทั้ง texture หลุด (ไม่งั้น map เป็น null → กล่อง/การ์ดโชว์สีวัสดุล้วนไม่มีลาย)
       for (const e of decos) {
-        if (e.hidden) continue
+        if (!isInked(e)) continue // ซ่อน/รูเจาะ (เป็นรูใน mesh แล้ว)
         try {
           // ฟอยล์ = รูปทรงสีโลหะ (ไม่มีหมึกใต้) — ความเงาโลหะมาจากแผนที่ผิว (useFinishMaps)
           const foil = finishDef(e.finish)?.foil

@@ -684,6 +684,8 @@
 .v2-ts-dot.emboss { background: #fafbfb; box-shadow: inset 3px 3px 5px #ffffff, inset -3px -4px 6px #c9d3d6, 0 1px 2px #15404920; }
 .v2-ts-dot.deboss { background: #f1f4f5; box-shadow: inset 3px 4px 6px #c3cdd0, inset -3px -3px 5px #ffffff; }
 .v2-ts-note b { color: #b4572c; font-weight: 600; }
+.v2-ts-note.v2-ts-warn { color: #b4572c; }
+[data-theme='dark'] .v2-ts-note.v2-ts-warn { color: #f0a07a; }
 [data-theme='dark'] .v2-ts-tabs { background: #29424a; }
 [data-theme='dark'] .editor-v2 .v2-ts-grid button { border-color: var(--border); }
 [data-theme='dark'] .editor-v2 .v2-ts-grid button:is([aria-checked='true'], [aria-pressed='true']) { border-color: #00a896; background: #214d4a; }

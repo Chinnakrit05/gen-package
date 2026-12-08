@@ -39,6 +39,12 @@ describe('cloud project validation', () => {
     expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), decos: [{ ...path, subpaths: [hole.slice(0, 2)] }] }).success).toBe(false)
   })
 
+  it('accepts cutout on shapes and paths, rejects non-boolean cutout', () => {
+    const shape = { id: 's1', type: 'shape', shape: 'ellipse', x: 10, y: 10, w: 30, h: 30, rot: 0, fill: '#ff0000', stroke: 'none', strokeW: 0, cutout: true }
+    expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), decos: [shape] }).success).toBe(true)
+    expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), decos: [{ ...shape, cutout: 'yes' }] }).success).toBe(false)
+  })
+
   it('accepts the shape badge edge and rejects unknown edge kinds', () => {
     const shape = { id: 's1', type: 'shape', shape: 'ellipse', x: 10, y: 10, w: 30, h: 30, rot: 0, fill: '#ff0000', stroke: 'none', strokeW: 0, edge: { kind: 'scallop', n: 24, depth: 50 } }
     expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), decos: [shape] }).success).toBe(true)

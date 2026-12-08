@@ -104,11 +104,12 @@ export const isFinishKind = (v: unknown): v is FinishKind => FINISHES.some((f) =
 export const isFoil = (k: FinishKind | undefined) => !!finishDef(k)?.foil
 
 // ชิ้นนี้พิมพ์ลงเพลต CMYK ไหม (ฟอยล์ = ไม่)
-export const printsCmyk = (e: { finish?: FinishKind; hidden?: boolean }) => !e.hidden && (finishDef(e.finish)?.printsCmyk ?? true)
+export const printsCmyk = (e: { finish?: FinishKind; hidden?: boolean; cutout?: boolean }) => !e.hidden && !e.cutout && (finishDef(e.finish)?.printsCmyk ?? true)
 
 // จัดกลุ่มชิ้นตามงานพิเศษ (ลำดับตาม FINISHES) — ใช้ทำเพลตส่งออก/สรุปในแท็บส่งออก/ใบสเปก
-export function finishGroups<T extends { finish?: FinishKind; hidden?: boolean }>(decos: readonly T[]): { def: FinishDef; items: T[] }[] {
-  return FINISHES.map((def) => ({ def, items: decos.filter((d) => !d.hidden && d.finish === def.id) })).filter((g) => g.items.length > 0)
+// รูเจาะ (cutout) ไม่มีเนื้อวัสดุให้ลงงานพิเศษ — ข้ามเสมอ
+export function finishGroups<T extends { finish?: FinishKind; hidden?: boolean; cutout?: boolean }>(decos: readonly T[]): { def: FinishDef; items: T[] }[] {
+  return FINISHES.map((def) => ({ def, items: decos.filter((d) => !d.hidden && !d.cutout && d.finish === def.id) })).filter((g) => g.items.length > 0)
 }
 
 // ข้อจำกัดผลิตโดยประมาณ (โรงพิมพ์ทั่วไป): เส้น/ตัวอักษรเล็กกว่านี้ฟอยล์ติดไม่ครบหรือปั๊มไม่ขึ้นรูป

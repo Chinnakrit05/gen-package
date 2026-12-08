@@ -131,6 +131,7 @@ const shapeSchema = z.object({
     n: z.number().int().min(3).max(200),
     depth: finite.min(0).max(100),
   }).strict().optional(),
+  cutout: z.boolean().optional(),
 }).strict()
 
 const nutritionRowSchema = z.object({
@@ -187,6 +188,7 @@ const pathSchema = z.object({
   strokeW: finite.min(0).max(1_000),
   grad: gradientSchema.optional(),
   dash: z.boolean().optional(),
+  cutout: z.boolean().optional(),
 }).strict()
 
 const decoSchema = z.discriminatedUnion('type', [

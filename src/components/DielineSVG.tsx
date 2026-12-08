@@ -3,7 +3,7 @@ import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
-import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import { dimTextSize } from '../core/templates/shared'
@@ -11,6 +11,7 @@ import { WATERMARK_ALPHA, watermarkTiles } from '../core/watermark'
 import { useT } from '../i18n'
 import * as studioAssets from './editor-v2/assets'
 import { finishDef } from '../core/finish'
+import { cutoutRings, type CutoutStatus } from '../core/cutouts'
 import { holoColor } from '../core/paperSurface'
 import type { ResizeAnchor } from '../core/resizeAnchor'
 import { convertLabelNumbers, type LengthUnit } from '../core/units'
@@ -237,13 +238,13 @@ function DecoBody({ e }: { e: Deco }) {
 
 // พื้นที่คลิกของรูปทรงที่ไม่มีพื้น — เส้นใสหนา sw (มม.) ทับขอบ + พื้นใสด้านใน (คลิกกลางรูปก็เลือกได้แบบ Canva —
 // ผู้ใช้ขอ 8 ธ.ค. 2026) เรขาคณิตเดียวกับ decoInner
-function ShapeOutlineHit({ e, sw }: { e: Deco; sw: number }) {
+function ShapeOutlineHit({ e, sw, look }: { e: Deco; sw: number; look?: React.SVGProps<SVGElement> }) {
   if (e.type !== 'shape' || e.shape === 'line') return null
   const w = elW(e)
   const h = elH(e)
   const cx = e.x + w / 2
   const cy = e.y + h / 2
-  const hit = { className: 'line-hit', fill: 'transparent', stroke: 'transparent', strokeWidth: sw, strokeLinejoin: 'round' as const }
+  const hit = { className: 'line-hit', fill: 'transparent', stroke: 'transparent', strokeWidth: sw, strokeLinejoin: 'round' as const, ...(look as object) }
   const body = hasEdge(e) ? (
     <path d={edgedShapeD({ ...e, w, h }, cx, cy)} {...hit} />
   ) : isRounded(e) ? (
@@ -257,6 +258,23 @@ function ShapeOutlineHit({ e, sw }: { e: Deco; sw: number }) {
   )
   const ft = flipTransform(e).trim()
   return ft ? <g transform={ft}>{body}</g> : body
+}
+
+// ตัวชิ้นของรูเจาะบน blueprint: ไม่มีหมึก — เจาะได้ = พื้นที่คลิกใส, เจาะไม่ได้ (คร่อมพับ/ชิดขอบ/เล็ก) = เส้นประแดงให้รู้ว่ายังไม่ถูกตัด
+function CutoutBody({ e, ok, sw }: { e: Deco; ok: boolean; sw: number }) {
+  const look = ok ? undefined : { stroke: '#d64545', strokeWidth: 1.4, strokeDasharray: '4 3', vectorEffect: 'non-scaling-stroke' as const }
+  if (e.type === 'path') {
+    return (
+      <path className="line-hit" d={pathDataString(e, pathAbsMap(e))} transform={flipTransform(e).trim() || undefined} fill="transparent"
+        fillRule={e.subpaths?.length ? 'evenodd' : undefined} stroke="transparent" strokeWidth={sw} strokeLinejoin="round" {...look} />
+    )
+  }
+  return (
+    <>
+      <ShapeOutlineHit e={e} sw={sw} />
+      {look && <ShapeOutlineHit e={e} sw={0} look={{ ...look, fill: 'none', className: undefined }} />}
+    </>
+  )
 }
 
 // หน้าตางานพิมพ์พิเศษบน blueprint (พรีวิวเท่านั้น — ไฟล์ส่งออกใช้เพลต spot แยก):
@@ -372,10 +390,17 @@ function FinishLook({ e, children }: { e: Deco; children: React.ReactNode }) {
 // เนื้อกระดาษของงานพิมพ์แบน (นามบัตร/สติกเกอร์) ใต้แผง — สีกระดาษจริง + ลายผิวจาง ๆ (พรีวิวเท่านั้น ไม่ไปไฟล์ส่งออก)
 // ใช้ pattern ขนาดเล็กแทนฟิลเตอร์ noise เพราะ blueprint วาดใหม่ตอนลากชิ้น — pattern ถูก raster ครั้งเดียวราคาถูก
 // จุด/เส้นใยในแผ่นกระเบื้องสุ่มแบบคงที่ (LCG) ให้ลายเดิมทุกครั้ง
+// เส้นรอบแผง + รูเจาะ (หน้าต่าง/ช่องระบาย/รูเจาะจากรูปทรง) เป็น subpath — วาดด้วย evenodd ให้สีพื้น/กระดาษเว้นรูจริง
+const panelD = (p: Dieline['panels'][number]): string =>
+  [p.outline, ...(p.holes ?? [])]
+    .filter((r) => r.length >= 3)
+    .map((r) => `M${r.map((q) => `${q.x},${q.y}`).join('L')}Z`)
+    .join('')
+
 function StockUnderlay({ dieline, color, surface }: { dieline: Dieline; color: string; surface?: PaperSurface }) {
   let seed = 7
   const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
-  const polys = dieline.panels.map((p) => p.outline.map((q) => `${q.x},${q.y}`).join(' '))
+  const polys = dieline.panels.map(panelD)
   const box = panelsBBox(dieline)
   let pattern: React.ReactNode = null
   if (surface === 'felt') {
@@ -421,9 +446,9 @@ function StockUnderlay({ dieline, color, surface }: { dieline: Dieline; color: s
     <g className="stock" pointerEvents="none">
       {pattern && <defs>{pattern}</defs>}
       {polys.map((pts, i) => (
-        <polygon key={i} points={pts} fill={color} />
+        <path key={i} d={pts} fillRule="evenodd" fill={color} />
       ))}
-      {pattern && polys.map((pts, i) => <polygon key={`p${i}`} points={pts} fill="url(#bp-stock)" opacity={surface === 'holo' ? 0.85 : surface === 'pearl' ? 0.16 : 1} />)}
+      {pattern && polys.map((pts, i) => <path key={`p${i}`} d={pts} fillRule="evenodd" fill="url(#bp-stock)" opacity={surface === 'holo' ? 0.85 : surface === 'pearl' ? 0.16 : 1} />)}
     </g>
   )
 }
@@ -518,6 +543,7 @@ export const DielineSVG = memo(function DielineSVG({
   onMove,
   onRotate,
   onLineEnds,
+  cutouts,
   onResize,
   resizeAspect,
   onRemove,
@@ -568,6 +594,8 @@ export const DielineSVG = memo(function DielineSVG({
   onRotate?: (id: string, deg: number) => void
   // เส้นตรง (shape line): ลากจุดปลาย → ตั้ง x/y/ความยาว/มุมพร้อมกัน (จุดปลายอีกข้างตรึง)
   onLineEnds?: (id: string, x: number, y: number, w: number, rot: number) => void
+  /** ผลตรวจรูปทรงที่ตั้งเป็นรูเจาะ (App: applyCutouts) — 'ok' = เจาะแล้ว (แผ่นคลี่มีเส้นตัด+Panel.holes), อื่น = เส้นประแดงเตือน */
+  cutouts?: ReadonlyMap<string, CutoutStatus>
   // anchor = มุมที่ตรึงไว้ (เครื่องหมายจากกึ่งกลาง) ให้ผู้รับวางชิ้นใหม่ได้เมื่อขนาดจริงไม่เท่ากรอบที่ขอ
   onResize?: (id: string, x: number, y: number, w: number, h: number, anchor: ResizeAnchor) => void
   resizeAspect?: number | null // ล็อกสัดส่วนตอนย่อ-ขยาย (รูป/ข้อความ); null = อิสระ
@@ -1552,6 +1580,19 @@ export const DielineSVG = memo(function DielineSVG({
   // กลับความสว่างคงเฉดสี (= invert(1) แล้ว hue-rotate(180°) รวมเป็น matrix เดียว) — ลาย/สีพื้นแพ็กเกจไม่ผ่าน (ต้องเห็นสีพิมพ์จริง)
   const marksInvertId = `${dimGlowId}-dark`
   const markFilter = darkMarks ? `url(#${marksInvertId})` : undefined
+  const holeId = `${marksInvertId}-hole`
+  // รูที่เจาะได้จริงเท่านั้น (ตามผลตรวจของ App) — คำนวณจากชิ้นตอนนี้ ลากชิ้นแล้วลายรูตามทันที (dragPreview เลื่อนแค่ตัวชิ้น)
+  const cutoutHoles = useMemo(
+    () =>
+      cutouts && cutouts.size
+        ? decos
+            .filter((d) => !d.hidden && isCutout(d) && cutouts.get(d.id) === 'ok')
+            .flatMap((d) => cutoutRings(d as Parameters<typeof cutoutRings>[0]))
+            .map((r) => `M${r.map((q) => `${q.x},${q.y}`).join('L')}Z`)
+            .join('')
+        : '',
+    [decos, cutouts],
+  )
   const sheetCenter = useMemo(() => ({ x: dieline.width / 2, y: dieline.height / 2 }), [dieline.width, dieline.height])
   // ไม้บรรทัด: ตัวเลข 16px สีฟ้า + เงาเขียวเดียวกับป้ายขนาด; มีเส้นบอกขนาด → อยู่นอกเส้นบอกขนาด (ขอบ pad); ไม่มี → ชิดแผ่น
   const RULER_TEXT_PX = 16
@@ -1921,7 +1962,7 @@ export const DielineSVG = memo(function DielineSVG({
             </pattern>
           </defs>
           {dieline.panels.map((p, i) => (
-            <polygon key={i} points={p.outline.map((q) => `${q.x},${q.y}`).join(' ')} fill="url(#bp-clear)" />
+            <path key={i} d={panelD(p)} fillRule="evenodd" clipRule="evenodd" fill="url(#bp-clear)" />
           ))}
         </g>
       )}
@@ -1930,7 +1971,7 @@ export const DielineSVG = memo(function DielineSVG({
           <defs>
             <clipPath id="bp-fillclip" clipPathUnits="userSpaceOnUse">
               {dieline.panels.map((p, i) => (
-                <polygon key={i} points={p.outline.map((q) => `${q.x},${q.y}`).join(' ')} />
+                <path key={i} d={panelD(p)} fillRule="evenodd" clipRule="evenodd" />
               ))}
             </clipPath>
           </defs>
@@ -1960,7 +2001,7 @@ export const DielineSVG = memo(function DielineSVG({
           <g className="fill" pointerEvents="none">
             {fillGrad && <defs dangerouslySetInnerHTML={{ __html: fillGradSVGDef(fillGrad, fillGradId, panelsBBox(dieline)) }} />}
             {dieline.panels.map((p, i) => (
-              <polygon key={i} points={p.outline.map((q) => `${q.x},${q.y}`).join(' ')} fill={fillGrad ? `url(#${fillGradId})` : fillColor ?? undefined} />
+              <path key={i} d={panelD(p)} fillRule="evenodd" clipRule="evenodd" fill={fillGrad ? `url(#${fillGradId})` : fillColor ?? undefined} />
             ))}
           </g>
         )
@@ -2057,6 +2098,9 @@ export const DielineSVG = memo(function DielineSVG({
                   </>
                 )
               })()
+            ) : isCutout(d) ? (
+              // รูเจาะ: ไม่พิมพ์หมึก — เจาะได้ = พื้นที่คลิกใส (เส้นตัด+ลายรูอยู่ชั้น cutout-holes), เจาะไม่ได้ = เส้นประแดง
+              <CutoutBody e={d} ok={cutouts?.get(d.id) === 'ok'} sw={hpx(LINE_HIT_PX)} />
             ) : (
               <DecoBody e={d} />
             )}
@@ -2067,10 +2111,10 @@ export const DielineSVG = memo(function DielineSVG({
             {d.type === 'shape' && d.shape === 'line' && (
               <line className="line-hit" x1={d.x} y1={c.y} x2={d.x + w} y2={c.y} stroke="transparent" strokeWidth={Math.max(d.strokeW, hpx(LINE_HIT_PX))} strokeLinecap="round" />
             )}
-            {d.type === 'path' && !(d.closed && (d.fill !== 'none' || d.grad)) && (
+            {d.type === 'path' && !isCutout(d) && !(d.closed && (d.fill !== 'none' || d.grad)) && (
               <path className="line-hit" d={pathDataString(d, pathAbsMap(d))} transform={flipTransform(d).trim() || undefined} fill={d.closed ? 'transparent' : 'none'} fillRule={d.subpaths?.length ? 'evenodd' : undefined} stroke="transparent" strokeWidth={Math.max(d.strokeW, hpx(LINE_HIT_PX))} strokeLinecap="round" strokeLinejoin="round" />
             )}
-            {d.type === 'shape' && d.shape !== 'line' && d.fill === 'none' && !d.grad && (
+            {d.type === 'shape' && d.shape !== 'line' && !isCutout(d) && d.fill === 'none' && !d.grad && (
               <ShapeOutlineHit e={d} sw={Math.max(d.strokeW, hpx(LINE_HIT_PX))} />
             )}
             {/* ข้อความรับคลิกทั้งกรอบ (ไม่ใช่แค่เส้นอักษร) — จำเป็นกับเอฟเฟกต์กลวง/ซ้อนเหลื่อมที่ตัวอักษรไม่มีพื้น */}
@@ -2081,6 +2125,18 @@ export const DielineSVG = memo(function DielineSVG({
           </g>
         )
       })}
+      {/* รูเจาะจากรูปทรง: วัสดุตรงนั้นหายไป → ลายเส้นทแยงทับลายทุกชั้นใต้รู + เส้นตัดซ้ำ (ลายของชิ้นอื่นบังเส้นตัดของแผ่นไว้) */}
+      {cutoutHoles.length > 0 && (
+        <g className="cutout-holes" filter={markFilter} pointerEvents="none">
+          <defs>
+            <pattern id={holeId} width={2.4} height={2.4} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width={2.4} height={2.4} fill="#eef1f2" />
+              <line x1={0} y1={0} x2={0} y2={2.4} stroke="#b9c6c9" strokeWidth={0.5} />
+            </pattern>
+          </defs>
+          <path d={cutoutHoles} fill={`url(#${holeId})`} fillRule="evenodd" stroke="#43403a" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+        </g>
+      )}
       {/* กรอบเลือก + มือจับ (หมุน/ย่อขยาย/ลบ/จุดเส้น) เป็นชั้นบนสุดแยกจากตัวชิ้น — ไม่งั้นชิ้นที่อยู่เลเยอร์บนกว่าบังมือจับ
           (ผู้ใช้แจ้ง 5 ธ.ค. 2026); transform เดียวกับชิ้น และลากย้ายเลื่อนตามผ่าน dragPreview (g.deco-handles[data-id]) */}
       {decos.filter((d) => !d.hidden && selectedIds.includes(d.id) && cropId !== d.id).map((d) => {

@@ -346,6 +346,7 @@ export interface ShapeEl extends BaseEl {
   dash?: boolean // เส้นขอบแบบประ
   radius?: number // มุมมน (มม.) ของรูปทรงที่มีมุม rect/triangle/polygon/star — วาดจริงไม่เกินครึ่งด้านที่สั้นกว่า
   edge?: ShapeEdge // ขอบตรา ลอน/ฟันเลื่อย/คลื่น (ไม่ใช่ line) — shapeEdge.ts, PROJECT_FILE_VERSION 35
+  cutout?: boolean // เจาะทะลุเป็นหน้าต่าง/รู (ไม่ใช่ line) — ไม่พิมพ์หมึก, cutouts.ts, PROJECT_FILE_VERSION 36
 }
 
 // จุดยอดรูปทรงหลายเหลี่ยม/สามเหลี่ยม/ดาว ในกรอบ w×h กึ่งกลางที่ (0,0) — ใช้ร่วมทุก path
@@ -542,7 +543,14 @@ export interface PathEl extends BaseEl {
   strokeW: number
   grad?: GradientDef
   dash?: boolean
+  cutout?: boolean // เจาะทะลุ (เฉพาะ path ปิด) — ดู ShapeEl.cutout
 }
+
+/** ชิ้นที่ตั้งเป็นรูเจาะ/หน้าต่าง (รูปทรงที่ไม่ใช่เส้น หรือ path ปิด) — เป็นเส้นตัด ไม่พิมพ์หมึก (cutouts.ts) */
+export const isCutout = (d: Deco): boolean =>
+  ((d.type === 'shape' && d.shape !== 'line') || (d.type === 'path' && d.closed)) && !!d.cutout
+/** ชิ้นที่ลงหมึก/วาดในงานพิมพ์ (texture 3D/PDF/SVG/เพลต/ใบสเปก/ชุดสี) — ไม่ซ่อนและไม่ใช่รูเจาะ */
+export const isInked = (d: Deco): boolean => !d.hidden && !isCutout(d)
 
 export type Deco = ImageEl | TextEl | ShapeEl | NutritionEl | PathEl
 
@@ -2408,7 +2416,7 @@ export function flipTransform(e: Deco): string {
 // รูปฝังเป็น data URI (ไฟล์ standalone), ข้อความเป็น <text> แก้ไขได้ใน Illustrator
 // ไม่มิเรอร์ — SVG คือเลย์เอาต์ฝั่งพิมพ์/ด้านนอก เหมือนที่เห็นบน blueprint
 export function svgArtworkLayer(decos: Deco[]): string {
-  const visible = decos.filter((e) => !e.hidden)
+  const visible = decos.filter(isInked)
   if (!visible.length) return ''
   const body = visible
     .map((e) => {
@@ -2486,7 +2494,7 @@ export async function renderArtworkCanvas(
   // 'preview' = ภาพดูดีไซน์ (ใบสเปก/ภาพย่อ) — ฟอยล์วาดเป็นสีโลหะ
   mode: 'print' | 'preview' = 'preview',
 ): Promise<HTMLCanvasElement | null> {
-  const visible = decos.filter((d) => !d.hidden && (mode === 'preview' || printsCmyk(d)))
+  const visible = decos.filter((d) => isInked(d) && (mode === 'preview' || printsCmyk(d)))
   // ไม่มีทั้งลายและรูปพื้น → ไม่ต้อง raster (สีพื้นทึบล้วนวาดเป็น vector ใน PDF เอง)
   if (!visible.length && !base?.fillImage && !base?.fillGrad) return null
   await ensureThaiFont(visible) // ให้ตัวอักษรที่ฝังลง PDF ตรงกับที่เห็นบนจอ
@@ -2620,7 +2628,7 @@ export async function renderArtworkAlpha(
   pxPerMm: number,
   pad: number,
 ): Promise<{ data: Uint8ClampedArray; w: number; h: number; pxPerMm: number; origin: Vec2; lightRatio: number } | null> {
-  const visible = decos.filter((d) => !d.hidden)
+  const visible = decos.filter(isInked)
   if (!visible.length) return null
   await ensureThaiFont(visible)
   const s = pxPerMm
@@ -2841,6 +2849,7 @@ export function parseDeco(v: unknown): Deco | null {
     const sides = Number.isFinite(Number(o.sides)) ? Math.max(3, Math.min(12, Math.round(Number(o.sides)))) : undefined
     const radius = hasCorners(shape) && Number(o.radius) > 0 ? Math.min(SHAPE_RADIUS_MAX, Math.round(Number(o.radius) * 10) / 10) : 0
     const edge = shape !== 'line' ? parseShapeEdge(o.edge) : undefined
+    const cutout = shape !== 'line' && o.cutout === true
     return {
       id,
       type: 'shape',
@@ -2855,6 +2864,7 @@ export function parseDeco(v: unknown): Deco | null {
       ...(o.dash === true ? { dash: true } : {}),
       ...(radius > 0 ? { radius } : {}),
       ...(edge ? { edge } : {}),
+      ...(cutout ? { cutout: true } : {}),
       ...base,
     }
   }
@@ -2905,6 +2915,7 @@ export function parseDeco(v: unknown): Deco | null {
       strokeW,
       ...(grad ? { grad } : {}),
       ...(o.dash === true ? { dash: true } : {}),
+      ...(o.closed === true && o.cutout === true ? { cutout: true } : {}),
       ...base,
     }
   }

@@ -89,7 +89,10 @@ import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
   type NutriRow,
   gradKind,
   gradWithKind,
+  isCutout,
 } from './core/artwork'
+import { applyCutouts, CUTOUT_MARGIN, CUTOUT_MIN, type CutoutStatus } from './core/cutouts'
+import { CutoutIcon } from './components/editor-v2/CutoutIcon'
 import { TEXT_FX_KINDS, TEXT_FX_RANGE, LETTER_SPACING_RANGE, MIN_PRINT_LINE_MM, lightenHex, resolveTextFx, textFxAutoColor, textFxReach, type TextFx, type TextFxKind } from './core/textFx'
 import { BLEED_MAX, BLEED_MIN, BLEED_MM, clampBleed, computeGuides, guidesSVGLayer, type Guides } from './core/guides'
 // สีแนะนำในแผงเติมสีพื้นหลัง V2 (ตามดีไซน์ผู้ใช้ 2 ธ.ค. 2026)
@@ -1084,7 +1087,10 @@ const BOOLEAN_LABELS: Record<ShapeBooleanOp, { th: string; en: string; tipTh: st
   exclude: { th: 'ตัดส่วนซ้อน', en: 'Exclude', tipTh: 'ตัดส่วนที่วัตถุซ้อนทับกันออก เก็บส่วนที่ไม่ซ้อน', tipEn: 'Remove where the shapes overlap, keep the rest' },
 }
 
-function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTab, booleanReady, onBoolean }: {
+function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTab, booleanReady, onBoolean, cutoutAllowed, cutoutStatus }: {
+  /** งานนี้เจาะรูได้ไหม (กล่อง/นามบัตร) + ผลตรวจของชิ้นที่เลือก (ไม่มี = ไม่ได้ตั้งเจาะ) */
+  cutoutAllowed: boolean
+  cutoutStatus?: CutoutStatus
   selected: Deco | null
   /** ทุกชิ้นที่เลือก (เลือกหลายชิ้น selected = null) — หัวแผง/คำสั่งรวมรูปร่างดูจากชุดนี้ */
   selection: Deco[]
@@ -1157,6 +1163,16 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
       if (!k) { const { edge: _e, ...rest } = d; return rest }
       return { ...d, edge: { ...DEFAULT_EDGE, ...d.edge, kind: k } }
     })
+  // เจาะทะลุเป็นหน้าต่าง — รูปทรงที่ไม่ใช่เส้น หรือ path ปิด (ผู้ใช้ขอ 8 ธ.ค. 2026); เจาะแล้วไม่มีเนื้อให้ลงงานพิเศษ → ล้าง finish
+  const cutShape = selected && ((selected.type === 'shape' && selected.shape !== 'line') || (selected.type === 'path' && selected.closed)) ? selected : null
+  const isCut = !!cutShape && isCutout(cutShape)
+  const chooseCut = (on: boolean) =>
+    patch((d) => {
+      if (!((d.type === 'shape' && d.shape !== 'line') || (d.type === 'path' && d.closed))) return d
+      if (!on) { const { cutout: _c, ...rest } = d; return rest as Deco }
+      const { finish: _f, ...rest } = d
+      return { ...rest, cutout: true } as Deco
+    })
   const setEdge = (v: Partial<ShapeEdge>) =>
     patch((d) => (d.type === 'shape' && d.edge ? { ...d, edge: { ...d.edge, ...v } } : d))
   const pickFinish = (id: FinishKind) => patch((d) => ({ ...d, finish: d.finish === id ? undefined : id }))
@@ -1219,6 +1235,32 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
             <V2Slider label={t('ความลึก', 'Depth')} value={edgeShape.edge.depth} min={EDGE_DEPTH_RANGE[0]} max={EDGE_DEPTH_RANGE[1]} disabled={disabled}
               onChange={(v) => setEdge({ depth: Math.round(v) })} />
           </>}
+        </>}
+        {cutShape && <>
+          <h4>{t('ไดคัท', 'Die cut')}</h4>
+          <div className="v2-ts-grid v2-bool-grid" role="radiogroup" aria-label={t('ไดคัท', 'Die cut')}>
+            {([false, true] as const).map((on) => {
+              const l = on ? { th: 'เจาะทะลุ', en: 'Cut out', tipTh: 'ตัดรูปทรงนี้ทะลุวัสดุ เป็นหน้าต่าง/รูเจาะ (เส้นตัดในไฟล์ผลิต)', tipEn: 'Cut this shape through the board as a window (a cut line in the print file)' }
+                : { th: 'พิมพ์', en: 'Print', tipTh: 'พิมพ์รูปทรงนี้เป็นลายตามปกติ', tipEn: 'Print this shape as artwork' }
+              return (
+                <button key={String(on)} type="button" role="radio" aria-checked={isCut === on} disabled={disabled || (on && !cutoutAllowed)}
+                  title={t(l.tipTh, l.tipEn)} aria-label={`${t(l.th, l.en)} — ${t(l.tipTh, l.tipEn)}`} onClick={() => chooseCut(on)}>
+                  <CutoutIcon cut={on} />
+                  <span aria-hidden="true">{t(l.th, l.en)}</span>
+                </button>
+              )
+            })}
+          </div>
+          <p className={`hint v2-ts-note${isCut && cutoutStatus && cutoutStatus !== 'ok' ? ' v2-ts-warn' : ''}`} role={isCut && cutoutStatus && cutoutStatus !== 'ok' ? 'alert' : undefined}>
+            {!cutoutAllowed
+              ? t('เจาะทะลุได้กับกล่องและนามบัตร', 'Cut-outs work on boxes and business cards')
+              : !isCut ? t(`ใช้ทำหน้าต่างโชว์สินค้า/รูเจาะ — ต้องอยู่ในแผงเดียว ห่างรอยพับและขอบ ≥ ${CUTOUT_MARGIN} มม.`, `For product windows and holes — must sit inside one panel, ≥ ${CUTOUT_MARGIN} mm from folds and edges`)
+              : cutoutStatus === 'cross' ? t('ยังไม่เจาะ: รูคร่อมรอยพับหรือขอบแผง — ย้ายให้อยู่ในแผงเดียว', 'Not cut: it crosses a fold or panel edge — keep it inside one panel')
+              : cutoutStatus === 'edge' ? t(`ยังไม่เจาะ: ใกล้รอยพับ/ขอบเกินไป — เว้นอย่างน้อย ${CUTOUT_MARGIN} มม.`, `Not cut: too close to a fold or edge — keep ${CUTOUT_MARGIN} mm clear`)
+              : cutoutStatus === 'overlap' ? t(`ยังไม่เจาะ: ทับหรือใกล้รูอื่นเกินไป — เว้นอย่างน้อย ${CUTOUT_MARGIN} มม.`, `Not cut: it touches another hole — keep ${CUTOUT_MARGIN} mm apart`)
+              : cutoutStatus === 'small' ? t(`ยังไม่เจาะ: เล็กเกินไป — อย่างน้อย ${CUTOUT_MIN} มม.`, `Not cut: too small — at least ${CUTOUT_MIN} mm`)
+              : t('เจาะเป็นรูแล้ว — เป็นเส้นตัดในไฟล์ผลิต ไม่พิมพ์หมึก', 'Cut out — it is a cut line in the print file, no ink')}
+          </p>
         </>}
       </>}
       {selected && tab === 'style' && !text && !shapeSel && <p className="hint">{t('สไตล์ใช้กับข้อความ — เลือกข้อความบนแบบ หรือใช้แท็บการพิมพ์กับชิ้นนี้', 'Styles apply to text — select some text, or use the Print tab for this item')}</p>}
@@ -2420,7 +2462,7 @@ export default function App({
   }, [isSticker, decos, W, H])
   // ไดคัทตามรูป: คำนวณใน Web Worker (หนักเกินจะทำบน main thread)
   const { loops: stickerLoops, status: contourStatus } = useStickerContour(isSticker, stickerCut, stickerArt, W, H)
-  const dieline = useMemo(
+  const baseDieline = useMemo(
     () =>
       kind === 'box'
         ? isSticker && stickerLoops
@@ -2437,6 +2479,17 @@ export default function App({
           : pouch!.label,
     [W, D, H, handle, mat, template, vessel, pouch, kind, vents, isSticker, stickerLoops, stickerCut.shape],
   )
+  // รูปทรงที่ตั้งเป็นรูเจาะ/หน้าต่าง → เส้นตัด + Panel.holes (กล่อง/นามบัตรเท่านั้น — ถุง/ฉลากไม่ตัดทะลุ, สติกเกอร์มีไดคัทของตัวเอง)
+  // คีย์เฉพาะชิ้นที่เจาะ: แก้/ลากชิ้นอื่นไม่สร้างแผ่นใหม่ (3D/ไกด์/ไฟล์ไม่คำนวณซ้ำทุกเฟรม)
+  const cutoutAllowed = kind === 'box' && !isSticker
+  const cutoutKey = cutoutAllowed ? JSON.stringify(decos.filter((d) => isCutout(d) && !d.hidden)) : ''
+  const cutoutDecos = useMemo(() => (cutoutKey ? (JSON.parse(cutoutKey) as Deco[]) : []), [cutoutKey])
+  const cut = useMemo(
+    () => (cutoutDecos.length ? applyCutouts(baseDieline, cutoutDecos) : { dieline: baseDieline, results: [] }),
+    [baseDieline, cutoutDecos],
+  )
+  const dieline = cut.dieline
+  const cutoutStatus = useMemo(() => new Map(cut.results.map((r) => [r.id, r.status] as const)), [cut])
   const hexFaceWidth = vessel?.rect?.polygon ? vessel.rect.a : undefined
   const artworkFollowsPanels = (kind === 'box' && templateId === 'tuck-end') || hexFaceWidth !== undefined || kind === 'pouch'
   const artworkAnchorPanels = useMemo(() => {
@@ -5350,7 +5403,8 @@ export default function App({
             </EditorColorPanel>}
             {v2Tool === 'style' && <V2StylePanel selected={selected ?? null} selection={decos.filter((d) => selectedIds.includes(d.id))} disabled={aiBusy || projectBusy}
               tab={v2StyleTab} onTab={setV2StyleTab} onClose={() => chooseV2Tool('elements')} patch={patchSelected}
-              booleanReady={canShapeBoolean(decos, selectedIds)} onBoolean={booleanSelected} />}
+              booleanReady={canShapeBoolean(decos, selectedIds)} onBoolean={booleanSelected}
+              cutoutAllowed={cutoutAllowed} cutoutStatus={selected ? cutoutStatus.get(selected.id) : undefined} />}
             {v2Tool === 'layers' && <EditorLayersPanel decos={decos} selectedIds={selectedIds} disabled={aiBusy || projectBusy}
               lockAspect={lockAspect} onLockAspect={setLockAspect} onSelect={selectDeco}
               onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}
@@ -8146,6 +8200,7 @@ export default function App({
                   onMove: moveDeco,
                   onRotate: rotateDeco,
                   onLineEnds: lineEndsDeco,
+                  cutouts: cutoutStatus,
                   onResize: resizeDeco,
                   resizeAspect,
                   penMode,

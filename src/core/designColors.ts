@@ -2,7 +2,7 @@
 // ใช้ได้ทุกชนิดงาน (กล่อง/ภาชนะ/ถุง/สติกเกอร์/นามบัตร) และทุกที่มา (ผู้ใช้ตั้งเอง หรือ AI วางให้) เพราะอ่านจากลายในงานตรง ๆ:
 // สีพื้น · ข้อความ (ตัว/ขอบ/ไล่สี/เอฟเฟกต์) · รูปทรง · เส้นวาดเอง · ตารางโภชนาการ · ลายไลบรารี · รูป SVG (อ่านสีจากไฟล์) ·
 // สีฝาภาชนะ (ภาพ 3D); ชิ้นฟอยล์ไม่พิมพ์ CMYK จึงแยกเป็นรายการงานพิมพ์พิเศษ; รูป raster นับจำนวน (สีในรูปไม่แจกแจง)
-import { gradKind, gradStops, type Deco, type FillImage, type GradientDef, type TextEl } from './artwork'
+import { gradKind, gradStops, isInked, type Deco, type FillImage, type GradientDef, type TextEl } from './artwork'
 import { finishDef, isFoil } from './finish'
 import { TEXT_FX_KINDS, resolveTextFx, textFxAutoColor } from './textFx'
 
@@ -146,7 +146,7 @@ export function designPalette(input: DesignColorInput): DesignPalette {
 
   const foilCount = new Map<string, { name: string; spot: string; count: number }>()
   for (const e of input.decos) {
-    if (e.hidden) continue
+    if (!isInked(e)) continue // รูเจาะไม่ลงหมึก
     if (isFoil(e.finish)) {
       const def = finishDef(e.finish)!
       const f = foilCount.get(def.id) ?? { name: def.nameTh, spot: def.spot, count: 0 }
