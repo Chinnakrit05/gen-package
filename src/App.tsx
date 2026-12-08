@@ -1904,6 +1904,9 @@ interface AppProps {
   cloud?: CloudProjectBridge
 }
 
+// ความหนาเส้นขอบต่ำสุด/ค่าเริ่มต้นของรูปทรงและเส้น (มม.) — ผู้ใช้ขอ 8 ธ.ค. 2026
+const SHAPE_STROKE_MIN = 1
+
 export default function App({
   onLogout,
   onBackToProjects,
@@ -5102,7 +5105,7 @@ export default function App({
         ? { ...deco, strokeColor: hex, strokeW: deco.strokeW || .25 }
         : { ...deco, color: hex, grad: undefined }
       if (deco.type === 'shape' || deco.type === 'path') return paintIsStroke
-        ? { ...deco, stroke: hex, strokeW: deco.strokeW || .25, ...(deco.type === 'shape' && deco.shape === 'line' ? { h: deco.strokeW || .25 } : {}) }
+        ? { ...deco, stroke: hex, strokeW: Math.max(SHAPE_STROKE_MIN, deco.strokeW || 0), ...(deco.type === 'shape' && deco.shape === 'line' ? { h: Math.max(SHAPE_STROKE_MIN, deco.strokeW || 0) } : {}) }
         : { ...deco, fill: hex, grad: undefined }
       return deco
     })
@@ -5118,7 +5121,9 @@ export default function App({
     })
   }
 
-  // สไตล์เส้นขอบ (รูปทรง/เส้นวาด) — ไม่มี = ล้างเส้นขอบ; เลือกเส้นตอนยังไม่มีขอบ = ดำ 0.5 มม. (ผู้ใช้ขอ 8 ธ.ค. 2026)
+  // สไตล์เส้นขอบ (รูปทรง/เส้นวาด) — ไม่มี = ล้างเส้นขอบ; เลือกเส้นตอนยังไม่มีขอบ = ดำ หนา SHAPE_STROKE_MIN (ผู้ใช้ขอ 8 ธ.ค. 2026)
+  // ความหนาเส้นขอบต่ำสุดในแผงสีเส้นขอบ: รูปทรง/เส้น/เส้นวาด 1 มม. (= ค่าเริ่มต้น, ผู้ใช้ขอ 8 ธ.ค. 2026); ขอบตัวอักษรคงเดิม 0
+  const strokeMin = selectedPaint && selectedPaint.type !== 'text' ? SHAPE_STROKE_MIN : 0
   const strokeStyle: StrokeStyleId = !selectedPaint || selectedPaint.type === 'text' || selectedPaint.stroke === 'none' || !(selectedPaint.strokeW > 0)
     ? 'none' : selectedPaint.dash === true ? 'dash' : selectedPaint.dash ?? 'solid'
   const changeStrokeStyle = (style: StrokeStyleId) => {
@@ -5126,7 +5131,7 @@ export default function App({
     if (style === 'none') { clearPaint(); return }
     patchSelected((deco) => {
       if (deco.type !== 'shape' && deco.type !== 'path') return deco
-      const strokeW = deco.strokeW > 0 ? deco.strokeW : 0.5
+      const strokeW = Math.max(SHAPE_STROKE_MIN, deco.strokeW || 0)
       const next = { ...deco, stroke: deco.stroke !== 'none' ? deco.stroke : '#000000', strokeW,
         ...(deco.type === 'shape' && deco.shape === 'line' ? { h: strokeW } : {}) }
       if (style === 'solid') delete next.dash
@@ -5474,7 +5479,7 @@ export default function App({
               topControls={paintIsStroke && selectedPaint && selectedPaint.type !== 'text' ? <StrokeStyleRow value={strokeStyle} disabled={paintBlocked}
                 allowNone={!(selectedPaint.type === 'shape' && selectedPaint.shape === 'line')} onChange={changeStrokeStyle} /> : undefined}
               controls={paintIsStroke && selectedPaint ? <div className="v2-cp-opacity"><div><strong>{t('ความหนา', 'Thickness')}</strong><span>{Math.round((selectedPaint.strokeW ?? 0) * 10) / 10} {t('มม.', 'mm')}</span></div>
-                <input type="range" min="0" max="20" step="0.1" value={selectedPaint.strokeW ?? 0} disabled={paintBlocked} style={{ '--fill': `${Math.min(100, (selectedPaint.strokeW ?? 0) * 5)}%` } as CSSProperties} aria-label={t('ความหนาเส้นขอบ', 'Stroke width')}
+                <input type="range" min={strokeMin} max="20" step="0.1" value={Math.max(strokeMin, selectedPaint.strokeW ?? 0)} disabled={paintBlocked} style={{ '--fill': `${Math.min(100, Math.max(0, ((selectedPaint.strokeW ?? 0) - strokeMin) / (20 - strokeMin) * 100))}%` } as CSSProperties} aria-label={t('ความหนาเส้นขอบ', 'Stroke width')}
                   onChange={(event) => {
                     if (paintBlocked) return
                     const strokeW = Number(event.target.value)

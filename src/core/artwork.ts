@@ -1998,7 +1998,8 @@ export const parseStrokeDash = (v: unknown): StrokeDash | undefined =>
 const r3 = (n: number) => Math.round(n * 1000) / 1000
 export function dashNums(dash: StrokeDash | undefined, strokeW: number): number[] | null {
   if (!dash || !(strokeW > 0)) return null
-  if (dash === 'dot') return [0, r3(Math.max(0.6, strokeW * 2))]
+  // จุด: ระยะศูนย์กลาง 1.5 เท่าของเส้นผ่านศูนย์กลางจุด (เดิม 2 เท่า — ถี่ขึ้นตามที่ผู้ใช้ขอ 8 ธ.ค. 2026)
+  if (dash === 'dot') return [0, r3(Math.max(0.6, strokeW * 1.5))]
   // ถี่ขึ้นตามที่ผู้ใช้ขอ 8 ธ.ค. 2026 (เดิม ประยาว 2.5w ช่อง 0.7 เท่า / ประสั้น 1.2w ช่อง 1.2w)
   if (dash === 'short') return [r3(Math.max(0.6, strokeW)), r3(Math.max(0.4, strokeW * 0.8))]
   const d = Math.max(1.2, strokeW * 2)
