@@ -3946,6 +3946,10 @@ export default function App({
         e.preventDefault()
         if (penMode) setPenMode(false)
         else { setMultiMode(false); startPen() }
+      } else if (e.code === 'KeyV' && !mod && !e.altKey && !e.shiftKey && penMode) {
+        // V = กลับเครื่องมือเลือก (แบบ Figma/Illustrator) — ออกจากโหมดปากกา เก็บเส้นที่วาดไว้
+        e.preventDefault()
+        setPenMode(false)
       } else if (e.key === 'Escape') {
         // Esc: ขั้นเลือก = ออกจากโหมด (คงชุดที่เลือก); ขั้นจัดการ/ปกติ = ยกเลิกการเลือก
         if (multiMode === 'pick') setMultiMode(false)

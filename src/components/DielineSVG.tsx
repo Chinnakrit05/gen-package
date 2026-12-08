@@ -946,6 +946,19 @@ export const DielineSVG = memo(function DielineSVG({
     }
   }
 
+  // ออกจากโหมดปากกาจากภายนอก (คีย์ลัด P/V ใน App) ระหว่างวาด = เก็บที่วาดไว้เป็นเส้นเปิด (แบบ Figma)
+  // ไม่งั้นจุดค้างใน state แล้วโผล่กลับตอนเข้าโหมดครั้งถัดไป — Esc ยังเป็นการทิ้ง
+  useEffect(() => {
+    if (penMode || !pen) return
+    const pts = pen
+    setPen(null)
+    setPenHover(null)
+    penDrag.current = null
+    penClosing.current = false
+    if (pts.length >= 2) onAddPath?.(pts, false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [penMode])
+
   // คีย์ลัดระหว่างวาด: Enter/ดับเบิลคลิก = จบเส้นเปิด, Esc = ยกเลิก
   useEffect(() => {
     if (!penMode) return
