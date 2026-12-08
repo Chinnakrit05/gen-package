@@ -1,4 +1,4 @@
-// รวม/หักลบ/ซ้อนทับรูปร่าง (Union / Difference / Intersection) — pure
+// รวม/หักลบ/ซ้อนทับ/ตัดส่วนซ้อนรูปร่าง (Union / Difference / Intersection / Exclude) — pure
 // แปลงรูปทรง/เส้นวาดเองแบบปิดเป็นเส้นรอบรูปพิกัดแผ่น (หมุน+พลิกแล้ว, โค้งแบ่งเป็นช่วงสั้น) → polygon-clipping
 // → PathEl เดียว (เส้นรอบรูปแรก = anchors, ที่เหลือ = subpaths เติมแบบ evenodd ได้ทั้งรูและหลายเกาะ)
 // ลำดับตามเลเยอร์: ชิ้นล่างสุดเป็นฐาน — หักลบ = ฐานลบด้วยชิ้นที่อยู่บน; ผลใช้สี/เส้น/ความทึบ/งานพิมพ์พิเศษของฐาน
@@ -8,8 +8,9 @@ import {
   type Deco, type PathAnchor, type PathEl, type ShapeEl,
 } from './artwork'
 
-export type ShapeBooleanOp = 'union' | 'difference' | 'intersection'
-export const SHAPE_BOOLEAN_OPS: ShapeBooleanOp[] = ['union', 'difference', 'intersection']
+// exclude = xor: เก็บส่วนที่ไม่ซ้อน ตัดส่วนที่ซ้อนทับออก (ซ้อนคี่ชั้นยังเก็บ แบบ Figma) — ผู้ใช้ขอ 8 ธ.ค. 2026
+export type ShapeBooleanOp = 'union' | 'difference' | 'intersection' | 'exclude'
+export const SHAPE_BOOLEAN_OPS: ShapeBooleanOp[] = ['union', 'difference', 'intersection', 'exclude']
 
 type Pt = [number, number]
 const CURVE_STEPS = 16
@@ -129,7 +130,8 @@ export function shapeBoolean(decos: Deco[], ids: string[], op: ShapeBooleanOp): 
   const geoms = picked.map(decoGeom)
   const out = op === 'union' ? polygonClipping.union(geoms[0], ...geoms.slice(1))
     : op === 'difference' ? polygonClipping.difference(geoms[0], ...geoms.slice(1))
-      : polygonClipping.intersection(geoms[0], ...geoms.slice(1))
+      : op === 'intersection' ? polygonClipping.intersection(geoms[0], ...geoms.slice(1))
+        : polygonClipping.xor(geoms[0], ...geoms.slice(1))
   // ตัดจุดปิดซ้ำท้ายวง และวงเล็กจิ๋ว (เศษจากขอบที่แตะกันพอดี)
   const rings = out.flat().map((r) => r.slice(0, -1) as Pt[]).filter((r) => r.length >= 3 && Math.abs(ringArea(r)) > 0.01)
   if (!rings.length) return null

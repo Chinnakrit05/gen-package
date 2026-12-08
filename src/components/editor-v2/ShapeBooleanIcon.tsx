@@ -7,6 +7,9 @@ const INK = '#154049'
 const FILL = '#02c39a'
 const SQ = { x: 7, y: 3, width: 18, height: 18, rx: 3 }
 const CI = { cx: 25, cy: 17, r: 10 }
+// สี่เหลี่ยมมุมมน SQ + วงกลม CI เป็นเส้นทางเดียว (ใช้เติมแบบ evenodd ของไอคอนตัดส่วนซ้อน)
+const EXCLUDE_D = 'M10 3H22A3 3 0 0 1 25 6V18A3 3 0 0 1 22 21H10A3 3 0 0 1 7 18V6A3 3 0 0 1 10 3Z'
+  + 'M15 17A10 10 0 1 0 35 17A10 10 0 1 0 15 17Z'
 
 export function ShapeBooleanIcon({ op }: { op: ShapeBooleanOp }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
@@ -34,6 +37,12 @@ export function ShapeBooleanIcon({ op }: { op: ShapeBooleanOp }) {
         <circle {...CI} {...ghost} />
         <rect {...SQ} fill={FILL} stroke={INK} strokeWidth={1.5} mask={`url(#${cut})`} />
         <circle {...CI} fill="none" stroke={INK} strokeWidth={3} clipPath={`url(#${sqClip})`} mask={`url(#${cut})`} />
+      </>}
+      {op === 'exclude' && <>
+        {/* สองรูปเติมแบบ evenodd = ส่วนซ้อนทับโปร่ง; เส้นรอบรูปทั้งสองชิ้นเป็นขอบของผลลัพธ์ทั้งหมด (รวมขอบเลนส์ตรงกลาง) */}
+        <path d={EXCLUDE_D} fill={FILL} fillRule="evenodd" />
+        <rect {...SQ} fill="none" stroke={INK} strokeWidth={1.5} />
+        <circle {...CI} fill="none" stroke={INK} strokeWidth={1.5} />
       </>}
       {op === 'intersection' && <>
         <rect {...SQ} {...ghost} />

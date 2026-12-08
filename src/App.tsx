@@ -1073,6 +1073,7 @@ const BOOLEAN_LABELS: Record<ShapeBooleanOp, { th: string; en: string; tipTh: st
   union: { th: 'ผนวกรวม', en: 'Union', tipTh: 'ผนวกวัตถุเข้าด้วยกันเป็นชิ้นเดียว', tipEn: 'Merge the shapes into one' },
   difference: { th: 'หักลบ', en: 'Difference', tipTh: 'หักลบชิ้นด้านบนออกจากชิ้นล่างสุด', tipEn: 'Cut the upper shapes out of the bottom one' },
   intersection: { th: 'ส่วนซ้อนทับ', en: 'Intersect', tipTh: 'เก็บไว้เฉพาะส่วนที่วัตถุซ้อนทับกัน', tipEn: 'Keep only where the shapes overlap' },
+  exclude: { th: 'ตัดส่วนซ้อน', en: 'Exclude', tipTh: 'ตัดส่วนที่วัตถุซ้อนทับกันออก เก็บส่วนที่ไม่ซ้อน', tipEn: 'Remove where the shapes overlap, keep the rest' },
 }
 
 function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTab, booleanReady, onBoolean }: {
@@ -1166,7 +1167,7 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
       {selection.length > 0 && !selected && tab === 'print' && <p className="hint">{t('งานพิมพ์พิเศษตั้งทีละชิ้น — เลือกชิ้นเดียว', 'Print finishes are set one item at a time — select a single item')}</p>}
       {shapeSel && tab === 'style' && <>
         <h4>{t('การรวมรูปร่าง', 'Combine shapes')}</h4>
-        <div className="v2-ts-grid" role="group" aria-label={t('การรวมรูปร่าง', 'Combine shapes')}>
+        <div className="v2-ts-grid v2-bool-grid" role="group" aria-label={t('การรวมรูปร่าง', 'Combine shapes')}>
           {SHAPE_BOOLEAN_OPS.map((op) => {
             const l = BOOLEAN_LABELS[op]
             return (
@@ -1178,7 +1179,7 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
           })}
         </div>
         <p className="hint v2-ts-note">{booleanReady
-          ? t('ผลเป็นรูปร่างชิ้นเดียว ใช้สีของชิ้นล่างสุด · หักลบ = เอาชิ้นด้านบนออกจากชิ้นล่างสุด', 'The result is one shape in the bottom shape’s color · Difference cuts the upper shapes out of the bottom one')
+          ? t('ผลเป็นรูปร่างชิ้นเดียว ใช้สีของชิ้นล่างสุด · หักลบ = เอาชิ้นด้านบนออกจากชิ้นล่างสุด · ตัดส่วนซ้อน = เจาะส่วนที่ทับกันออก', 'The result is one shape in the bottom shape’s color · Difference cuts the upper shapes out of the bottom one · Exclude removes where they overlap')
           : t('เลือกรูปร่างตั้งแต่ 2 ชิ้นขึ้นไป (Shift+คลิก หรือลากคลุม) แล้วกดคำสั่ง', 'Select 2 or more shapes (Shift+click or drag a box), then pick a command')}</p>
       </>}
       {selected && tab === 'style' && !text && !shapeSel && <p className="hint">{t('สไตล์ใช้กับข้อความ — เลือกข้อความบนแบบ หรือใช้แท็บการพิมพ์กับชิ้นนี้', 'Styles apply to text — select some text, or use the Print tab for this item')}</p>}

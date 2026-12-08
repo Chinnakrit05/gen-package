@@ -62,6 +62,20 @@ describe('shapeBoolean', () => {
     expect(shapeBoolean([a, rect('c', 50, 50, 5, 5)], ['a', 'c'], 'intersection')).toBeNull()
   })
 
+  it('exclude keeps what does not overlap: two islands, the overlap is gone', () => {
+    const r = shapeBoolean([a, b], ['a', 'b'], 'exclude')!
+    expect([r.x, r.y, r.w, r.h]).toEqual([0, 0, 30, 10])
+    expect(r.subpaths).toHaveLength(1) // ซ้าย 0–10 และขวา 20–30
+    expect(filledArea(r)).toBeCloseTo(200, 3)
+    expect(r.fill).toBe('#ff0000') // สีของชิ้นล่างสุด
+    // ชิ้นเล็กอยู่ในชิ้นใหญ่ = เจาะเป็นรู; ไม่ซ้อนกันเลย = เหมือนผนวกรวม
+    const ring = shapeBoolean([rect('big', 0, 0, 20, 20), rect('in', 5, 5, 10, 10)], ['big', 'in'], 'exclude')!
+    expect(filledArea(ring)).toBeCloseTo(300, 3)
+    expect(filledArea(shapeBoolean([a, rect('c', 50, 50, 5, 5)], ['a', 'c'], 'exclude')!)).toBeCloseTo(225, 3)
+    // ซ้อนกันพอดีทั้งชิ้น = ไม่เหลือพื้นที่
+    expect(shapeBoolean([a, rect('d', 0, 0, 20, 10)], ['a', 'd'], 'exclude')).toBeNull()
+  })
+
   it('union of disjoint shapes keeps both islands', () => {
     const r = shapeBoolean([a, rect('c', 50, 50, 5, 5)], ['a', 'c'], 'union')!
     expect(r.subpaths?.length).toBe(1)
