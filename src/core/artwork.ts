@@ -2,6 +2,7 @@ import type { Dieline, Vec2 } from './types'
 import { LETTER_SPACING_RANGE, TEXT_STRETCH_RANGE, TEXT_GRAD_PAINT, parseTextFx, textFxPlan, type TextFx, type TextPaint } from './textFx'
 export { TEXT_STROKE_MUL } from './textFx'
 import { finishDef, isFinishKind, printsCmyk, type FinishKind } from './finish'
+import { EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, edgeDepthMm, edgeRing, ringPerimeter, type ShapeEdge, type ShapeEdgeKind } from './shapeEdge'
 
 export interface ArtworkPanelAnchor {
   panelId: string
@@ -344,6 +345,7 @@ export interface ShapeEl extends BaseEl {
   sides?: number // จำนวนด้าน/แฉก (polygon/star) — ไม่ใส่ = 6 (polygon) / 5 (star)
   dash?: boolean // เส้นขอบแบบประ
   radius?: number // มุมมน (มม.) ของรูปทรงที่มีมุม rect/triangle/polygon/star — วาดจริงไม่เกินครึ่งด้านที่สั้นกว่า
+  edge?: ShapeEdge // ขอบตรา ลอน/ฟันเลื่อย/คลื่น (ไม่ใช่ line) — shapeEdge.ts, PROJECT_FILE_VERSION 35
 }
 
 // จุดยอดรูปทรงหลายเหลี่ยม/สามเหลี่ยม/ดาว ในกรอบ w×h กึ่งกลางที่ (0,0) — ใช้ร่วมทุก path
@@ -435,6 +437,60 @@ export function roundedShapeD(e: Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | '
   return out.join(' ')
 }
 export const isRounded = (e: ShapeEl) => hasCorners(e.shape) && (e.radius ?? 0) > 0
+
+// --- ขอบตรา (ShapeEl.edge) — เส้นรอบรูปเป็นจุดชุดเดียว ใช้ทั้ง blueprint/ไฟล์ SVG (path) canvas และรวมรูปร่าง ---
+type ShapeGeom = Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | 'radius'>
+const BASE_ELLIPSE_STEPS = 96
+const BASE_CURVE_STEPS = 8
+/** เส้นรอบรูปฐาน (ไม่มีขอบตรา) เป็นจุด รอบกึ่งกลาง (0,0) — โค้ง/วงรีแบ่งเป็นช่วงตรง */
+export function shapeBaseRing(e: ShapeGeom): Vec2[] {
+  const hw = e.w / 2
+  const hh = e.h / 2
+  if (e.shape === 'ellipse') {
+    return Array.from({ length: BASE_ELLIPSE_STEPS }, (_, i) => {
+      const a = (i / BASE_ELLIPSE_STEPS) * Math.PI * 2
+      return { x: hw * Math.cos(a), y: hh * Math.sin(a) }
+    })
+  }
+  if (hasCorners(e.shape) && (e.radius ?? 0) > 0) {
+    const out: Vec2[] = []
+    traceRoundedShape({
+      moveTo: (x, y) => out.push({ x, y }),
+      lineTo: (x, y) => out.push({ x, y }),
+      bezierCurveTo: (ax, ay, bx, by, x, y) => {
+        const s = out[out.length - 1] ?? { x, y }
+        for (let i = 1; i <= BASE_CURVE_STEPS; i++) {
+          const t = i / BASE_CURVE_STEPS, u = 1 - t
+          out.push({
+            x: u * u * u * s.x + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * x,
+            y: u * u * u * s.y + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * y,
+          })
+        }
+      },
+      closePath: () => {},
+    }, e)
+    return out
+  }
+  if (isPolyShape(e.shape)) return shapeVertices(e.shape, e.w, e.h, e.sides)
+  return [{ x: -hw, y: -hh }, { x: hw, y: -hh }, { x: hw, y: hh }, { x: -hw, y: hh }]
+}
+export const hasEdge = (e: ShapeEl): e is ShapeEl & { edge: ShapeEdge } => e.shape !== 'line' && !!e.edge
+/** เส้นรอบรูปพร้อมขอบตรา รอบกึ่งกลาง (0,0): หดฐานเข้า d แล้วดันลอนออก d — ยอดลอนแตะกรอบ w×h เดิม (กรอบเลือก/snap ไม่เปลี่ยน) */
+export function edgedShapeRing(e: ShapeGeom & { edge: ShapeEdge }): Vec2[] {
+  const d = edgeDepthMm(e.edge, ringPerimeter(shapeBaseRing(e)), e.w, e.h)
+  const inner = shapeBaseRing({
+    ...e,
+    w: Math.max(0.1, e.w - 2 * d),
+    h: Math.max(0.1, e.h - 2 * d),
+    ...(e.radius ? { radius: Math.max(0, e.radius - d) } : {}),
+  })
+  return edgeRing(inner, e.edge, d)
+}
+/** สตริง path 'd' ของรูปทรงขอบตรา กึ่งกลางที่ (cx, cy) */
+export function edgedShapeD(e: ShapeGeom & { edge: ShapeEdge }, cx: number, cy: number): string {
+  const f = (n: number) => String(Math.round(n * 1000) / 1000)
+  return edgedShapeRing(e).map((p, i) => `${i ? 'L' : 'M'}${f(cx + p.x)} ${f(cy + p.y)}`).join(' ') + ' Z'
+}
 
 // แถวสารอาหารในตารางโภชนาการ
 export interface NutriRow {
@@ -1942,7 +1998,9 @@ export function shapeSVG(e: ShapeEl, rot: string): string {
   const defs = e.grad ? `<defs>${gradientSVGString(e)}</defs>` : ''
   const fill = e.grad ? `url(#${gradientId(e.id)})` : e.fill !== 'none' ? e.fill : 'none'
   let body: string
-  if (isRounded(e)) {
+  if (hasEdge(e)) {
+    body = `<path d="${edgedShapeD(e, e.x + e.w / 2, e.y + e.h / 2)}" fill="${fill}"${stroke} stroke-linejoin="round"${rot}/>`
+  } else if (isRounded(e)) {
     body = `<path d="${roundedShapeD(e, e.x + e.w / 2, e.y + e.h / 2)}" fill="${fill}"${stroke} stroke-linejoin="round"${rot}/>`
   } else if (isPolyShape(e.shape)) {
     const cx = e.x + e.w / 2
@@ -1976,7 +2034,11 @@ export function drawShape2D(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number
     return
   }
   ctx.beginPath()
-  if (isRounded(e)) {
+  if (hasEdge(e)) {
+    edgedShapeRing(e).forEach((p, i) => (i ? ctx.lineTo(p.x * s, p.y * s) : ctx.moveTo(p.x * s, p.y * s)))
+    ctx.closePath()
+    ctx.lineJoin = 'round'
+  } else if (isRounded(e)) {
     traceRoundedShape(ctx, e, s)
     ctx.lineJoin = 'round'
   } else if (isPolyShape(e.shape)) {
@@ -2640,6 +2702,16 @@ function parseBase(o: Record<string, unknown>): Omit<BaseEl, 'id'> {
 }
 
 // ไล่สี (รูปทรง/เส้น/ข้อความใช้ร่วม): ต้องมี from/to ที่เป็นสตริง; มุมไม่ใช่ตัวเลข = 90
+// ขอบตราจากไฟล์/localStorage: ชนิดไม่รู้จัก = ไม่มีขอบ; จำนวน/ความลึกตัดเข้าช่วง
+function parseShapeEdge(v: unknown): ShapeEdge | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const o = v as Record<string, unknown>
+  if (!SHAPE_EDGE_KINDS.includes(o.kind as ShapeEdgeKind)) return undefined
+  const clamp = (x: unknown, [lo, hi]: [number, number], dflt: number) =>
+    Number.isFinite(Number(x)) ? Math.min(hi, Math.max(lo, Math.round(Number(x)))) : dflt
+  return { kind: o.kind as ShapeEdgeKind, n: clamp(o.n, EDGE_N_RANGE, 24), depth: clamp(o.depth, EDGE_DEPTH_RANGE, 50) }
+}
+
 export function parseGrad(v: unknown): GradientDef | undefined {
   const gr = v as Record<string, unknown> | undefined
   if (!gr || typeof gr.from !== 'string' || typeof gr.to !== 'string') return undefined
@@ -2768,6 +2840,7 @@ export function parseDeco(v: unknown): Deco | null {
     const grad = shape !== 'line' ? parseGrad(o.grad) : undefined
     const sides = Number.isFinite(Number(o.sides)) ? Math.max(3, Math.min(12, Math.round(Number(o.sides)))) : undefined
     const radius = hasCorners(shape) && Number(o.radius) > 0 ? Math.min(SHAPE_RADIUS_MAX, Math.round(Number(o.radius) * 10) / 10) : 0
+    const edge = shape !== 'line' ? parseShapeEdge(o.edge) : undefined
     return {
       id,
       type: 'shape',
@@ -2781,6 +2854,7 @@ export function parseDeco(v: unknown): Deco | null {
       ...((shape === 'polygon' || shape === 'star') && sides ? { sides } : {}),
       ...(o.dash === true ? { dash: true } : {}),
       ...(radius > 0 ? { radius } : {}),
+      ...(edge ? { edge } : {}),
       ...base,
     }
   }

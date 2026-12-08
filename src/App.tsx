@@ -9,7 +9,9 @@ import { EditorRail, ElementLibrary, type EditorTool } from './components/editor
 import { EditorToolbar } from './components/editor-v2/EditorToolbar'
 import { EditorLayersPanel } from './components/editor-v2/EditorLayersPanel'
 import { ShapeBooleanIcon } from './components/editor-v2/ShapeBooleanIcon'
+import { ShapeEdgeIcon } from './components/editor-v2/ShapeEdgeIcon'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
+import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
 import { EditorColorPanel } from './components/editor-v2/EditorColorPanel'
 import { ModelPanel, ModelTile, type ModelOption, type ModelTab } from './components/editor-v2/ModelPanel'
 import { modelMaterialAssets, modelPreviewAssets, modelSizeAssets, modelTypeAssets, modelViewerAssets } from './components/editor-v2/modelAssets'
@@ -1069,6 +1071,12 @@ function V2FxPreview({ base, fx }: { base: TextEl; fx: TextFx | undefined }) {
 // ชื่อเต็มยังอยู่ใน title/aria-label (ผู้ใช้แจ้ง 7 ธ.ค. 2026)
 const V2_TILE_EN: Record<string, string> = { double: 'Double line', long: '3D shadow', 'foil-rose': 'Rose gold' }
 
+const EDGE_LABELS: Record<ShapeEdgeKind | 'none', { th: string; en: string }> = {
+  none: { th: 'ไม่มี', en: 'None' },
+  scallop: { th: 'ลอน', en: 'Scallop' },
+  zigzag: { th: 'ฟันเลื่อย', en: 'Zigzag' },
+  wave: { th: 'คลื่น', en: 'Wave' },
+}
 const BOOLEAN_LABELS: Record<ShapeBooleanOp, { th: string; en: string; tipTh: string; tipEn: string }> = {
   union: { th: 'ผนวกรวม', en: 'Union', tipTh: 'ผนวกวัตถุเข้าด้วยกันเป็นชิ้นเดียว', tipEn: 'Merge the shapes into one' },
   difference: { th: 'หักลบ', en: 'Difference', tipTh: 'หักลบชิ้นด้านบนออกจากชิ้นล่างสุด', tipEn: 'Cut the upper shapes out of the bottom one' },
@@ -1141,6 +1149,16 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
   const curveVisible = !!text && (curveOn || text.curve !== undefined)
   const curvePct = text?.curve ? Math.round((text.curve / 300) * 100) : 0
   const finish = selected?.finish ?? null
+  // ขอบตรา — รูปทรงชิ้นเดียวที่ไม่ใช่เส้นตรง (ผู้ใช้ขอ 8 ธ.ค. 2026)
+  const edgeShape = selected?.type === 'shape' && selected.shape !== 'line' ? selected : null
+  const chooseEdge = (k: ShapeEdgeKind | null) =>
+    patch((d) => {
+      if (d.type !== 'shape' || d.shape === 'line') return d
+      if (!k) { const { edge: _e, ...rest } = d; return rest }
+      return { ...d, edge: { ...DEFAULT_EDGE, ...d.edge, kind: k } }
+    })
+  const setEdge = (v: Partial<ShapeEdge>) =>
+    patch((d) => (d.type === 'shape' && d.edge ? { ...d, edge: { ...d.edge, ...v } } : d))
   const pickFinish = (id: FinishKind) => patch((d) => ({ ...d, finish: d.finish === id ? undefined : id }))
   const surfaces = FINISHES.filter((f) => f.id === 'emboss' || f.id === 'deboss')
   const specials = ['foil-rose', 'foil-gold', 'foil-silver', 'spot-uv'].map((id) => FINISHES.find((f) => f.id === id)).filter((f): f is FinishDef => !!f)
@@ -1181,6 +1199,27 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
         <p className="hint v2-ts-note">{booleanReady
           ? t('ผลเป็นรูปร่างชิ้นเดียว ใช้สีของชิ้นล่างสุด · หักลบ = เอาชิ้นด้านบนออกจากชิ้นล่างสุด · ตัดส่วนซ้อน = เจาะส่วนที่ทับกันออก', 'The result is one shape in the bottom shape’s color · Difference cuts the upper shapes out of the bottom one · Exclude removes where they overlap')
           : t('เลือกรูปร่างตั้งแต่ 2 ชิ้นขึ้นไป (Shift+คลิก หรือลากคลุม) แล้วกดคำสั่ง', 'Select 2 or more shapes (Shift+click or drag a box), then pick a command')}</p>
+        {edgeShape && <>
+          <h4>{t('ขอบตรา', 'Badge edge')}</h4>
+          <div className="v2-ts-grid v2-bool-grid" role="radiogroup" aria-label={t('ขอบตรา', 'Badge edge')}>
+            {([null, ...SHAPE_EDGE_KINDS] as (ShapeEdgeKind | null)[]).map((k) => {
+              const l = EDGE_LABELS[k ?? 'none']
+              return (
+                <button key={k ?? 'none'} type="button" role="radio" aria-checked={(edgeShape.edge?.kind ?? null) === k} disabled={disabled}
+                  title={t(l.th, l.en)} aria-label={t(l.th, l.en)} onClick={() => chooseEdge(k)}>
+                  <ShapeEdgeIcon kind={k} />
+                  <span aria-hidden="true">{t(l.th, l.en)}</span>
+                </button>
+              )
+            })}
+          </div>
+          {edgeShape.edge && <>
+            <V2Slider label={t('จำนวนลอน', 'Count')} value={edgeShape.edge.n} min={EDGE_N_RANGE[0]} max={EDGE_N_RANGE[1]} unit="" disabled={disabled}
+              onChange={(v) => setEdge({ n: Math.round(v) })} />
+            <V2Slider label={t('ความลึก', 'Depth')} value={edgeShape.edge.depth} min={EDGE_DEPTH_RANGE[0]} max={EDGE_DEPTH_RANGE[1]} disabled={disabled}
+              onChange={(v) => setEdge({ depth: Math.round(v) })} />
+          </>}
+        </>}
       </>}
       {selected && tab === 'style' && !text && !shapeSel && <p className="hint">{t('สไตล์ใช้กับข้อความ — เลือกข้อความบนแบบ หรือใช้แท็บการพิมพ์กับชิ้นนี้', 'Styles apply to text — select some text, or use the Print tab for this item')}</p>}
       {text && tab === 'style' && <>

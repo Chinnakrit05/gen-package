@@ -3,7 +3,7 @@ import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
-import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import { dimTextSize } from '../core/templates/shared'
@@ -192,7 +192,9 @@ function decoInner(e: Deco) {
     ) : null
     const cx = e.x + w / 2
     const cy = e.y + h / 2
-    const body = isRounded(e) ? (
+    const body = hasEdge(e) ? (
+      <path d={edgedShapeD({ ...e, w, h }, cx, cy)} fill={fill} strokeLinejoin="round" {...strokeProps} />
+    ) : isRounded(e) ? (
       <path d={roundedShapeD({ ...e, w, h }, cx, cy)} fill={fill} strokeLinejoin="round" {...strokeProps} />
     ) : isPolyShape(e.shape) ? (
       <polygon
@@ -242,7 +244,9 @@ function ShapeOutlineHit({ e, sw }: { e: Deco; sw: number }) {
   const cx = e.x + w / 2
   const cy = e.y + h / 2
   const hit = { className: 'line-hit', fill: 'transparent', stroke: 'transparent', strokeWidth: sw, strokeLinejoin: 'round' as const }
-  const body = isRounded(e) ? (
+  const body = hasEdge(e) ? (
+    <path d={edgedShapeD({ ...e, w, h }, cx, cy)} {...hit} />
+  ) : isRounded(e) ? (
     <path d={roundedShapeD({ ...e, w, h }, cx, cy)} {...hit} />
   ) : isPolyShape(e.shape) ? (
     <polygon points={shapeVertices(e.shape, w, h, e.sides).map((p) => `${cx + p.x},${cy + p.y}`).join(' ')} {...hit} />

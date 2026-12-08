@@ -4,7 +4,7 @@
 // ลำดับตามเลเยอร์: ชิ้นล่างสุดเป็นฐาน — หักลบ = ฐานลบด้วยชิ้นที่อยู่บน; ผลใช้สี/เส้น/ความทึบ/งานพิมพ์พิเศษของฐาน
 import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from 'polygon-clipping'
 import {
-  elCenter, isPolyShape, isRounded, newId, shapeVertices, traceRoundedShape,
+  edgedShapeRing, elCenter, hasEdge, isPolyShape, isRounded, newId, shapeVertices, traceRoundedShape,
   type Deco, type PathAnchor, type PathEl, type ShapeEl,
 } from './artwork'
 
@@ -53,6 +53,7 @@ function ringSink() {
 // เส้นรอบรูปพิกัดท้องถิ่น (กึ่งกลางชิ้น = 0,0) ก่อนพลิก/หมุน
 function localRings(d: ShapeEl | PathEl): Pt[][] {
   if (d.type === 'shape') {
+    if (hasEdge(d)) return [edgedShapeRing(d).map((p): Pt => [p.x, p.y])]
     if (isRounded(d)) {
       const sink = ringSink()
       traceRoundedShape(sink, d)

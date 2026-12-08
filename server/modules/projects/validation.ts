@@ -126,6 +126,11 @@ const shapeSchema = z.object({
   sides: z.number().int().min(3).max(100).optional(),
   dash: z.boolean().optional(),
   radius: finite.min(0).max(500).optional(),
+  edge: z.object({
+    kind: z.enum(['scallop', 'zigzag', 'wave']),
+    n: z.number().int().min(3).max(200),
+    depth: finite.min(0).max(100),
+  }).strict().optional(),
 }).strict()
 
 const nutritionRowSchema = z.object({
