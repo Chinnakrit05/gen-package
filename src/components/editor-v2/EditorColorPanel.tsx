@@ -29,6 +29,8 @@ export interface EditorColorPanelProps {
   maxSwatches?: number
   // ตัวปรับค่าใต้ความทึบแสง (เช่น ความหนาเส้นขอบ) และหัวข้อเหนือแถวสี — ใช้กับแผงที่มี ✕ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026)
   controls?: ReactNode
+  // แถวบนสุดใต้หัวแผง ก่อนความทึบแสง (สไตล์เส้นขอบ)
+  topControls?: ReactNode
   swatchTitle?: string
   // สีที่ใช้อยู่บนแบบทั้งหมด (แผงที่มี ✕) — แสดงต่อจากปุ่มดูดสีแทนสีที่บันทึกไว้ ลำดับตามที่ส่งมา (designPalette sort 'order': สีพื้น แล้วชิ้นตามลำดับที่ใส่) ไม่ยกสีที่เลือกขึ้นหน้า (ผู้ใช้ขอ 4 ธ.ค. 2026)
   // รายการเป็นไล่สีได้ (GradientDef = วงไล่สี กดแล้วใช้ไล่สีชุดนั้น — โชว์เฉพาะแผงที่มี onGradientChange; ผู้ใช้ขอ 4 ธ.ค. 2026)
@@ -149,7 +151,7 @@ const GRADIENT_STYLES = [
   { id: 'diamond', th: 'ข้าวหลามตัด', en: 'Diamond', css: (['top left', 'top right', 'bottom left', 'bottom right'] as const).map(to => `linear-gradient(to ${to}, #fff, #b8efe0 30%, ${STYLE_TEAL} 78%) ${to.replace(' ', ' ')} / 50% 50% no-repeat`).join(', ') },
 ] as const
 
-export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, swatchTitle, colors }: EditorColorPanelProps) {
+export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, topControls, swatchTitle, colors }: EditorColorPanelProps) {
   const t = useT()
   const [open, setOpen] = useState(initialOpen)
   const [stopIndex, setStopIndex] = useState(0)
@@ -288,6 +290,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
     : <h3>{panelTitle}</h3>
   return <div className={`v2-color-panel${onClose ? ' has-head' : ''}`}>
     {onClose && head}
+    {topControls}
     {onOpacityChange && <div className="v2-cp-opacity"><div><strong>{t('ความทึบแสง', 'Opacity')}</strong><span>{Math.round(clamp(opacity) * 100)} %</span></div><input type="range" min="0" max="100" value={Math.round(clamp(opacity) * 100)} disabled={disabled} style={{ '--fill': `${Math.round(clamp(opacity) * 100)}%` } as CSSProperties} aria-label={t('ความทึบแสง', 'Opacity')} onChange={event => onOpacityChange(Number(event.target.value) / 100)} /></div>}
     {controls}
     {onClose ? swatchTitle && <h4 className="v2-cp-section">{swatchTitle}</h4> : head}

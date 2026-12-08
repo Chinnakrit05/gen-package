@@ -343,7 +343,7 @@ export interface ShapeEl extends BaseEl {
   strokeW: number // ความหนาเส้น (มม.)
   grad?: GradientDef // ถ้ามี = ใช้ไล่สีแทนสีพื้นทึบ (เฉพาะรูปทรงมีพื้น)
   sides?: number // จำนวนด้าน/แฉก (polygon/star) — ไม่ใส่ = 6 (polygon) / 5 (star)
-  dash?: boolean // เส้นขอบแบบประ
+  dash?: StrokeDash // เส้นขอบแบบประ: true = ประยาว (เดิม), 'short' ประสั้น, 'dot' จุด — PROJECT_FILE_VERSION 37
   radius?: number // มุมมน (มม.) ของรูปทรงที่มีมุม rect/triangle/polygon/star — วาดจริงไม่เกินครึ่งด้านที่สั้นกว่า
   edge?: ShapeEdge // ขอบตรา ลอน/ฟันเลื่อย/คลื่น (ไม่ใช่ line) — shapeEdge.ts, PROJECT_FILE_VERSION 35
   cutout?: boolean // เจาะทะลุเป็นหน้าต่าง/รู (ไม่ใช่ line) — ไม่พิมพ์หมึก, cutouts.ts, PROJECT_FILE_VERSION 36
@@ -542,7 +542,7 @@ export interface PathEl extends BaseEl {
   stroke: string
   strokeW: number
   grad?: GradientDef
-  dash?: boolean
+  dash?: StrokeDash
   cutout?: boolean // เจาะทะลุ (เฉพาะ path ปิด) — ดู ShapeEl.cutout
 }
 
@@ -1990,18 +1990,40 @@ export function shapeGradient(
 // รูปทรงเป็น SVG element (พิกัดแผ่นคลี่ มม.) — ใช้ทั้ง blueprint (DielineSVG อ้าง shapeSVG ไม่ได้
 // เพราะเป็น JSX แยก) และ export; rot = attribute transform ที่คำนวณไว้แล้ว
 // ระยะเส้นประตามความหนาเส้น (มม.) — ให้จังหวะประสม่ำเสมอทุกขนาด
-export const dashArray = (strokeW: number) => {
+// สไตล์เส้นขอบ (ผู้ใช้ขอ 8 ธ.ค. 2026): true = ประยาว (ค่าเดิมของงานเก่า), 'short' = ประสั้น, 'dot' = จุดกลม
+// (ขีดยาว 0 + ปลายมน — ต้องวาดด้วย linecap round ทั้ง SVG และ canvas)
+export type StrokeDash = true | 'short' | 'dot'
+export const parseStrokeDash = (v: unknown): StrokeDash | undefined =>
+  v === true ? true : v === 'short' || v === 'dot' ? v : undefined
+const r3 = (n: number) => Math.round(n * 1000) / 1000
+export function dashNums(dash: StrokeDash | undefined, strokeW: number): number[] | null {
+  if (!dash || !(strokeW > 0)) return null
+  if (dash === 'dot') return [0, r3(Math.max(0.6, strokeW * 2))]
+  if (dash === 'short') return [r3(Math.max(0.8, strokeW * 1.2)), r3(Math.max(0.6, strokeW * 1.2))]
   const d = Math.max(1.5, strokeW * 2.5)
-  return `${d} ${d * 0.7}`
+  return [r3(d), r3(d * 0.7)]
+}
+export const dashArray = (dash: StrokeDash | undefined, strokeW: number) => dashNums(dash, strokeW)?.join(' ')
+// attribute SVG ของเส้นประ (+ ปลายมนเมื่อเป็นจุด) — ว่างเมื่อเส้นทึบ
+const dashAttr = (e: { dash?: StrokeDash; strokeW: number }) => {
+  const a = dashArray(e.dash, e.strokeW)
+  return a ? ` stroke-dasharray="${a}"${e.dash === 'dot' ? ' stroke-linecap="round"' : ''}` : ''
+}
+// ตั้งเส้นประบน canvas (s = px/มม.) — คืน true ถ้าตั้ง (ผู้เรียกต้อง setLineDash([]) หลัง stroke)
+function setCanvasDash(ctx: CanvasRenderingContext2D, e: { dash?: StrokeDash; strokeW: number }, s: number) {
+  const n = dashNums(e.dash, e.strokeW)
+  if (!n) return
+  ctx.setLineDash(n.map((v) => v * s))
+  if (e.dash === 'dot') ctx.lineCap = 'round'
 }
 
 export function shapeSVG(e: ShapeEl, rot: string): string {
-  const dash = e.dash && e.strokeW > 0 ? ` stroke-dasharray="${dashArray(e.strokeW)}"` : ''
+  const dash = dashAttr(e)
   const stroke =
     e.stroke !== 'none' && e.strokeW > 0 ? ` stroke="${e.stroke}" stroke-width="${e.strokeW}"${dash}` : ''
   if (e.shape === 'line') {
     const cy = e.y + e.h / 2
-    return `<line x1="${e.x}" y1="${cy}" x2="${e.x + e.w}" y2="${cy}" stroke="${e.stroke}" stroke-width="${e.strokeW}" stroke-linecap="round"${dash}${rot}/>`
+    return `<line x1="${e.x}" y1="${cy}" x2="${e.x + e.w}" y2="${cy}" stroke="${e.stroke}" stroke-width="${e.strokeW}" stroke-linecap="round"${dash.replace(' stroke-linecap="round"', '')}${rot}/>`
   }
   const defs = e.grad ? `<defs>${gradientSVGString(e)}</defs>` : ''
   const fill = e.grad ? `url(#${gradientId(e.id)})` : e.fill !== 'none' ? e.fill : 'none'
@@ -2033,7 +2055,7 @@ export function drawShape2D(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number
     ctx.strokeStyle = e.stroke
     ctx.lineWidth = Math.max(0.5, e.strokeW * s)
     ctx.lineCap = 'round'
-    if (e.dash) ctx.setLineDash(dashArray(e.strokeW).split(' ').map((n) => Number(n) * s))
+    setCanvasDash(ctx, e, s)
     ctx.beginPath()
     ctx.moveTo(-hw, 0)
     ctx.lineTo(hw, 0)
@@ -2069,7 +2091,7 @@ export function drawShape2D(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number
   if (e.stroke !== 'none' && e.strokeW > 0) {
     ctx.strokeStyle = e.stroke
     ctx.lineWidth = e.strokeW * s
-    if (e.dash) ctx.setLineDash(dashArray(e.strokeW).split(' ').map((n) => Number(n) * s))
+    setCanvasDash(ctx, e, s)
     ctx.stroke()
     ctx.setLineDash([])
   }
@@ -2174,7 +2196,8 @@ export function pathSVG(e: PathEl, rot: string): string {
   if (!d) return ''
   const defs = e.grad && e.closed ? `<defs>${gradientSVGString(e)}</defs>` : ''
   const fill = e.closed ? (e.grad ? `url(#${gradientId(e.id)})` : e.fill !== 'none' ? e.fill : 'none') : 'none'
-  const dash = e.dash && e.strokeW > 0 ? ` stroke-dasharray="${dashArray(e.strokeW)}"` : ''
+  // path ใส่ stroke-linecap round อยู่แล้ว — ไม่ต้องซ้ำ attribute
+  const dash = dashAttr(e).replace(' stroke-linecap="round"', '')
   const stroke =
     e.stroke !== 'none' && e.strokeW > 0 ? ` stroke="${e.stroke}" stroke-width="${e.strokeW}"${dash}` : ''
   const rule = e.closed && e.subpaths?.length ? ' fill-rule="evenodd"' : ''
@@ -2224,7 +2247,7 @@ export function drawPath2D(ctx: CanvasRenderingContext2D, e: PathEl, s: number) 
     ctx.lineWidth = e.strokeW * s
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
-    if (e.dash) ctx.setLineDash(dashArray(e.strokeW).split(' ').map((n) => Number(n) * s))
+    setCanvasDash(ctx, e, s)
     ctx.stroke()
     ctx.setLineDash([])
   }
@@ -2861,7 +2884,7 @@ export function parseDeco(v: unknown): Deco | null {
       strokeW,
       ...(grad ? { grad } : {}),
       ...((shape === 'polygon' || shape === 'star') && sides ? { sides } : {}),
-      ...(o.dash === true ? { dash: true } : {}),
+      ...(parseStrokeDash(o.dash) ? { dash: parseStrokeDash(o.dash) } : {}),
       ...(radius > 0 ? { radius } : {}),
       ...(edge ? { edge } : {}),
       ...(cutout ? { cutout: true } : {}),
@@ -2914,7 +2937,7 @@ export function parseDeco(v: unknown): Deco | null {
       stroke,
       strokeW,
       ...(grad ? { grad } : {}),
-      ...(o.dash === true ? { dash: true } : {}),
+      ...(parseStrokeDash(o.dash) ? { dash: parseStrokeDash(o.dash) } : {}),
       ...(o.closed === true && o.cutout === true ? { cutout: true } : {}),
       ...base,
     }

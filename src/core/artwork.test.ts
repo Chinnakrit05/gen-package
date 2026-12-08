@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
+  dashNums,
   elCenter,
   elH,
   elW,
@@ -574,6 +575,28 @@ describe('รูปทรงเพิ่ม (triangle/polygon/star) + เส้�
     // รูปทรงไม่รู้จัก → fallback rect
     const bad = parseDeco({ type: 'shape', shape: 'blob', w: 10, h: 10, fill: '#000', stroke: 'none', strokeW: 0, x: 0, y: 0, rot: 0 }) as ShapeEl
     expect(bad.shape).toBe('rect')
+  })
+
+  it('สไตล์เส้นขอบ: ประยาว/ประสั้น/จุด — parse, SVG และระยะตามความหนา', () => {
+    for (const dash of ['short', 'dot'] as const) {
+      const p = parseDeco({ type: 'shape', shape: 'rect', dash, w: 40, h: 40, fill: '#000', stroke: '#000', strokeW: 1, x: 0, y: 0, rot: 0 }) as ShapeEl
+      expect(p.dash).toBe(dash)
+    }
+    const junk = parseDeco({ type: 'shape', shape: 'rect', dash: 'wavy', w: 40, h: 40, fill: '#000', stroke: '#000', strokeW: 1, x: 0, y: 0, rot: 0 }) as ShapeEl
+    expect(junk.dash).toBeUndefined()
+    // ประยาวยาวกว่าประสั้น, จุด = ขีด 0 + ปลายมน
+    const long = dashNums(true, 2)!
+    const short = dashNums('short', 2)!
+    expect(long[0]).toBeGreaterThan(short[0])
+    expect(dashNums('dot', 2)![0]).toBe(0)
+    expect(dashNums(undefined, 2)).toBeNull()
+    expect(dashNums('dot', 0)).toBeNull()
+    const base: ShapeEl = { id: 'r', type: 'shape', shape: 'rect', w: 30, h: 20, fill: 'none', stroke: '#000', strokeW: 1, x: 0, y: 0, rot: 0 }
+    expect(shapeSVG({ ...base, dash: 'dot' }, '')).toMatch(/stroke-dasharray="0 [\d.]+" stroke-linecap="round"/)
+    expect(shapeSVG({ ...base, dash: 'short' }, '')).not.toContain('stroke-linecap')
+    // เส้นตรงมี linecap round อยู่แล้ว — ไม่ซ้ำ attribute
+    const line = shapeSVG({ ...base, shape: 'line', h: 1, dash: 'dot' }, '')
+    expect(line.match(/stroke-linecap/g)).toHaveLength(1)
   })
 })
 

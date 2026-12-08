@@ -165,7 +165,7 @@ function decoInner(e: Deco) {
     )
   }
   if (e.type === 'shape') {
-    const dashProps = e.dash && e.strokeW > 0 ? { strokeDasharray: dashArray(e.strokeW) } : {}
+    const dashProps = dashArray(e.dash, e.strokeW) ? { strokeDasharray: dashArray(e.dash, e.strokeW), ...(e.dash === 'dot' ? { strokeLinecap: 'round' as const } : {}) } : {}
     const strokeProps =
       e.stroke !== 'none' && e.strokeW > 0
         ? { stroke: e.stroke, strokeWidth: e.strokeW, ...dashProps }

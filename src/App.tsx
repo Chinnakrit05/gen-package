@@ -13,6 +13,7 @@ import { ShapeEdgeIcon } from './components/editor-v2/ShapeEdgeIcon'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
 import { EditorColorPanel } from './components/editor-v2/EditorColorPanel'
+import { StrokeStyleRow, type StrokeStyleId } from './components/editor-v2/StrokeStyleRow'
 import { ModelPanel, ModelTile, type ModelOption, type ModelTab } from './components/editor-v2/ModelPanel'
 import { modelMaterialAssets, modelPreviewAssets, modelSizeAssets, modelTypeAssets, modelViewerAssets } from './components/editor-v2/modelAssets'
 import * as studioAssets from './components/editor-v2/assets'
@@ -5117,6 +5118,23 @@ export default function App({
     })
   }
 
+  // สไตล์เส้นขอบ (รูปทรง/เส้นวาด) — ไม่มี = ล้างเส้นขอบ; เลือกเส้นตอนยังไม่มีขอบ = ดำ 0.5 มม. (ผู้ใช้ขอ 8 ธ.ค. 2026)
+  const strokeStyle: StrokeStyleId = !selectedPaint || selectedPaint.type === 'text' || selectedPaint.stroke === 'none' || !(selectedPaint.strokeW > 0)
+    ? 'none' : selectedPaint.dash === true ? 'dash' : selectedPaint.dash ?? 'solid'
+  const changeStrokeStyle = (style: StrokeStyleId) => {
+    if (paintBlocked) return
+    if (style === 'none') { clearPaint(); return }
+    patchSelected((deco) => {
+      if (deco.type !== 'shape' && deco.type !== 'path') return deco
+      const strokeW = deco.strokeW > 0 ? deco.strokeW : 0.5
+      const next = { ...deco, stroke: deco.stroke !== 'none' ? deco.stroke : '#000000', strokeW,
+        ...(deco.type === 'shape' && deco.shape === 'line' ? { h: strokeW } : {}) }
+      if (style === 'solid') delete next.dash
+      else next.dash = style === 'dash' ? true : style
+      return next
+    })
+  }
+
   // สรุปงานเป็นชื่อที่คนอ่านสำหรับข้อความทักทายของ Copilot (V2)
   const copilotJob: CopilotJob = (() => {
     const mm = t('มม.', 'mm')
@@ -5453,6 +5471,8 @@ export default function App({
               title={paintIsStroke ? t('สีเส้นขอบ', 'Stroke color') : selectedPaint?.type === 'text' ? t('สีตัวอักษร', 'Text color') : t('สีรูปร่าง', 'Shape color')}
               onClose={() => chooseV2Tool('elements')} suggested={BG_SUGGESTED_COLORS} colors={usedColors}
               swatchTitle={paintIsStroke ? t('สีเส้น', 'Line color') : t('สีพื้น', 'Fill color')}
+              topControls={paintIsStroke && selectedPaint && selectedPaint.type !== 'text' ? <StrokeStyleRow value={strokeStyle} disabled={paintBlocked}
+                allowNone={!(selectedPaint.type === 'shape' && selectedPaint.shape === 'line')} onChange={changeStrokeStyle} /> : undefined}
               controls={paintIsStroke && selectedPaint ? <div className="v2-cp-opacity"><div><strong>{t('ความหนา', 'Thickness')}</strong><span>{Math.round((selectedPaint.strokeW ?? 0) * 10) / 10} {t('มม.', 'mm')}</span></div>
                 <input type="range" min="0" max="20" step="0.1" value={selectedPaint.strokeW ?? 0} disabled={paintBlocked} style={{ '--fill': `${Math.min(100, (selectedPaint.strokeW ?? 0) * 5)}%` } as CSSProperties} aria-label={t('ความหนาเส้นขอบ', 'Stroke width')}
                   onChange={(event) => {

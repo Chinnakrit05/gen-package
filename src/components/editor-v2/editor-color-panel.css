@@ -129,6 +129,19 @@
 .v2-color-panel.has-head .v2-cp-opacity strong {font-weight:500}
 .v2-color-panel.has-head .v2-cp-opacity>input {accent-color:#154049}
 .v2-cp-section {margin:8px 0 12px;font-size:16px;font-weight:800}
+/* สไตล์เส้นขอบ (ดีไซน์ผู้ใช้ 8 ธ.ค. 2026): หัวซ้าย + กล่องเทามนรวมปุ่ม ที่เลือก = พื้นเขียวอ่อน */
+.v2-cp-stroke-style {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+.v2-cp-stroke-style>strong {font-size:16px;font-weight:800;color:#154049}
+.v2-cp-stroke-opts {display:flex;gap:2px;padding:4px;border-radius:12px;background:#f1f3f5}
+.editor-v2 .v2-cp-stroke-opts button {display:grid;place-items:center;width:32px;min-width:32px;height:30px;min-height:30px;margin:0;padding:0;border:0;border-radius:8px;box-shadow:none;background:transparent;color:#154049;cursor:pointer}
+.editor-v2 .v2-cp-stroke-opts button:hover:not(:disabled) {background:#e4eaec}
+.editor-v2 .v2-cp-stroke-opts button[aria-checked=true] {background:#cfe9ea}
+.editor-v2 .v2-cp-stroke-opts button:disabled {opacity:.45;cursor:default}
+[data-theme='dark'] .v2-cp-stroke-style>strong {color:#e1f1f2}
+[data-theme='dark'] .v2-cp-stroke-opts {background:#15282f}
+[data-theme='dark'] .editor-v2 .v2-cp-stroke-opts button {color:#e1f1f2}
+[data-theme='dark'] .editor-v2 .v2-cp-stroke-opts button:hover:not(:disabled) {background:#2a434a}
+[data-theme='dark'] .editor-v2 .v2-cp-stroke-opts button[aria-checked=true] {background:#2f5a5f}
 
 /* โหมดมืดของป๊อปอัปเลือกสี (ผู้ใช้ขอ 4 ธ.ค. 2026) — ป๊อปอัป portal ไปที่ body จึงไม่อยู่ใต้ .editor-v2: ใช้ชุดสี V2 มืดตรง ๆ
    (paper #203840 / canvas #15282f / ink #e1f1f2 / เส้น #3a555d); ลายหมากรุกของส่วนโปร่งใสคงสีอ่อนเพื่อให้อ่านความทึบได้ */
