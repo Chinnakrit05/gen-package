@@ -556,6 +556,9 @@
 /* position/inset/z-index: ล้างกฎ V1 จอ < 1200 ที่ให้แผง Copilot ลอย fixed ด้านขวา — iPad แนวนอนแผง V2 หลุดออกจากแผงซ้าย (ผู้ใช้แจ้ง 8 ธ.ค. 2026) */
 .editor-v2 .copilot.copilot-panel { position: static; inset: auto; z-index: auto; flex: 1; width: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; color: var(--v2-ink); }
 .copilot-panel .cpp-head { display: flex; align-items: center; gap: 8px; padding: 12px 10px 8px; }
+/* เส้นแบ่งใต้หัวแผงเต็มกว้าง ห่างขอบบนแผง 58.5px (ขอบบนของเส้น — ผู้ใช้กำหนด 8 ธ.ค. 2026) */
+.editor-v2 .copilot-panel .cpp-head { flex: none; box-sizing: border-box; height: 59.5px; padding: 0 10px; border-bottom: 1px solid #e3e8ea; }
+[data-theme='dark'] .editor-v2 .copilot-panel .cpp-head { border-bottom-color: var(--border); }
 .editor-v2 .copilot-panel .cpp-icon-btn { display: grid; place-items: center; flex: none; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--v2-ink); cursor: pointer; }
 .editor-v2 .copilot-panel .cpp-icon-btn:hover:not(:disabled) { background: var(--accent-weak); }
 .copilot-panel .cpp-avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #7fe3d4 0%, #00a896 38%, #0e3b44 78%, #05242a 100%); box-shadow: inset 0 0 0 1px #ffffff40; }
@@ -568,7 +571,7 @@
 .editor-v2 .copilot-panel .cpp-menu button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--v2-ink); font-size: 13px; text-align: left; cursor: pointer; }
 .editor-v2 .copilot-panel .cpp-menu button:hover:not(:disabled) { background: var(--accent-weak); }
 /* ระดับงาน Basic / Quality / Detailed */
-.copilot-panel .cpp-tiers { display: flex; margin: 2px 14px 6px; padding: 3px; border-radius: 50px; background: #154049; }
+.copilot-panel .cpp-tiers { display: flex; margin: 10px 14px 6px; padding: 3px; border-radius: 50px; background: #154049; }
 .editor-v2 .copilot-panel .cpp-tiers button { flex: 1; min-height: 30px; padding: 4px 6px; border: 0; border-radius: 50px; background: none; box-shadow: none; color: #ffffffcc; font-size: 13px; font-weight: 500; cursor: pointer; }
 .editor-v2 .copilot-panel .cpp-tiers button[aria-checked='true'] { background: #fff; color: #154049; font-weight: 700; }
 .copilot-panel .cpp-list { flex: 1; min-height: 0; padding: 10px 12px; }
