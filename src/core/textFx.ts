@@ -74,7 +74,7 @@ export const TEXT_FX_RANGE = {
 } as const
 
 // ช่วงที่ UI/parse/schema cloud ยอมรับของระยะห่างตัวอักษร TextEl.ls (% ขนาดฟอนต์)
-export const LETTER_SPACING_RANGE = [-20, 100] as const
+export const LETTER_SPACING_RANGE = [-30, 100] as const
 // ช่วงของตัวคูณยืด/บีบตัวอักษรแนวนอน TextEl.sx (1 = ปกติ)
 export const TEXT_STRETCH_RANGE = [0.2, 5] as const
 

@@ -13,7 +13,7 @@ import { FONTS } from './artwork'
 import { captureArtworkPanelAnchor, type ArtworkAnchorPanel } from './artworkResize'
 import { FINISHES, type FinishKind } from './finish'
 import { presetById, presetDataUrl, PRESETS } from './presets'
-import { TEXT_FX_KINDS, type TextFx, type TextFxKind } from './textFx'
+import { LETTER_SPACING_RANGE, TEXT_FX_KINDS, type TextFx, type TextFxKind } from './textFx'
 
 export const ART_SAFE_MM = 3 // ระยะเว้นจากขอบแผง (เส้นพับ/เส้นตัด)
 export const ART_MIN_TEXT_MM = 2.5 // ตัวอักษรเล็กสุดที่พิมพ์อ่านออก
@@ -225,7 +225,7 @@ const textSchema = obj({
   lh: nullable(num('ตัวคูณระยะบรรทัด (ค่าเริ่มต้น 1.25)')),
   strokeColor: nullable(str()),
   strokeW: nullable(num('มม.')),
-  ls: nullable(num('ระยะห่างตัวอักษร % ขนาดฟอนต์ (-20..100)')),
+  ls: nullable(num('ระยะห่างตัวอักษร % ขนาดฟอนต์ (-30..100)')),
   grad: nullable(gradSchema),
   fx: nullable(fxSchema),
   curve: nullable(num('ดัดโค้ง องศา (+ โก่งขึ้น) — ห้ามใช้กับภาษาไทย')),
@@ -354,7 +354,7 @@ function parseElement(v: unknown, i: number, issues: ArtIssue[], svgBudget: { le
     const sc = color(v.strokeColor), sw = finite(v.strokeW)
     if (sc && sw && sw > 0) { e.strokeColor = sc; e.strokeW = clamp(sw, 0, 10) }
     const ls = finite(v.ls)
-    if (ls) e.ls = clamp(ls, -20, 100)
+    if (ls) e.ls = clamp(ls, LETTER_SPACING_RANGE[0], LETTER_SPACING_RANGE[1])
     const grad = parseGrad(v.grad)
     if (grad) e.grad = grad
     const fx = parseFx(v.fx)
