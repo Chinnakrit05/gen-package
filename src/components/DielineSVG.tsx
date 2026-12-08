@@ -397,6 +397,8 @@ const panelD = (p: Dieline['panels'][number]): string =>
     .map((r) => `M${r.map((q) => `${q.x},${q.y}`).join('L')}Z`)
     .join('')
 
+const HINT_OUT_MS = 320 // = ระยะแอนิเมชัน bp-hint-out ใน editor-v2.css
+
 function StockUnderlay({ dieline, color, surface }: { dieline: Dieline; color: string; surface?: PaperSurface }) {
   let seed = 7
   const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
@@ -652,6 +654,17 @@ export const DielineSVG = memo(function DielineSVG({
   const [active, setActive] = useState(false)
   // แก้ข้อความในที่ (คลิกข้อความที่เลือกอยู่อีกที / ดับเบิลคลิก → พิมพ์แก้บน blueprint ได้เลย)
   const [editing, setEditing] = useState<string | null>(null)
+  // การ์ดคำแนะนำโหมดเลือกหลายรายการ: ออกจากโหมดแล้วค้างไว้ช่วงแอนิเมชันหาย (เลื่อนลง + จางแบบ dissolve) ก่อนถอดออก
+  const [hintLeaving, setHintLeaving] = useState(false)
+  const [hintOn, setHintOn] = useState(multiSelect)
+  useEffect(() => {
+    if (multiSelect) { setHintOn(true); setHintLeaving(false); return }
+    if (!hintOn) return
+    setHintLeaving(true)
+    const id = window.setTimeout(() => { setHintOn(false); setHintLeaving(false) }, HINT_OUT_MS)
+    return () => window.clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [multiSelect])
   const editCandidate = useRef<string | null>(null) // ข้อความที่ "เลือกอยู่แล้ว" ตอนกด — ถ้าไม่ลากคือจะแก้
   const dragMoved = useRef(false)
   // ลากย้ายชิ้น: ขยับ <g> ของชิ้นตรง ๆ ใน DOM ทุกเฟรม แล้วส่งตำแหน่งสุดท้ายให้ App ครั้งเดียวตอนปล่อย
@@ -2690,8 +2703,8 @@ export const DielineSVG = memo(function DielineSVG({
       </div>
     )}
     {/* โหมดเลือกหลายรายการขั้นเลือก: การ์ดคำแนะนำกึ่งกลางล่างพื้นที่วางแบบ (พิกัดจอ ไม่ซูม/เลื่อนตามแผ่น — ผู้ใช้ขอ 8 ธ.ค. 2026) */}
-    {multiSelect && (
-      <div className={`bp-multi-hint${svgPx.w > 0 && svgPx.w < 640 ? ' narrow' : ''}`} role="status">{t('กดยืนยันเพื่อขยับชิ้นส่วน', 'Confirm to move the pieces')}</div>
+    {hintOn && (
+      <div className={`bp-multi-hint${hintLeaving ? ' leaving' : ''}${svgPx.w > 0 && svgPx.w < 640 ? ' narrow' : ''}`} role="status">{t('กดยืนยันเพื่อขยับชิ้นส่วน', 'Confirm to move the pieces')}</div>
     )}
     {viewControls && (
       <div className="zoom-toolbar">
