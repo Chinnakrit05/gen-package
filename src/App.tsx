@@ -269,7 +269,7 @@ import {
 } from './components/icons'
 
 // จานสี (palette) ใช้ร่วมทุกช่องสี — เก็บระดับแอปใน localStorage แยกจากงาน
-// ซ่อนเครื่องมือปากกา (Pen) ไว้ก่อน — โค้ด path/pen ยังอยู่ครบ เปิดกลับได้ที่นี่
+// ปุ่มปากกา (Pen) ซ่อนไว้ — เข้าโหมดด้วยคีย์ลัด P แทน (ผู้ใช้ขอ 8 ธ.ค. 2026); true = โชว์ปุ่มใน V1 ด้วย
 const SHOW_PEN_TOOL = false
 const PALETTE_KEY = 'gen-package-palette-v1'
 const isHex = (s: unknown): s is string => typeof s === 'string' && /^#[0-9a-fA-F]{6}$/.test(s)
@@ -3629,6 +3629,10 @@ export default function App({
     setSelectedIds([])
     setPenMode(true)
   }
+  // ออกจาก blueprint (แท็บออกแบบ 3D) = ออกจากโหมดปากกา ไม่ค้างไว้รอกลับมา
+  useEffect(() => {
+    if (sideTab === 'design') setPenMode(false)
+  }, [sideTab])
   const addPath = (raw: RawAnchor[], closed: boolean) => {
     const el = makePathEl(raw, closed)
     if (!el) return
@@ -3935,6 +3939,13 @@ export default function App({
       } else if (mod && (e.key === 'g' || e.key === 'G')) {
         e.preventDefault()
         e.shiftKey ? ungroupSelected() : groupSelected() // Ctrl+G = จัดกลุ่ม, Ctrl+Shift+G = แยกกลุ่ม
+      } else if (e.code === 'KeyP' && !mod && !e.altKey && !e.shiftKey) {
+        // P = เข้า/ออกโหมดปากกา (ไม่มีปุ่มบนจอ — ผู้ใช้ขอ 8 ธ.ค. 2026); e.code จึงได้ทั้งแป้นไทย (ย) ด้วย
+        // ใช้ได้เฉพาะตอน blueprint อยู่บนจอ (ไม่ใช่แท็บออกแบบ 3D) และ AI ไม่ได้กำลังทำงาน
+        if (sideTab === 'design' || aiBusy) return
+        e.preventDefault()
+        if (penMode) setPenMode(false)
+        else { setMultiMode(false); startPen() }
       } else if (e.key === 'Escape') {
         // Esc: ขั้นเลือก = ออกจากโหมด (คงชุดที่เลือก); ขั้นจัดการ/ปกติ = ยกเลิกการเลือก
         if (multiMode === 'pick') setMultiMode(false)
@@ -3954,7 +3965,7 @@ export default function App({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIds, selected, undoStack, redoStack, aiBusy, decos, templateId, materialId, W, D, H, handle, qty, fillColor, readOnly, showingLegacyArtworkPreview, multiMode])
+  }, [selectedIds, selected, undoStack, redoStack, aiBusy, decos, templateId, materialId, W, D, H, handle, qty, fillColor, readOnly, showingLegacyArtworkPreview, multiMode, penMode, sideTab])
 
   // ควบคุมการพับ — แถบบนสุดของมุมมอง 3D (โชว์เฉพาะวัสดุที่พับได้)
   const foldBar = mat.foldable && (!v2Model || (!isCard && !isSticker)) ? (
