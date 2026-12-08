@@ -419,7 +419,7 @@ export function CopilotDrawer({
           </div>
         )}
         {showHistory && <AiHistoryPanel source={historySource} />}
-        <div className="copilot-list cpp-list" ref={listRef} hidden={showHistory}>
+        <div className={`copilot-list cpp-list${startScreen ? ' start' : ''}`} ref={listRef} hidden={showHistory}>
           {jobReady && job && (
             <div className="cpp-greet">
               <p>{t('สวัสดีครับ งานนี้คือ', 'Hi — this job is a')} <strong>{job.name}</strong></p>
