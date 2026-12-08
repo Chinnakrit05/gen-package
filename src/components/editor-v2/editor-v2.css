@@ -84,9 +84,11 @@
 .editor-v2 .editor-version-switch { order: 6; }
 .editor-v2 .v2-version-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; }
 /* ปุ่ม Copilot ในแถบซ้าย: ไอคอน + ป้ายสีเขียวเสมอ */
-.editor-v2 .v2-rail .v2-rail-copilot img { filter: brightness(0) saturate(100%) invert(58%) sepia(69%) saturate(1289%) hue-rotate(125deg) brightness(92%) contrast(100%); }
-.editor-v2 .v2-rail .v2-rail-copilot span { color: var(--accent); }
-.editor-v2 .v2-rail .v2-rail-copilot[aria-expanded='true'] { background: var(--accent-weak); }
+.editor-v2 .v2-rail .v2-rail-copilot[aria-expanded='true'] { background: var(--accent-weak); color: var(--accent); }
+/* ไอคอนเครื่องมือหลัก: สีจาก color ของปุ่ม (mask) — ปกติ ink เหมือนไอคอนอื่น, เลือก/เปิดแผงอยู่ = เขียว */
+.v2-rail .v2-rail-ic { display: block; flex: none; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+.editor-v2 .v2-rail .v2-rail-top button { color: var(--v2-ink); }
+.editor-v2 .v2-rail .v2-rail-top button[aria-pressed='true'] { color: var(--accent); }
 .editor-v2 .body { position: relative; flex-direction: row; gap: var(--v2-body-gap); padding: var(--v2-body-top) 12px 12px; min-height: 0; overflow: hidden; }
 .editor-v2 button:focus-visible, .editor-v2 summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .editor-v2 .v2-rail { flex: 0 0 68px; display: flex; flex-direction: column; justify-content: space-between; min-height: 0; background: var(--v2-paper); border-radius: 20px; padding: 4px; box-shadow: var(--v2-shadow); z-index: 10; }

@@ -6,6 +6,12 @@ import * as assets from './assets'
 export type EditorTool = 'model' | 'elements' | 'text' | 'images' | 'templates' | 'layers' | 'background' | 'color' | 'account' | 'export' | 'style'
 export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon'
 
+// ไอคอนแถบซ้ายระบายด้วย CSS (mask + currentColor) ไม่ใช่สีในไฟล์ — ไฟล์ Figma ของโมเดลเป็นเขียว/Copilot เป็นเทาอ่อน
+// จึงดูเหมือนถูกเลือกตลอด; สีตามสถานะปุ่มแทน: ปกติ = ink, เลือก/เปิดอยู่ = เขียว (ผู้ใช้ขอ 8 ธ.ค. 2026)
+function RailIcon({ src, size = 24 }: { src: string; size?: number }) {
+  return <span className="v2-rail-ic" aria-hidden="true" style={{ '--ic': `url("${src}")`, width: size, height: size } as CSSProperties} />
+}
+
 // แถบซ้าย V2 — ปุ่ม Copilot (เปิด/ปิดแผง AI) ต่อท้ายเครื่องมือ แทนปุ่ม "สั่ง AI" บนแถบบน (ดีไซน์ผู้ใช้ 2 ธ.ค. 2026)
 export function EditorRail({ active, onSelect, copilotOpen, onCopilot, copilotTitle, onSwitchVersion }: {
   active: EditorTool; onSelect: (tool: EditorTool) => void
@@ -25,12 +31,12 @@ export function EditorRail({ active, onSelect, copilotOpen, onCopilot, copilotTi
     <nav className="v2-rail" aria-label={t('เครื่องมือออกแบบ', 'Design tools')}>
       <div className="v2-rail-top">{items.map(([id, label, src]) => (
         <button key={id} type="button" aria-label={label} title={label} aria-pressed={!copilotOpen && active === id} onClick={() => onSelect(id)}>
-          <img src={src} alt="" />{!copilotOpen && active === id && <span>{label}</span>}
+          <RailIcon src={src} />{!copilotOpen && active === id && <span>{label}</span>}
         </button>
       ))}
         {onCopilot && <button type="button" className="v2-rail-copilot" aria-label="Copilot" title={copilotTitle ?? t('เปิดแผง Copilot', 'Open Copilot')}
           aria-expanded={!!copilotOpen} onClick={onCopilot}>
-          <img src={assets.imgLucideSparkle} alt="" /><span>Copilot</span>
+          <RailIcon src={assets.imgLucideSparkle} size={20} />
         </button>}
       </div>
       <div className="v2-rail-bottom">
