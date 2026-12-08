@@ -2689,6 +2689,10 @@ export const DielineSVG = memo(function DielineSVG({
         </svg>
       </div>
     )}
+    {/* โหมดเลือกหลายรายการขั้นเลือก: การ์ดคำแนะนำกึ่งกลางล่างพื้นที่วางแบบ (พิกัดจอ ไม่ซูม/เลื่อนตามแผ่น — ผู้ใช้ขอ 8 ธ.ค. 2026) */}
+    {multiSelect && (
+      <div className={`bp-multi-hint${svgPx.w > 0 && svgPx.w < 640 ? ' narrow' : ''}`} role="status">{t('กดยืนยันเพื่อขยับชิ้นส่วน', 'Confirm to move the pieces')}</div>
+    )}
     {viewControls && (
       <div className="zoom-toolbar">
         {!studio && <button

@@ -209,6 +209,12 @@
 /* โหมดเลือกหลายรายการ: การ์ดกึ่งกลางใต้แถบเครื่องมือ — ขั้นเลือก "เลือกหลายรายการ N ชิ้น | ยืนยัน",
    ขั้นจัดการ "N องค์ประกอบ | จัดกลุ่ม · เสร็จสิ้น" (ดีไซน์ผู้ใช้ 5 ธ.ค. 2026); ยังไม่เลือกชิ้น = การ์ดเดี่ยวกึ่งกลางแถวบน */
 .v2-multi-card { position: absolute; top: calc(100% + 8px); left: 50%; z-index: 19; display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 40px; padding: 0 5px 0 14px; border-radius: 14px; background: var(--v2-paper); box-shadow: 0 3px 6px #15404933; color: var(--v2-ink); font-size: 14px; font-weight: 700; white-space: nowrap; transform: translateX(-50%); }
+/* คำแนะนำขั้นเลือก: กึ่งกลางล่างพื้นที่วางแบบ แนวเดียวกับแถบซูม (bottom 0 สูง 38) — ไม่รับคลิก ไม่บังการเลือกชิ้น */
+.bp-multi-hint { position: absolute; left: 50%; bottom: 0; z-index: 9; display: flex; align-items: center; box-sizing: border-box; height: 38px; padding: 0 16px; border-radius: 12px; background: #154049; color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; transform: translateX(-50%); pointer-events: none; box-shadow: 0 3px 8px #15404933; }
+[data-theme='dark'] .bp-multi-hint { background: #e1f1f2; color: #154049; }
+/* พื้นที่วางแบบแคบ (iPad แนวตั้งที่เปิดแผง/มือถือ) กึ่งกลางล่างจะชนแถบซูมมุมขวา → วางกึ่งกลางช่องว่างซ้ายของแถบซูมแทน (การ์ด 3D จอเล็กอยู่เหนือแถบซูม ยกขึ้นก็ชน) (.narrow ตั้งจากความกว้าง svg ที่ DielineSVG วัดอยู่แล้ว — ไม่ใช้ container query เพราะ container-type ทำให้ position: fixed ข้างในยึดกรอบนี้) */
+.bp-multi-hint.narrow { left: 0; right: 220px; width: fit-content; max-width: calc(100% - 228px); height: auto; min-height: 38px; margin: 0 auto; padding: 6px 14px; transform: none; white-space: normal; text-align: center; line-height: 1.3; }
+@media (max-width: 760px) { .bp-multi-hint.narrow { right: 168px; max-width: calc(100% - 172px); padding: 5px 10px; font-size: 12.5px; } }
 .v2-multi-divider { width: 1px; height: 22px; background: color-mix(in srgb, var(--v2-ink) 28%, transparent); }
 .editor-v2 .v2-multi-solo { left: 190px; right: 52px; display: flex; justify-content: center; pointer-events: none; }
 .v2-multi-solo .v2-multi-card { position: static; transform: none; pointer-events: auto; }
