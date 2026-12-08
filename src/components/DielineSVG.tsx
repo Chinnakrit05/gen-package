@@ -3,7 +3,7 @@ import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
-import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathPointEditable, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import { dimTextSize } from '../core/templates/shared'
@@ -65,6 +65,8 @@ const SNAP_PX = 6 // ระยะดูดบนจอ (พิกเซล) — 
 const MIN_SIZE = 3 // ขนาดต่ำสุดตอนย่อ (มม.) — App คุมต่ำสุดตามชนิดอีกชั้น
 // มือจับของชิ้นที่เลือก กำหนดเป็นพิกเซลบนจอ (แปลงเป็น มม. ตามซูมด้วย hpx) — ไม่โตตามการซูมเข้า
 const HANDLE_PX = 6 // ครึ่งขนาดมือจับมุม
+// พื้นที่คลิกของเส้น (เส้นตรง/เส้นปากกาไม่มีพื้น) กว้างอย่างน้อยเท่านี้บนจอ (px) — เส้นจริงบางไม่กี่พิกเซล คลิกโดนยาก (ผู้ใช้แจ้ง 8 ธ.ค. 2026)
+const LINE_HIT_PX = 14
 const HANDLE_HIT_PX = 10 // ครึ่งขนาดพื้นที่กดของมือจับมุม (ใหญ่กว่าที่เห็น ให้จับง่าย)
 const ROT_GAP_PX = 22 // ระยะก้านหมุนเหนือกรอบ
 const ROT_R_PX = 7
@@ -2035,6 +2037,13 @@ export const DielineSVG = memo(function DielineSVG({
             {/* รูปที่ถูกครอป/ใส่กรอบจะคลิกได้เฉพาะพื้นที่ที่เห็น — เพิ่มพื้นที่จับใส (โปร่งใสแต่รับคลิก)
                 คลุมทั้งกรอบ เพื่อให้เลือก/ลาก/ย่อได้จากทั้งกล่องเหมือนรูปปกติ */}
             {d.type === 'image' && cropId !== d.id && <rect x={d.x} y={d.y} width={w} height={h} fill="transparent" />}
+            {/* เส้นตรง/เส้นปากกาที่ไม่มีพื้น: เส้นใสหนา LINE_HIT_PX บนจอทับตัวเส้น ให้คลิกเลือก/ลากได้ง่าย (ไม่ไปถึงไฟล์ส่งออก) */}
+            {d.type === 'shape' && d.shape === 'line' && (
+              <line className="line-hit" x1={d.x} y1={c.y} x2={d.x + w} y2={c.y} stroke="transparent" strokeWidth={Math.max(d.strokeW, hpx(LINE_HIT_PX))} strokeLinecap="round" />
+            )}
+            {d.type === 'path' && !(d.closed && (d.fill !== 'none' || d.grad)) && (
+              <path className="line-hit" d={pathDataString(d, pathAbsMap(d))} transform={flipTransform(d).trim() || undefined} fill="none" stroke="transparent" strokeWidth={Math.max(d.strokeW, hpx(LINE_HIT_PX))} strokeLinecap="round" strokeLinejoin="round" />
+            )}
             {/* ข้อความรับคลิกทั้งกรอบ (ไม่ใช่แค่เส้นอักษร) — จำเป็นกับเอฟเฟกต์กลวง/ซ้อนเหลื่อมที่ตัวอักษรไม่มีพื้น */}
             {d.type === 'text' && <rect x={d.x} y={d.y} width={w} height={h} fill="transparent" />}
             {d.type === 'image' && cropId !== d.id && lowResDpi?.has(d.id) && (

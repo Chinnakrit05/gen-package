@@ -2052,7 +2052,7 @@ export function pathDataString(e: PathEl, map: (nx: number, ny: number) => [numb
 }
 
 // พิกัดสัมบูรณ์บนแผ่นสำหรับ SVG
-const pathAbsMap = (e: PathEl) => (nx: number, ny: number): [number, number] => [e.x + nx * e.w, e.y + ny * e.h]
+export const pathAbsMap = (e: PathEl) => (nx: number, ny: number): [number, number] => [e.x + nx * e.w, e.y + ny * e.h]
 
 export function pathSVG(e: PathEl, rot: string): string {
   const d = pathDataString(e, pathAbsMap(e))
