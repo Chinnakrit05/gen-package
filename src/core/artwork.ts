@@ -661,6 +661,32 @@ export function textRuns(e: TextEl): TextRun[] {
   return out
 }
 
+// เส้นใต้ของข้อความตรงที่มีระยะห่างตัวอักษร: ตัวอักษรถูกวางทีละ grapheme (textRuns) ถ้าขีดใต้ทีละตัวเส้นจะขาดเป็นช่วง ๆ
+// ตามระยะห่าง (ผู้ใช้แจ้ง 8 ธ.ค. 2026) → คืนแถบเดียวต่อบรรทัด กว้างเท่าบรรทัดจริง (รวมช่องว่าง/ระยะห่าง) พิกัดท้องถิ่นกึ่งกลางชิ้น;
+// null = ไม่ต้องวาดแยก (ไม่ขีดเส้นใต้ / ไม่มีระยะห่าง → ขีดพร้อมข้อความ / อักษรโค้ง → ขีดทีละตัว)
+// ตำแหน่ง/ความหนาเดียวกับเส้นใต้ของ canvas เดิม (บนสุด = กึ่งกลางบรรทัด + 0.4 ขนาดฟอนต์)
+export const underlineThickness = (size: number) => Math.max(0.2, size * 0.055)
+export function spacedUnderlines(e: TextEl): { x: number; y: number; w: number; h: number }[] | null {
+  if (!e.underline || isCurvedText(e)) return null
+  const sp = textSpacing(e)
+  if (!sp) return null
+  const lines = textLinesOf(e)
+  const lineH = textLineH(e)
+  const totalH = lines.length * lineH
+  const align = e.align ?? 'left'
+  const h = underlineThickness(e.size)
+  const out: { x: number; y: number; w: number; h: number }[] = []
+  lines.forEach((ln, i) => {
+    if (!ln.trim()) return
+    const gs = graphemes(ln)
+    const lw = gs.reduce((a, g) => a + measureRaw(g, e.size, e.font, e.weight, e.italic), 0) + sp * Math.max(0, gs.length - 1)
+    if (lw <= 0) return
+    const x = align === 'left' ? -e.w / 2 : align === 'right' ? e.w / 2 - lw : -lw / 2
+    out.push({ x, y: -totalH / 2 + lineH * (i + 0.5) + e.size * 0.4, w: lw, h })
+  })
+  return out
+}
+
 // กรอบของตัวอักษร (พิกัดท้องถิ่น กึ่งกลางชิ้น = 0,0) — ข้อความตรง = กล่อง w × ความสูงบรรทัดรวม;
 // ข้อความโค้ง = รวมกล่องของทุกอักษร (กว้างตามอักษร × สูงหนึ่งบรรทัด) หลังหมุน → ใช้วางกล่องพื้นหลัง/ไล่สี/ขอบเขต filter
 export function textLocalBounds(e: TextEl): { x: number; y: number; w: number; h: number } {
@@ -752,9 +778,10 @@ const fmt = (v: number) => String(Math.round(v * 1000) / 1000)
 // stroke วาดก่อน fill เสมอ (ข้อความตรง: paint-order; โค้ง: ชุดอักษรเส้นขอบก่อน แล้วชุดพื้น) ให้ตรงกับ canvas
 function textPaintSVG(e: TextEl, runs: TextRun[], p: TextPaint, extra: string, paintOf: (c: string, k?: number) => string): string {
   const c = elCenter(e)
+  const uls = spacedUnderlines(e) // มีระยะห่าง → วาดเส้นใต้เองทีละบรรทัด แทน text-decoration ที่ขาดตามตัวอักษร
   const font =
     `font-size="${e.size}" font-weight="${e.weight ?? 400}" font-family="${fontCss(e.font)}, sans-serif"` +
-    ` dominant-baseline="central"${e.italic ? ' font-style="italic"' : ''}${e.underline ? ' text-decoration="underline"' : ''}`
+    ` dominant-baseline="central"${e.italic ? ' font-style="italic"' : ''}${e.underline && !uls ? ' text-decoration="underline"' : ''}`
   const strokeA = (k?: number) =>
     p.stroke ? ` stroke="${paintOf(p.stroke, k)}" stroke-width="${fmt(p.strokeW ?? 0)}" stroke-linejoin="round"` : ''
   if (runs.some((r) => r.rot)) {
@@ -768,7 +795,13 @@ function textPaintSVG(e: TextEl, runs: TextRun[], p: TextPaint, extra: string, p
   }
   const tspans = runs.map((r) => `<tspan x="${fmt(c.x + r.x)}" y="${fmt(c.y + r.y)}">${xmlEsc(r.str)}</tspan>`).join('')
   const paint = ` fill="${p.fill ? paintOf(p.fill) : 'none'}"${strokeA()}${p.stroke && p.fill ? ' paint-order="stroke"' : ''}`
-  return `<text ${font} text-anchor="${runs[0]?.anchor ?? textAnchor(e)}"${paint}${extra}>${tspans}</text>`
+  const text = `<text ${font} text-anchor="${runs[0]?.anchor ?? textAnchor(e)}"${paint}${uls ? '' : extra}>${tspans}</text>`
+  if (!uls) return text
+  const rect = (attrs: string) =>
+    uls.map((u) => `<rect x="${fmt(c.x + u.x)}" y="${fmt(c.y + u.y)}" width="${fmt(u.w)}" height="${fmt(u.h)}"${attrs}/>`).join('')
+  const ulStroke = p.stroke ? rect(` fill="none"${strokeA()}`) : ''
+  const ulFill = p.fill ? rect(` fill="${paintOf(p.fill)}"`) : ''
+  return `<g${extra}>${ulStroke}${text}${ulFill}</g>`
 }
 
 // id ฟิลเตอร์เบลอของชั้นที่ i (เงา) — ต่อชิ้น
@@ -869,6 +902,7 @@ export function drawText2D(ctx: CanvasRenderingContext2D, e: TextEl, s: number) 
 function drawText2DNatural(ctx: CanvasRenderingContext2D, e: TextEl, s: number) {
   const plan = textFxPlan(e)
   const runs = textRuns(e)
+  const uls = spacedUnderlines(e) // มีระยะห่าง → เส้นใต้แถบเดียวต่อบรรทัด (ไม่ขีดทีละตัว)
   ctx.font = textFont(e, s)
   ctx.textBaseline = 'middle'
   // ไล่สีต่อชิ้น (ข้อความโค้ง = ต่ออักษร ในพิกัดอักษรที่หมุนแล้ว) — ตัวเลขชุดเดียวกับ textInnerSVG
@@ -919,7 +953,7 @@ function drawText2DNatural(ctx: CanvasRenderingContext2D, e: TextEl, s: number) 
       each((str, px, py, k) => {
         ctx.strokeStyle = paintOf(col, k)
         ctx.strokeText(str, px, py)
-        if (e.underline) {
+        if (e.underline && !uls) {
           const width = ctx.measureText(str).width
           const start = ctx.textAlign === 'center' ? px - width / 2 : ctx.textAlign === 'right' ? px - width : px
           ctx.strokeRect(start, py + e.size * s * .4, width, Math.max(.2, e.size * .055) * s)
@@ -931,12 +965,23 @@ function drawText2DNatural(ctx: CanvasRenderingContext2D, e: TextEl, s: number) 
       each((str, px, py, k) => {
         ctx.fillStyle = paintOf(col, k)
         ctx.fillText(str, px, py)
-        if (e.underline) {
+        if (e.underline && !uls) {
           const width = ctx.measureText(str).width
           const start = ctx.textAlign === 'center' ? px - width / 2 : ctx.textAlign === 'right' ? px - width : px
           ctx.fillRect(start, py + e.size * s * .4, width, Math.max(.2, e.size * .055) * s)
         }
       })
+    }
+    if (uls) {
+      // ไล่สี: ใช้สีของตัวแรก (ข้อความตรงทุกตัวใช้ไล่สีชุดเดียวกันในพิกัดชิ้น)
+      if (p.stroke) {
+        ctx.strokeStyle = paintOf(p.stroke, 0)
+        for (const u of uls) ctx.strokeRect(u.x * s, u.y * s, u.w * s, u.h * s)
+      }
+      if (p.fill) {
+        ctx.fillStyle = paintOf(p.fill, 0)
+        for (const u of uls) ctx.fillRect(u.x * s, u.y * s, u.w * s, u.h * s)
+      }
     }
     ctx.restore()
   }

@@ -44,6 +44,7 @@ import {
   textGradId,
   runGradGeom,
   textSpacing,
+  spacedUnderlines,
   graphemes,
   textBoxRect,
   isCurvedText,
@@ -764,6 +765,25 @@ describe('ระยะห่างตัวอักษร + ไล่สีต�
     const r2 = textRuns(two).filter((r) => r.y > 0)
     const step = runs[1].x - runs[0].x
     expect(r2[1].x + step - 5).toBeCloseTo(two.w / 2, 6)
+  })
+
+  it('ขีดเส้นใต้ + เว้นระยะ: เส้นเดียวต่อบรรทัดเต็มความกว้าง (ไม่ขาดตามระยะห่าง)', () => {
+    const e = withTextW(t({ ls: 50, underline: true, text: 'AB CD\nAB', align: 'center' }))
+    const uls = spacedUnderlines(e)!
+    expect(uls).toHaveLength(2)
+    const runs = textRuns(e)
+    const first = runs.filter((r) => r.y < 0)
+    // บรรทัดแรก: เริ่มที่อักษรแรก จบที่ปลายอักษรสุดท้าย (ครอบช่องว่าง/ระยะห่างทั้งหมด)
+    expect(uls[0].x).toBeCloseTo(first[0].x, 9)
+    expect(uls[0].x + uls[0].w).toBeCloseTo(first[first.length - 1].x + (first[1].x - first[0].x) - 5, 6)
+    expect(uls[1].w).toBeLessThan(uls[0].w)
+    const svg = textInnerSVG(e)
+    expect(svg).not.toContain('text-decoration')
+    expect((svg.match(/<rect /g) || []).length).toBe(2)
+    // ไม่เว้นระยะ / ไม่ขีดเส้นใต้ = ใช้ text-decoration เดิม ไม่วาดแถบเอง
+    expect(spacedUnderlines(withTextW(t({ underline: true })))).toBeNull()
+    expect(spacedUnderlines(withTextW(t({ ls: 50 })))).toBeNull()
+    expect(textInnerSVG(withTextW(t({ underline: true })))).toContain('text-decoration="underline"')
   })
 
   it('svgArtworkLayer: เว้นระยะ = tspan ต่อกลุ่มอักษรใน <text> เดียว (ยังแก้ไขเป็นข้อความได้)', () => {
