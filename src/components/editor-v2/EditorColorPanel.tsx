@@ -304,7 +304,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
     </div>
     {suggested && suggested.length > 0 && <>
       <h4 className="v2-cp-sub">{t('สีแนะนำ', 'Suggested colors')}</h4>
-      <div className="v2-cp-swatches">{suggested.map(color => <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === normalizeHex(color)} disabled={disabled} onClick={() => { onChange(color); onSave?.(color) }} />)}</div>
+      <div className="v2-cp-swatches v2-cp-suggested">{suggested.map(color => <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === normalizeHex(color)} disabled={disabled} onClick={() => { onChange(color); onSave?.(color) }} />)}</div>
     </>}
     <input ref={nativePicker} type="color" className="v2-cp-native" tabIndex={-1} aria-label={t('ตัวเลือกสีของเบราว์เซอร์', 'Browser color picker')} value={activeHex} disabled={disabled} onChange={event => changeColor(event.target.value)} />
     {children}

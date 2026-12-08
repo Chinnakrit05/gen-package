@@ -15,6 +15,8 @@
 .v2-color-panel.has-head .v2-cp-opacity>div {margin-bottom:6px}
 .v2-cp-opacity>input {width:100%;accent-color:#00a896}
 .v2-cp-swatches {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+/* สีแนะนำ: ตารางห้าคอลัมน์ ตระกูลสีละแถว (ผู้ใช้ขอ 8 ธ.ค. 2026) */
+.v2-cp-swatches.v2-cp-suggested {display:grid;grid-template-columns:repeat(5,40px);gap:12px}
 .editor-v2 .v2-color-panel .v2-cp-swatch {
   position:relative;display:grid;place-items:center;width:40px;height:40px;min-height:40px;flex:0 0 40px;
   margin:0;padding:0;border:1px solid #e9e9e9;border-radius:50%;box-shadow:none;color:#154049;background:#fff;

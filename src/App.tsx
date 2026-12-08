@@ -97,7 +97,19 @@ import { CutoutIcon } from './components/editor-v2/CutoutIcon'
 import { TEXT_FX_KINDS, TEXT_FX_RANGE, LETTER_SPACING_RANGE, MIN_PRINT_LINE_MM, lightenHex, resolveTextFx, textFxAutoColor, textFxReach, type TextFx, type TextFxKind } from './core/textFx'
 import { BLEED_MAX, BLEED_MIN, BLEED_MM, clampBleed, computeGuides, guidesSVGLayer, type Guides } from './core/guides'
 // สีแนะนำในแผงเติมสีพื้นหลัง V2 (ตามดีไซน์ผู้ใช้ 2 ธ.ค. 2026)
-const BG_SUGGESTED_COLORS = ['#2b5ea8', '#3c3fd3', '#7fe0f2', '#e68ad7', '#eef48e']
+// สีแนะนำในแผงสี V2: แถวเดิมตามดีไซน์ + ชุดเฉดตามที่ผู้ใช้แนบ 8 ธ.ค. 2026 (แถวละ 5 เข้ม→อ่อน:
+// เทา · แดง · ส้ม · เหลือง · เขียว · น้ำเงิน · ม่วง · ชมพู) — แผงแสดงตารางห้าคอลัมน์ แต่ละตระกูลสีจึงอยู่แถวเดียวกัน
+const BG_SUGGESTED_COLORS = [
+  '#2b5ea8', '#3c3fd3', '#7fe0f2', '#e68ad7', '#eef48e',
+  '#111827', '#4b5563', '#9ca3af', '#d1d5db', '#f3f4f6',
+  '#7f1d1d', '#dc2626', '#ef4444', '#fca5a5', '#fee2e2',
+  '#7c2d12', '#ea580c', '#f97316', '#fdba74', '#ffedd5',
+  '#713f12', '#ca8a04', '#eab308', '#fde047', '#fef9c3',
+  '#14532d', '#16a34a', '#22c55e', '#86efac', '#dcfce7',
+  '#1e3a8a', '#2563eb', '#3b82f6', '#93c5fd', '#dbeafe',
+  '#581c87', '#9333ea', '#a855f7', '#d8b4fe', '#f3e8ff',
+  '#831843', '#db2777', '#ec4899', '#f9a8d4', '#fce7f3',
+]
 import {
   DEFAULT_STICKER_CUT,
   NO_BORDER_INSET,
