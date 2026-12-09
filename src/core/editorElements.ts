@@ -1,4 +1,4 @@
-import { makePathEl, makeShapeEl, type RawAnchor } from './artwork'
+import { faceBounds, makePathEl, makeShapeEl, measureText, newId, type Deco, type RawAnchor, type ShapeEl, type TextEl } from './artwork'
 import type { Dieline } from './types'
 
 // Native paths keep these library shapes editable and supported by every existing export.
@@ -370,4 +370,39 @@ export function geoShape(kind: GeoKind): { anchors: UnitAnchor[]; aspect: number
       ...(p.ox != null && p.oy != null ? { ox: (p.ox - x0) / W, oy: (p.oy - y0) / H } : {}),
     })),
   }
+}
+
+// ---- ตารางแบบปกติ (ผู้ใช้ขอ 9 ธ.ค. 2026): ช่องสี่เหลี่ยมมีเส้นขอบ + ข้อความกึ่งกลางทุกช่อง รวมเป็นกลุ่มเดียว (groupId) ----
+// ใช้ชิ้นเดิมทั้งหมด (ShapeEl + TextEl) จึงวาด/ส่งออก/3D/สไตล์ได้ทันที; แก้ข้อความในช่อง = ดับเบิลคลิกเข้าไปในกลุ่ม
+export const TABLE_PRESETS: { cols: number; rows: number }[] = [{ cols: 2, rows: 3 }, { cols: 3, rows: 4 }, { cols: 4, rows: 5 }]
+export const TABLE_INK = '#154049'
+export const TABLE_HEAD_FILL = '#dff3ee'
+export function makeTableGroup(dieline: Dieline, cols: number, rows: number, labels: { head: (i: number) => string; cell: string }): Deco[] {
+  // กว้าง 80% ของหน้าโชว์ (สูงไม่เกิน 70%) กึ่งกลางหน้า — แถวสูงพอให้ตัวอักษรอ่านได้
+  const f = faceBounds(dieline)
+  const fw = f.x1 - f.x0
+  const fh = f.y1 - f.y0
+  let width = fw * 0.8
+  let rh = Math.max(5, Math.min((width / cols) * 0.4, 14))
+  if (rh * rows > fh * 0.7) { const k = (fh * 0.7) / (rh * rows); rh *= k; width = Math.max(width * Math.max(k, 0.6), 20) }
+  const cw = width / cols
+  const height = rh * rows
+  const x0 = f.x0 + fw / 2 - width / 2
+  const y0 = f.y0 + fh / 2 - height / 2
+  const groupId = newId()
+  const size = Math.round(rh * 0.42 * 10) / 10
+  const cells: ShapeEl[] = []
+  const texts: TextEl[] = []
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = x0 + c * cw
+      const y = y0 + r * rh
+      cells.push({ id: newId(), type: 'shape', shape: 'rect', x, y, w: cw, h: rh, rot: 0, fill: r === 0 ? TABLE_HEAD_FILL : '#ffffff', stroke: TABLE_INK, strokeW: 0.3, groupId })
+      const text = r === 0 ? labels.head(c + 1) : labels.cell
+      const weight = r === 0 ? 700 : undefined
+      const tw = measureText(text, size, undefined, weight)
+      texts.push({ id: newId(), type: 'text', text, color: TABLE_INK, size, w: tw, x: x + cw / 2 - tw / 2, y: y + rh / 2 - (size * 1.25) / 2, rot: 0, align: 'center', groupId, ...(weight ? { weight } : {}) })
+    }
+  }
+  return [...cells, ...texts] // ข้อความอยู่เหนือช่อง
 }

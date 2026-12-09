@@ -541,6 +541,7 @@ export const DielineSVG = memo(function DielineSVG({
   fillImage,
   selectedIds = [],
   onSelect,
+  onSelectOnly,
   onSelectMany,
   onGroupTransform,
   multiSelect = false,
@@ -588,6 +589,7 @@ export const DielineSVG = memo(function DielineSVG({
   fillGrad?: GradientDef | null
   selectedIds?: string[]
   onSelect?: (id: string | null, additive?: boolean) => void
+  onSelectOnly?: (id: string) => void // เลือกชิ้นเดียวโดยไม่ขยายเป็นทั้งกลุ่ม (ดับเบิลคลิกเข้าไปในกลุ่ม)
   onSelectMany?: (ids: string[], additive: boolean) => void // ลากเมาส์คลุมพื้นที่ว่าง = เลือกทุกชิ้นที่กรอบแตะ
   // ย่อขยาย/หมุนทั้งชุดที่เลือก (≥ 2 ชิ้น) — ค่าเทียบกับตอนเริ่มลากเสมอ; null = ปล่อยมือ
   onGroupTransform?: (op: SelectionTransform | null) => void
@@ -870,6 +872,15 @@ export const DielineSVG = memo(function DielineSVG({
     const now = performance.now()
     const prev = lastDown.current
     lastDown.current = { id: d.id, t: now, x: e.clientX, y: e.clientY }
+    const twice = !!prev && prev.id === d.id && now - prev.t < 400 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 6
+    // ดับเบิลคลิกชิ้นในกลุ่มที่เลือกอยู่ = เข้าไปเลือกชิ้นนั้นชิ้นเดียว (ตาราง: แก้ข้อความในช่อง) — ข้อความเข้าโหมดพิมพ์เลย
+    if (twice && d.groupId && !multiSelect && selectedIds.length > 1 && selectedIds.includes(d.id) && onSelectOnly) {
+      lastDown.current = null
+      e.preventDefault()
+      onSelectOnly(d.id)
+      if (d.type === 'text' && !d.locked) setEditing(d.id)
+      return
+    }
     if (d.type === 'path' && prev && prev.id === d.id && now - prev.t < 400 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 6
       && !d.locked && !multiSelect && pathPointEditable(d)) {
       lastDown.current = null

@@ -48,8 +48,20 @@ function unitPathD(as: UnitAnchor[], box: { x: number; y: number; w: number; h: 
   return `${d} Z`
 }
 
-export function LibraryShapeIcon({ kind, sides, flat }: { kind: LibraryIconKind; sides?: number; flat?: boolean }) {
+export function LibraryShapeIcon({ kind, sides, flat, grid }: { kind: LibraryIconKind; sides?: number; flat?: boolean; grid?: { cols: number; rows: number } }) {
   let body
+  // ตารางแบบปกติ: กรอบมน + แถวหัวตารางพื้นจาง + เส้นแบ่งตามจำนวนคอลัมน์/แถวของแบบ (ต่างจากไอคอนตารางโภชนาการ)
+  if (grid) {
+    const x0 = LO + 1, y0 = LO + 5, W = S - 2, H = S - 10
+    const rh = H / grid.rows, cw = W / grid.cols
+    const lines = [...Array(grid.cols - 1)].map((_, i) => `M${f(x0 + cw * (i + 1))} ${y0}V${y0 + H}`).join('')
+      + [...Array(grid.rows - 1)].map((_, i) => `M${x0} ${f(y0 + rh * (i + 1))}H${x0 + W}`).join('')
+    return <svg className="v2-lib-icon" width="50" height="50" viewBox="0 0 50 50" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={`M${x0 + 4} ${y0}H${x0 + W - 4}A4 4 0 0 1 ${x0 + W} ${y0 + 4}V${f(y0 + rh)}H${x0}V${y0 + 4}A4 4 0 0 1 ${x0 + 4} ${y0}Z`} fill="currentColor" fillOpacity={0.25} stroke="none" />
+      <rect x={x0} y={y0} width={W} height={H} rx={4} />
+      <path d={lines} />
+    </svg>
+  }
   // ริบบิ้น/ป้ายธง: ด้านยาวเต็มช่อง กึ่งกลางอีกแกน
   if (isRibbonKind(kind) || isCloudKind(kind) || isGeoKind(kind)) {
     const { anchors, aspect } = isCloudKind(kind) ? cloudShape(kind) : isGeoKind(kind) ? geoShape(kind) : ribbonShape(kind)

@@ -151,3 +151,27 @@ describe('รูปร่างเรขาคณิตแบบเส้น', (
     }
   })
 })
+
+describe('ตารางแบบปกติ', () => {
+  it('ช่อง cols×rows + ข้อความกึ่งกลางทุกช่อง เป็นกลุ่มเดียว แถวหัวพื้นจาง ตัวหนา', async () => {
+    const { makeTableGroup, TABLE_HEAD_FILL } = await import('./editorElements')
+    const dieline = TEMPLATES[0].generate({ W: 80, D: 50, H: 120, handle: false }, getMaterial('carton-300'))
+    const els = makeTableGroup(dieline, 3, 4, { head: (i) => `H${i}`, cell: 'x' })
+    const cells = els.filter((e) => e.type === 'shape')
+    const texts = els.filter((e) => e.type === 'text')
+    expect(cells).toHaveLength(12)
+    expect(texts).toHaveLength(12)
+    expect(new Set(els.map((e) => e.groupId)).size).toBe(1)
+    expect(els.findIndex((e) => e.type === 'text')).toBe(12) // ข้อความอยู่เหนือช่องทั้งหมด
+    cells.forEach((c, i) => {
+      const tx = texts[i]
+      if (c.type !== 'shape' || tx.type !== 'text') throw new Error()
+      expect(tx.x + tx.w / 2).toBeCloseTo(c.x + c.w / 2, 6)
+      expect(c.fill).toBe(i < 3 ? TABLE_HEAD_FILL : '#ffffff')
+      expect(tx.weight).toBe(i < 3 ? 700 : undefined)
+    })
+    const f = faceBounds(dieline)
+    const xs = cells.map((c) => c.x)
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(f.x0)
+  })
+})

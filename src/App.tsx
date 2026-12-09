@@ -24,7 +24,7 @@ import { DEFAULT_EXPORT_DPI, EXPORT_DPI_KEY, EXPORT_DPI_MAX, EXPORT_DPI_MIN, cla
 import { ModelPanel, ModelTile, type ModelOption, type ModelTab } from './components/editor-v2/ModelPanel'
 import { modelMaterialAssets, modelPreviewAssets, modelSizeAssets, modelTypeAssets, modelViewerAssets } from './components/editor-v2/modelAssets'
 import * as studioAssets from './components/editor-v2/assets'
-import { makeLibraryShape } from './core/editorElements'
+import { makeLibraryShape, makeTableGroup } from './core/editorElements'
 import './components/editor-v2/editor-v2.css'
 import './components/editor-v2/model-workspace.css'
 
@@ -5691,7 +5691,8 @@ export default function App({
               }} />
           )}
           {isV2 && !readOnly && sideTab === 'artwork' && <>
-            {v2Tool === 'elements' && <ElementLibrary disabled={aiBusy || projectBusy} onShape={addShape} onNutrition={addNutrition} onNext={() => chooseV2Tool('export')}
+            {v2Tool === 'elements' && <ElementLibrary disabled={aiBusy || projectBusy} onShape={addShape} onNutrition={addNutrition}
+              onTable={(cols, rows) => { if (!dieline) return; const els = makeTableGroup(dieline, cols, rows, { head: (i) => t(`หัวข้อ ${i}`, `Header ${i}`), cell: t('ข้อความ', 'Text') }); setDecos((ds) => [...ds, ...els]); setSelectedIds(els.map((e) => e.id)) }} onNext={() => chooseV2Tool('export')}
               backgroundColor={fillColor} backgroundGrad={fillGrad} onBackground={() => openV2Color('background')}
               onFreeShape={kind => { const deco = makeLibraryShape(dieline, kind); if (deco) { setDecos(ds => [...ds, deco]); setSelectedIds([deco.id]) } }} />}
             {v2Tool === 'text' && <div className="v2-insertion-panel">
@@ -8704,6 +8705,7 @@ export default function App({
                 {...(!readOnly && {
                   selectedIds,
                   onSelect: selectDeco,
+                  onSelectOnly: (id: string) => setSelectedIds([id]),
                   onSelectMany: selectMany,
                   onGroupTransform: transformGroupSel,
                   multiSelect: multiMode === 'pick',
@@ -8723,7 +8725,13 @@ export default function App({
                   onRemove: removeDeco,
                   onText: (id: string, text: string) =>
                     setDecos((ds) =>
-                      ds.map((d) => (d.id === id && d.type === 'text' ? withTextW({ ...d, text }) : d)),
+                      ds.map((d) => {
+                        if (d.id !== id || d.type !== 'text') return d
+                        // พิมพ์แก้แล้วความกว้างเปลี่ยน: จัดกลาง = คงกึ่งกลาง, ชิดขวา = คงขอบขวา (ช่องตารางไม่เลื่อนหลุดกลาง)
+                        const next = withTextW({ ...d, text })
+                        const dx = d.align === 'center' ? (d.w - next.w) / 2 : d.align === 'right' ? d.w - next.w : 0
+                        return dx ? { ...next, x: d.x + dx } : next
+                      }),
                     ),
                   onUndo: undo,
                   onRedo: redo,
