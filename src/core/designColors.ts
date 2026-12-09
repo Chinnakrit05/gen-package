@@ -3,7 +3,7 @@
 // สีพื้น · ข้อความ (ตัว/ขอบ/ไล่สี/เอฟเฟกต์) · รูปทรง · เส้นวาดเอง · ตารางโภชนาการ · ลายไลบรารี · รูป SVG (อ่านสีจากไฟล์) ·
 // สีฝาภาชนะ (ภาพ 3D); ชิ้นฟอยล์ไม่พิมพ์ CMYK จึงแยกเป็นรายการงานพิมพ์พิเศษ; รูป raster นับจำนวน (สีในรูปไม่แจกแจง)
 import { outlineRings, resolveShapeFx } from './shapeFx'
-import { gradKind, gradStops, isInked, type Deco, type FillImage, type GradientDef, type TextEl } from './artwork'
+import { gradKind, gradStops, isInked, type Deco, type FillImage, type GradientDef, type PathEl, type ShapeEl, type TextEl } from './artwork'
 import { finishDef, isFoil } from './finish'
 import { TEXT_FX_KINDS, resolveTextFx, textFxAutoColor } from './textFx'
 
@@ -212,8 +212,9 @@ function textFx(e: TextEl, who: string, add: (hex: string | null | undefined, us
 }
 
 // สีเงา/เรืองแสงของรูปทรง/เส้นวาดเอง (ค่าที่ไม่ได้ตั้งใช้ค่าเริ่มต้นที่ตัววาดใช้จริง)
-function shapeFx(e: Parameters<typeof resolveShapeFx>[0] & Parameters<typeof outlineRings>[0], who: string, add: (hex: string, use: string) => void) {
+function shapeFx(e: ShapeEl | PathEl, who: string, add: (hex: string, use: string) => void) {
   const fx = resolveShapeFx(e)
   if (fx) add(fx.color, `${who} (${fx.kind === 'glow' ? 'เรืองแสง' : 'เงา'})`)
   for (const r of outlineRings(e)) add(r.color, `${who} (ขอบนอก)`)
+  if (e.pattern && !e.cutout && (e.type === 'shape' ? e.shape !== 'line' : e.closed)) add(e.pattern.color, `${who} (ลายพื้น)`)
 }

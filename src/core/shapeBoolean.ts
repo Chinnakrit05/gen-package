@@ -144,7 +144,7 @@ export function shapeBoolean(decos: Deco[], ids: string[], op: ShapeBooleanOp): 
   const r8 = (v: number) => Math.round(v * 1e8) / 1e8
   const norm = (r: Pt[]): PathAnchor[] => r.map(([x, y]) => ({ nx: r8((x - x0) / w), ny: r8((y - y0) / h) }))
   const [first, ...others] = rings
-  const style = { fill: base.fill, stroke: base.stroke, strokeW: base.strokeW, ...(base.grad ? { grad: base.grad } : {}), ...(base.dash ? { dash: base.dash } : {}), ...(base.fx ? { fx: base.fx } : {}), ...(base.outline ? { outline: base.outline } : {}) }
+  const style = { fill: base.fill, stroke: base.stroke, strokeW: base.strokeW, ...(base.grad ? { grad: base.grad } : {}), ...(base.dash ? { dash: base.dash } : {}), ...(base.fx ? { fx: base.fx } : {}), ...(base.outline ? { outline: base.outline } : {}), ...(base.pattern ? { pattern: base.pattern } : {}) }
   return {
     id: newId(),
     type: 'path',

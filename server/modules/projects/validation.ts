@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { MATERIALS } from '../../../src/core/materials'
-import { OUTLINE_WIDTH_RANGE, SHAPE_FX_RANGE } from '../../../src/core/shapeFx'
+import { OUTLINE_WIDTH_RANGE, PATTERN_ANGLE_RANGE, PATTERN_SIZE_RANGE, SHAPE_FX_RANGE } from '../../../src/core/shapeFx'
 import { D_MAX_ANY, H_MAX_ANY, TEMPLATES, W_MAX_ANY, templateSizeRange } from '../../../src/core/templates'
 import { FINISHES, type FinishKind } from '../../../src/core/finish'
 import { LETTER_SPACING_RANGE, TEXT_FX_KINDS, TEXT_FX_RANGE, TEXT_STRETCH_RANGE, type TextFxKind } from '../../../src/core/textFx'
@@ -132,6 +132,14 @@ const shapeOutlineSchema = z.object({
   color2: color.optional(),
 }).strict()
 
+// ลายพื้นในรูปทรง (src/core/shapeFx.ts)
+const shapePatternSchema = z.object({
+  kind: z.enum(['dots', 'stripes', 'grid', 'checker']),
+  color,
+  size: finite.min(PATTERN_SIZE_RANGE[0]).max(PATTERN_SIZE_RANGE[1]),
+  angle: finite.min(PATTERN_ANGLE_RANGE[0]).max(PATTERN_ANGLE_RANGE[1]),
+}).strict()
+
 const shapeSchema = z.object({
   ...baseFields,
   type: z.literal('shape'),
@@ -153,6 +161,7 @@ const shapeSchema = z.object({
   cutout: z.boolean().optional(),
   fx: shapeFxSchema.optional(),
   outline: shapeOutlineSchema.optional(),
+  pattern: shapePatternSchema.optional(),
 }).strict()
 
 const nutritionRowSchema = z.object({
@@ -212,6 +221,7 @@ const pathSchema = z.object({
   cutout: z.boolean().optional(),
   fx: shapeFxSchema.optional(),
   outline: shapeOutlineSchema.optional(),
+  pattern: shapePatternSchema.optional(),
 }).strict()
 
 const decoSchema = z.discriminatedUnion('type', [

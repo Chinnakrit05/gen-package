@@ -12,7 +12,8 @@ import { ShapeBooleanIcon } from './components/editor-v2/ShapeBooleanIcon'
 import { ShapeEdgeIcon } from './components/editor-v2/ShapeEdgeIcon'
 import { ShapeFxIcon } from './components/editor-v2/ShapeFxIcon'
 import { ShapeOutlineIcon } from './components/editor-v2/ShapeOutlineIcon'
-import { OUTLINE_WIDTH_RANGE, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
+import { ShapePatternIcon } from './components/editor-v2/ShapePatternIcon'
+import { OUTLINE_WIDTH_RANGE, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
 import { ColorDotPicker, EditorColorPanel } from './components/editor-v2/EditorColorPanel'
@@ -1129,6 +1130,9 @@ function V2FxPreview({ base, fx }: { base: TextEl; fx: TextFx | undefined }) {
 // ชื่อเต็มยังอยู่ใน title/aria-label (ผู้ใช้แจ้ง 7 ธ.ค. 2026)
 const V2_TILE_EN: Record<string, string> = { double: 'Double line', long: '3D shadow', 'foil-rose': 'Rose gold' }
 
+const PATTERN_LABELS: Record<ShapePatternKind | 'none', { th: string; en: string }> = {
+  none: { th: 'ไม่มี', en: 'None' }, dots: { th: 'จุด', en: 'Dots' }, stripes: { th: 'ริ้ว', en: 'Stripes' }, grid: { th: 'ตาราง', en: 'Grid' }, checker: { th: 'หมากรุก', en: 'Checker' },
+}
 const EDGE_LABELS: Record<ShapeEdgeKind | 'none', { th: string; en: string }> = {
   none: { th: 'ไม่มี', en: 'None' },
   scallop: { th: 'ลอน', en: 'Scallop' },
@@ -1255,6 +1259,18 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
     })
   const setOutline = (v: Partial<ShapeOutline>) =>
     patch((d) => ((d.type === 'shape' || d.type === 'path') && d.outline ? { ...d, outline: { ...d.outline, ...v } } : d))
+  // ลายพื้น — รูปทรงที่ไม่ใช่เส้น / path ปิด ชิ้นเดียว ไม่ใช่รูเจาะ (ผู้ใช้ขอ 9 ธ.ค. 2026; ข้อ 5)
+  const patShape = selected && ((selected.type === 'shape' && selected.shape !== 'line') || (selected.type === 'path' && selected.closed)) && !isCutout(selected) ? selected : null
+  const choosePattern = (k: ShapePatternKind | null) =>
+    patch((d) => {
+      if (!((d.type === 'shape' && d.shape !== 'line') || (d.type === 'path' && d.closed))) return d
+      if (!k) { const { pattern: _p, ...rest } = d; return rest as Deco }
+      if (d.pattern?.kind === k) return d
+      const color = d.pattern?.color ?? patternDefaultColor(d.grad ? d.grad.from : d.fill)
+      return { ...d, pattern: { kind: k, color, size: d.pattern?.size ?? PATTERN_DEFAULT_SIZE, angle: patternDefaultAngle(k) } }
+    })
+  const setPattern = (v: Partial<ShapePattern>) =>
+    patch((d) => ((d.type === 'shape' || d.type === 'path') && d.pattern ? { ...d, pattern: { ...d.pattern, ...v } } : d))
   const setEdge = (v: Partial<ShapeEdge>) =>
     patch((d) => (d.type === 'shape' && d.edge ? { ...d, edge: { ...d.edge, ...v } } : d))
   const pickFinish = (id: FinishKind) => patch((d) => ({ ...d, finish: d.finish === id ? undefined : id }))
@@ -1395,6 +1411,31 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
                 onChange={(v) => setOutline({ width2: Math.round(v * 10) / 10 })} />
             </>}
             {fxShape.finish && <p className="hint v2-ts-note v2-ts-warn">{t('ชิ้นนี้ตั้งงานพิมพ์พิเศษไว้ — ขอบนอกจะไม่แสดงจนกว่าจะเอางานพิมพ์พิเศษออก', 'This item has a print finish — the outline is hidden until the finish is removed')}</p>}
+          </>}
+        </>}
+        {patShape && <>
+          <h4>{t('ลายพื้น', 'Pattern')}</h4>
+          <div className="v2-ts-grid" role="radiogroup" aria-label={t('ลายพื้น', 'Pattern')}>
+            {([null, ...SHAPE_PATTERN_KINDS] as (ShapePatternKind | null)[]).map((k) => {
+              const l = PATTERN_LABELS[k ?? 'none']
+              return (
+                <button key={k ?? 'none'} type="button" role="radio" aria-checked={(patShape.pattern?.kind ?? null) === k} disabled={disabled}
+                  title={t(l.th, l.en)} aria-label={t(l.th, l.en)} onClick={() => choosePattern(k)}>
+                  <ShapePatternIcon kind={k} />
+                  <span aria-hidden="true">{t(l.th, l.en)}</span>
+                </button>
+              )
+            })}
+          </div>
+          {patShape.pattern && <>
+            <div className="v2-ts-row">
+              <span>{t('สีลาย', 'Pattern color')}</span>
+              <V2ColorDot label={t('สีลาย', 'Pattern color')} disabled={disabled} value={patShape.pattern.color} onChange={(hex) => setPattern({ color: hex })} />
+            </div>
+            <V2Slider label={t('ขนาดลาย', 'Scale')} value={patShape.pattern.size} min={PATTERN_SIZE_RANGE[0]} max={PATTERN_SIZE_RANGE[1]} step={0.5} unit={t(' มม.', ' mm')} disabled={disabled}
+              onChange={(v) => setPattern({ size: Math.round(v * 10) / 10 })} />
+            <V2Slider label={t('มุมลาย', 'Angle')} value={patShape.pattern.angle} min={PATTERN_ANGLE_RANGE[0]} max={PATTERN_ANGLE_RANGE[1]} unit="°" zeroMark disabled={disabled}
+              onChange={(v) => setPattern({ angle: Math.round(v) })} />
           </>}
         </>}
         {cutShape && <>

@@ -114,6 +114,7 @@ export function proofDeco(d: Deco): Deco {
         ...(d.grad ? { grad: proofGrad(d.grad) } : {}),
         // สีเงา: ค่าที่ไม่ได้เก็บใช้ค่าเริ่มต้นของชนิด; '' = ตามสีชิ้น (ซึ่งแปลงแล้ว) คงไว้
         ...(d.fx ? { fx: { ...d.fx, color: (() => { const c = d.fx.color ?? SHAPE_FX_DEFAULTS[d.fx.kind].color; return c ? proofHex(c) : c })() } } : {}),
+        ...(d.pattern ? { pattern: { ...d.pattern, color: proofHex(d.pattern.color) } } : {}),
         ...(d.outline ? { outline: { ...d.outline, color: proofHex(d.outline.color), ...(d.outline.color2 ? { color2: proofHex(d.outline.color2) } : {}) } } : {}),
       }
     case 'nutrition':

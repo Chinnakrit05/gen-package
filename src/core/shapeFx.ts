@@ -138,3 +138,58 @@ export function outlineRings(e: { outline?: ShapeOutline; finish?: string }): Ou
 
 // ระยะที่ขอบนอกยื่นพ้นตัวชิ้น (มม.) — เงาคิดจากขอบนอกสุด
 export const outlineExtent = (e: { outline?: ShapeOutline; finish?: string }): number => outlineRings(e)[0]?.extent ?? 0
+
+// ---- ลายพื้นในรูปทรง (ผู้ใช้ขอ 9 ธ.ค. 2026; ข้อ 5 ของตารางสไตล์รูปทรง) ----
+// ลายซ้ำสีเดียววางทับสีพื้น/ไล่สีของชิ้น ใต้เส้นขอบ ตัดตามรูปทรง; ขนาด = ระยะซ้ำ มม. หมุนได้ ยึดมุมซ้ายบนของกรอบชิ้น (เลื่อน/หมุนไปกับชิ้น)
+// รูปทรงของแผ่นลาย (tile) มาจาก `patternTile` ชุดเดียว — SVG `<pattern>` และ canvas createPattern วาดจากข้อมูลนี้
+export type ShapePatternKind = 'dots' | 'stripes' | 'grid' | 'checker'
+export const SHAPE_PATTERN_KINDS: ShapePatternKind[] = ['dots', 'stripes', 'grid', 'checker']
+export interface ShapePattern {
+  kind: ShapePatternKind
+  color: string
+  size: number // ระยะซ้ำ มม.
+  angle: number // องศา
+}
+export const PATTERN_SIZE_RANGE = [2, 40] as const
+export const PATTERN_ANGLE_RANGE = [-90, 90] as const
+export const PATTERN_DEFAULT_SIZE = 6
+export const patternDefaultAngle = (kind: ShapePatternKind): number => (kind === 'stripes' ? 45 : 0)
+
+export function parseShapePattern(raw: unknown): ShapePattern | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const o = raw as Record<string, unknown>
+  if (!SHAPE_PATTERN_KINDS.includes(o.kind as ShapePatternKind) || typeof o.color !== 'string' || !HEX.test(o.color)) return undefined
+  const num = (v: unknown, [lo, hi]: readonly [number, number], dflt: number) =>
+    Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v) * 10) / 10)) : dflt
+  const kind = o.kind as ShapePatternKind
+  return { kind, color: o.color, size: num(o.size, PATTERN_SIZE_RANGE, PATTERN_DEFAULT_SIZE), angle: num(o.angle, PATTERN_ANGLE_RANGE, patternDefaultAngle(kind)) }
+}
+
+export interface PatternTile {
+  w: number
+  h: number
+  rects: [number, number, number, number][] // x, y, w, h (มม. ในแผ่นลาย)
+  circles: [number, number, number][] // cx, cy, r
+}
+
+export function patternTile(p: Pick<ShapePattern, 'kind' | 'size'>): PatternTile {
+  const s = p.size
+  switch (p.kind) {
+    case 'dots': return { w: s, h: s, rects: [], circles: [[s / 2, s / 2, s * 0.2]] }
+    case 'stripes': return { w: s, h: s, rects: [[0, 0, s, s * 0.4]], circles: [] }
+    case 'grid': {
+      const t = Math.max(0.2, s * 0.1)
+      return { w: s, h: s, rects: [[0, 0, s, t], [0, 0, t, s]], circles: [] }
+    }
+    case 'checker': return { w: 2 * s, h: 2 * s, rects: [[0, 0, s, s], [s, s, s, s]], circles: [] }
+  }
+}
+
+// สีลายเริ่มต้น: ตัดกับสีพื้นของชิ้น (พื้นเข้ม = ขาว, พื้นสว่าง/ไม่มีพื้น = ink)
+export function patternDefaultColor(fill: string | undefined): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(fill ?? '')
+  if (!m) return '#154049'
+  const n = parseInt(m[1], 16)
+  const luma = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255
+  return luma < 0.55 ? '#ffffff' : '#154049'
+}

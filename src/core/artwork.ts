@@ -2,7 +2,7 @@ import type { Dieline, Vec2 } from './types'
 import { LETTER_SPACING_RANGE, TEXT_STRETCH_RANGE, TEXT_GRAD_PAINT, parseTextFx, textFxPlan, type TextFx, type TextPaint } from './textFx'
 export { TEXT_STROKE_MUL } from './textFx'
 import { finishDef, isFinishKind, printsCmyk, type FinishKind } from './finish'
-import { outlineExtent, outlineRings, parseShapeFx, parseShapeOutline, resolveShapeFx, shapeFxOffset, shapeFxReach, type ResolvedShapeFx, type ShapeFx, type ShapeOutline } from './shapeFx'
+import { outlineExtent, outlineRings, parseShapeFx, parseShapeOutline, parseShapePattern, patternTile, type ShapePattern, resolveShapeFx, shapeFxOffset, shapeFxReach, type ResolvedShapeFx, type ShapeFx, type ShapeOutline } from './shapeFx'
 import { EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, edgeDepthMm, edgeRing, ringPerimeter, type ShapeEdge, type ShapeEdgeKind } from './shapeEdge'
 
 export interface ArtworkPanelAnchor {
@@ -350,6 +350,7 @@ export interface ShapeEl extends BaseEl {
   cutout?: boolean // เจาะทะลุเป็นหน้าต่าง/รู (ไม่ใช่ line) — ไม่พิมพ์หมึก, cutouts.ts, PROJECT_FILE_VERSION 36
   fx?: ShapeFx // เงา/เรืองแสง (shapeFx.ts) — PROJECT_FILE_VERSION 38
   outline?: ShapeOutline // ขอบนอกแบบสติกเกอร์ หนึ่ง/สองชั้น (shapeFx.ts) — PROJECT_FILE_VERSION 39
+  pattern?: ShapePattern // ลายพื้นซ้ำทับสีพื้น ใต้เส้นขอบ (shapeFx.ts; ไม่ใช่ line) — PROJECT_FILE_VERSION 40
 }
 
 // จุดยอดรูปทรงหลายเหลี่ยม/สามเหลี่ยม/ดาว ในกรอบ w×h กึ่งกลางที่ (0,0) — ใช้ร่วมทุก path
@@ -549,6 +550,7 @@ export interface PathEl extends BaseEl {
   cutout?: boolean // เจาะทะลุ (เฉพาะ path ปิด) — ดู ShapeEl.cutout
   fx?: ShapeFx // เงา/เรืองแสง — ดู ShapeEl.fx
   outline?: ShapeOutline // ขอบนอกแบบสติกเกอร์ — ดู ShapeEl.outline
+  pattern?: ShapePattern // ลายพื้น (เฉพาะ path ปิด) — ดู ShapeEl.pattern
 }
 
 /** ชิ้นที่ตั้งเป็นรูเจาะ/หน้าต่าง (รูปทรงที่ไม่ใช่เส้น หรือ path ปิด) — เป็นเส้นตัด ไม่พิมพ์หมึก (cutouts.ts) */
@@ -2032,7 +2034,8 @@ function silhouette<T extends ShapeEl | PathEl>(e: T, color: string, extent = 0)
   const stroked = e.stroke !== 'none' && e.strokeW > 0
   const base = stroked ? e.strokeW : 0
   return {
-    ...e, fill: filled ? color : 'none', grad: undefined, fx: undefined, outline: undefined,
+    // ลายพื้นบนชิ้นที่ไม่มีสีพื้น = ช่องว่างระหว่างลายโปร่ง → เงา/ขอบนอกคิดจากเส้นขอบเหมือนชิ้นไม่มีพื้น (ไม่โผล่ผ่านช่องลาย)
+    ...e, fill: filled ? color : 'none', grad: undefined, fx: undefined, outline: undefined, pattern: undefined,
     stroke: stroked || extent > 0 ? color : 'none', strokeW: base + 2 * extent, ...(extent > 0 ? { dash: undefined } : {}),
   }
 }
@@ -2049,6 +2052,62 @@ export function shapeOutlineSVG(e: ShapeEl | PathEl): string {
 }
 /** ชั้นใต้ตัวชิ้น: เงา/เรืองแสง แล้วขอบนอก — blueprint วางสตริงนี้ใต้ตัวชิ้นที่วาดเอง */
 export const shapeUnderSVG = (e: ShapeEl | PathEl): string => shapeFxSVG(e) + shapeOutlineSVG(e)
+// ---- ลายพื้นในรูปทรง (shapeFx.ts) ----
+/** ชิ้นที่วาดลายพื้น: รูปทรงที่ไม่ใช่เส้น / path ปิด และไม่ใช่รูเจาะ */
+export const hasPattern = (e: ShapeEl | PathEl): e is (ShapeEl | PathEl) & { pattern: ShapePattern } =>
+  !!e.pattern && (e.type === 'shape' ? e.shape !== 'line' : e.closed) && !e.cutout
+export const shapePatternId = (id: string) => `spat-${id}`
+/** `<pattern>` ของลายพื้น ยึดมุมซ้ายบนกรอบชิ้น (พิกัดแผ่น) — ใช้ร่วมไฟล์ SVG / blueprint / ไอคอน */
+export function shapePatternDefSVG(id: string, p: ShapePattern, x: number, y: number): string {
+  const tile = patternTile(p)
+  const tr = `translate(${fmt(x)} ${fmt(y)})${p.angle ? ` rotate(${fmt(p.angle)})` : ''}`
+  return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${fmt(tile.w)}" height="${fmt(tile.h)}" patternTransform="${tr}">` +
+    tile.rects.map(([rx, ry, rw, rh]) => `<rect x="${fmt(rx)}" y="${fmt(ry)}" width="${fmt(rw)}" height="${fmt(rh)}" fill="${p.color}"/>`).join('') +
+    tile.circles.map(([cx, cy, r]) => `<circle cx="${fmt(cx)}" cy="${fmt(cy)}" r="${fmt(r)}" fill="${p.color}"/>`).join('') +
+    '</pattern>'
+}
+// ชั้น สีพื้น → ลาย → เส้นขอบ (ลายไม่ทับครึ่งในของเส้นขอบ)
+function patternedSVG<T extends ShapeEl | PathEl>(e: T & { pattern: ShapePattern }, rot: string, draw: (el: T) => string): string {
+  const base = { ...e, pattern: undefined } as T
+  const id = shapePatternId(e.id)
+  const stroked = e.stroke !== 'none' && e.strokeW > 0
+  return `<g${rot}><defs>${shapePatternDefSVG(id, e.pattern, e.x, e.y)}</defs>` +
+    draw({ ...base, stroke: 'none' }) +
+    draw({ ...base, fill: `url(#${id})`, grad: undefined, stroke: 'none' }) +
+    (stroked ? draw({ ...base, fill: 'none', grad: undefined }) : '') + '</g>'
+}
+// ลายลง canvas: แผ่นลายความละเอียดตามสเกลจริงของ ctx (≤ 48 px/มม.) → CanvasPattern ที่แปลงกลับเป็นหน่วยของ ctx
+// ยึดมุมซ้ายบนของกรอบชิ้น (ox, oy ในพิกัดท้องถิ่นที่ ctx ถูกย้ายไปกึ่งกลาง+หมุนแล้ว)
+function canvasShapePattern(ctx: CanvasRenderingContext2D, p: ShapePattern, s: number, ox: number, oy: number): CanvasPattern | null {
+  if (typeof document === 'undefined') return null
+  const tile = patternTile(p)
+  const m = ctx.getTransform()
+  const dev = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1
+  const r = Math.min(48, Math.max(2, s * dev))
+  const tw = Math.max(2, Math.round(tile.w * r))
+  const th = Math.max(2, Math.round(tile.h * r))
+  const c = document.createElement('canvas')
+  c.width = tw
+  c.height = th
+  const g = c.getContext('2d')
+  if (!g) return null
+  g.scale(tw / tile.w, th / tile.h)
+  g.fillStyle = p.color
+  for (const [rx, ry, rw, rh] of tile.rects) g.fillRect(rx, ry, rw, rh)
+  for (const [cx, cy, rr] of tile.circles) { g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.fill() }
+  const pat = ctx.createPattern(c, 'repeat')
+  if (!pat) return null
+  pat.setTransform(new DOMMatrix().translate(ox, oy).rotate(p.angle).scale((tile.w * s) / tw, (tile.h * s) / th))
+  return pat
+}
+function drawPatterned2D<T extends ShapeEl | PathEl>(ctx: CanvasRenderingContext2D, e: T & { pattern: ShapePattern }, s: number, body: (el: T, paint?: CanvasPattern) => void) {
+  const base = { ...e, pattern: undefined } as T
+  body({ ...base, stroke: 'none' })
+  const pat = canvasShapePattern(ctx, e.pattern, s, (-e.w / 2) * s, (-e.h / 2) * s)
+  if (pat) body({ ...base, stroke: 'none', grad: undefined, fill: '#000000' }, pat)
+  if (e.stroke !== 'none' && e.strokeW > 0) body({ ...base, fill: 'none', grad: undefined })
+}
+
 const hasUnder = (e: ShapeEl | PathEl) => !!resolveShapeFx(e) || outlineRings(e).length > 0
 export const shapeFxFilterId = (id: string) => `sfx-${id}`
 // ชั้นเงาใต้ชิ้น (พิกัดแผ่น ไม่รวมการหมุน — ผู้เรียกครอบ rotate ไว้) — ใช้ร่วม blueprint และไฟล์ SVG
@@ -2073,6 +2132,7 @@ export function shapeFxSVG(e: ShapeEl | PathEl, fx: ResolvedShapeFx | null = res
 
 export function shapeSVG(e: ShapeEl, rot: string): string {
   if (hasUnder(e)) return `<g${rot}>${shapeUnderSVG(e)}${shapeSVG({ ...e, fx: undefined, outline: undefined }, '')}</g>`
+  if (hasPattern(e)) return patternedSVG(e, rot, (el: ShapeEl) => shapeSVG(el, ''))
   const dash = dashAttr(e)
   const stroke =
     e.stroke !== 'none' && e.strokeW > 0 ? ` stroke="${e.stroke}" stroke-width="${e.strokeW}"${dash}` : ''
@@ -2142,9 +2202,10 @@ export function drawShape2D(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number
   const paint = (el: ShapeEl) => drawShapeBody(ctx, el, s)
   drawShapeFx2D(ctx, e, s, paint)
   drawOutline2D(ctx, e, paint)
-  drawShapeBody(ctx, e, s)
+  if (hasPattern(e)) drawPatterned2D(ctx, e, s, (el: ShapeEl, pat) => drawShapeBody(ctx, el, s, pat))
+  else drawShapeBody(ctx, e, s)
 }
-function drawShapeBody(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number) {
+function drawShapeBody(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number, paint?: CanvasPattern) {
   const hw = (e.w / 2) * s
   const hh = (e.h / 2) * s
   if (e.shape === 'line') {
@@ -2179,9 +2240,9 @@ function drawShapeBody(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number) {
     ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2)
   }
   else ctx.rect(-hw, -hh, hw * 2, hh * 2)
-  const grad = shapeGradient(ctx, e, hw, hh)
-  if (grad || e.fill !== 'none') {
-    ctx.fillStyle = grad ?? e.fill
+  const grad = paint ? null : shapeGradient(ctx, e, hw, hh)
+  if (paint || grad || e.fill !== 'none') {
+    ctx.fillStyle = paint ?? grad ?? e.fill
     ctx.fill()
   }
   if (e.stroke !== 'none' && e.strokeW > 0) {
@@ -2289,6 +2350,7 @@ export const pathAbsMap = (e: PathEl) => (nx: number, ny: number): [number, numb
 
 export function pathSVG(e: PathEl, rot: string): string {
   if (hasUnder(e)) return `<g${rot}>${shapeUnderSVG(e)}${pathSVG({ ...e, fx: undefined, outline: undefined }, '')}</g>`
+  if (hasPattern(e)) return patternedSVG(e, rot, (el: PathEl) => pathSVG(el, ''))
   const d = pathDataString(e, pathAbsMap(e))
   if (!d) return ''
   const defs = e.grad && e.closed ? `<defs>${gradientSVGString(e)}</defs>` : ''
@@ -2307,9 +2369,10 @@ export function drawPath2D(ctx: CanvasRenderingContext2D, e: PathEl, s: number) 
   const paint = (el: PathEl) => drawPathBody(ctx, el, s)
   drawShapeFx2D(ctx, e, s, paint)
   drawOutline2D(ctx, e, paint)
-  drawPathBody(ctx, e, s)
+  if (hasPattern(e)) drawPatterned2D(ctx, e, s, (el: PathEl, pat) => drawPathBody(ctx, el, s, pat))
+  else drawPathBody(ctx, e, s)
 }
-function drawPathBody(ctx: CanvasRenderingContext2D, e: PathEl, s: number) {
+function drawPathBody(ctx: CanvasRenderingContext2D, e: PathEl, s: number, paint?: CanvasPattern) {
   const mx = (nx: number) => (nx * e.w - e.w / 2) * s
   const my = (ny: number) => (ny * e.h - e.h / 2) * s
   const ring = (a: PathAnchor[], closed: boolean) => {
@@ -2339,9 +2402,9 @@ function drawPathBody(ctx: CanvasRenderingContext2D, e: PathEl, s: number) {
   ring(e.anchors, e.closed)
   const multi = e.closed && !!e.subpaths?.length
   if (multi) for (const r of e.subpaths!) ring(r, true)
-  const grad = shapeGradient(ctx, e, (e.w / 2) * s, (e.h / 2) * s)
-  if (e.closed && (grad || e.fill !== 'none')) {
-    ctx.fillStyle = grad ?? e.fill
+  const grad = paint ? null : shapeGradient(ctx, e, (e.w / 2) * s, (e.h / 2) * s)
+  if (e.closed && (paint || grad || e.fill !== 'none')) {
+    ctx.fillStyle = paint ?? grad ?? e.fill
     if (multi) ctx.fill('evenodd')
     else ctx.fill()
   }
@@ -2978,6 +3041,7 @@ export function parseDeco(v: unknown): Deco | null {
     const cutout = shape !== 'line' && o.cutout === true
     const fx = parseShapeFx(o.fx)
     const outline = parseShapeOutline(o.outline)
+    const pattern = shape !== 'line' ? parseShapePattern(o.pattern) : undefined
     return {
       id,
       type: 'shape',
@@ -2995,6 +3059,7 @@ export function parseDeco(v: unknown): Deco | null {
       ...(cutout ? { cutout: true } : {}),
       ...(fx ? { fx } : {}),
       ...(outline ? { outline } : {}),
+      ...(pattern ? { pattern } : {}),
       ...base,
     }
   }
@@ -3048,6 +3113,7 @@ export function parseDeco(v: unknown): Deco | null {
       ...(o.closed === true && o.cutout === true ? { cutout: true } : {}),
       ...(parseShapeFx(o.fx) ? { fx: parseShapeFx(o.fx) } : {}),
       ...(parseShapeOutline(o.outline) ? { outline: parseShapeOutline(o.outline) } : {}),
+      ...(o.closed === true && parseShapePattern(o.pattern) ? { pattern: parseShapePattern(o.pattern) } : {}),
       ...base,
     }
   }

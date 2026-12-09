@@ -89,3 +89,35 @@ describe('ขอบนอกแบบสติกเกอร์', () => {
     expect(pal.colors.map((c) => c.hex.toLowerCase())).toContain('#abcdef')
   })
 })
+
+describe('ลายพื้นในรูปทรง', () => {
+  it('parse ตัดค่าเข้าช่วง + แผ่นลายต่อชนิด', async () => {
+    const { parseShapePattern, patternTile, patternDefaultColor } = await import('./shapeFx')
+    expect(parseShapePattern({ kind: 'dots', color: '#ffffff', size: 100, angle: 200 })).toEqual({ kind: 'dots', color: '#ffffff', size: 40, angle: 90 })
+    expect(parseShapePattern({ kind: 'stripes', color: '#000000' })).toEqual({ kind: 'stripes', color: '#000000', size: 6, angle: 45 })
+    expect(parseShapePattern({ kind: 'waves', color: '#000000' })).toBeUndefined()
+    expect(patternTile({ kind: 'checker', size: 5 })).toMatchObject({ w: 10, h: 10 })
+    expect(patternTile({ kind: 'dots', size: 5 }).circles).toEqual([[2.5, 2.5, 1]])
+    expect(patternDefaultColor('#111111')).toBe('#ffffff')
+    expect(patternDefaultColor('#f5f5f5')).toBe('#154049')
+    // เส้นตรงไม่มีลายพื้น
+    expect((parseDeco({ ...rect({ shape: 'line' }), pattern: { kind: 'dots', color: '#ffffff', size: 4, angle: 0 } }) as ShapeEl).pattern).toBeUndefined()
+  })
+
+  it('SVG: สีพื้น → ลาย (pattern ยึดมุมกรอบ) → เส้นขอบ; ชุดสีมีสีลาย', () => {
+    const svg = shapeSVG(rect({ stroke: '#0000ff', strokeW: 1, pattern: { kind: 'stripes', color: '#00ff00', size: 4, angle: 30 } }), '')
+    expect(svg).toContain('<pattern id="spat-r1" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="translate(10 20) rotate(30)">')
+    const fill = svg.indexOf('fill="#ff0000"')
+    const pat = svg.indexOf('fill="url(#spat-r1)"')
+    const stroke = svg.indexOf('stroke="#0000ff"')
+    expect(fill).toBeGreaterThan(0)
+    expect(pat).toBeGreaterThan(fill)
+    expect(stroke).toBeGreaterThan(pat)
+    // ชั้นพื้นและลายไม่มีเส้นขอบ (ลายไม่ทับครึ่งในของเส้น)
+    expect(svg.slice(0, stroke).includes('stroke=')).toBe(false)
+    // รูเจาะไม่วาดลาย
+    expect(shapeSVG(rect({ cutout: true, pattern: { kind: 'dots', color: '#00ff00', size: 4, angle: 0 } }), '')).not.toContain('<pattern')
+    const pal = designPalette({ decos: [rect({ pattern: { kind: 'grid', color: '#123abc', size: 4, angle: 0 } })], fillColor: null })
+    expect(pal.colors.map((c) => c.hex.toLowerCase())).toContain('#123abc')
+  })
+})
