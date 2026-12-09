@@ -1079,11 +1079,16 @@ function V2Slider({ label, value, min, max, step = 1, unit = '%', disabled, onCh
   const clamp = (v: number) => Math.min(max, Math.max(min, v))
   const { shown, push, commit } = useSmoothSlider(value, onChange)
   const release = { onPointerUp: commit, onKeyUp: commit, onBlur: commit }
+  // แถบเติมสีบนราง (รางบาง 4 + ปุ่ม 12 แบบแถบความทึบแสง — ผู้ใช้ขอ 9 ธ.ค. 2026): ช่วงคร่อม 0 เติมจาก 0 ถึงค่า ไม่งั้นเติมจากซ้าย
+  const pct = (v: number) => `${((Math.min(max, Math.max(min, v)) - min) / (max - min || 1)) * 100}%`
+  const from = zeroMark && min < 0 && max > 0 ? Math.min(0, shown) : min
+  const to = zeroMark && min < 0 && max > 0 ? Math.max(0, shown) : shown
+  const fill = { '--from': pct(from), '--to': pct(to) } as CSSProperties
   if (compact) {
     return (
       <div className="v2-ts-xy">
         <span>{label}</span>
-        <input type="range" min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
+        <input type="range" style={fill} min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
           onChange={(e) => push(Number(e.target.value))} {...release} />
         <input type="number" min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
           onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onChange(clamp(v)) }} />
@@ -1095,12 +1100,12 @@ function V2Slider({ label, value, min, max, step = 1, unit = '%', disabled, onCh
       <div><b>{label}</b><span>{unit ? `${shown} ${unit}` : shown}</span></div>
       {zeroMark && min < 0 && max > 0 ? (
         <div className="v2-ts-zero-track" style={{ '--zero': (0 - min) / (max - min) } as CSSProperties}>
-          <input type="range" min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
+          <input type="range" style={fill} min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
             onChange={(e) => { const v = Number(e.target.value); push(Math.abs(v) <= (max - min) * 0.02 ? 0 : v) }} {...release} />
           <span className="v2-ts-zero" aria-hidden="true"><i />0</span>
         </div>
       ) : (
-        <input type="range" min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
+        <input type="range" style={fill} min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={label}
           onChange={(e) => push(Number(e.target.value))} {...release} />
       )}
     </div>
