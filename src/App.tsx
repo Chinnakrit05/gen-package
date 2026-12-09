@@ -1258,7 +1258,7 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
       {selection.length > 0 && !selected && tab === 'print' && <p className="hint">{t('งานพิมพ์พิเศษตั้งทีละชิ้น — เลือกชิ้นเดียว', 'Print finishes are set one item at a time — select a single item')}</p>}
       {shapeSel && tab === 'style' && <>
         <h4>{t('การรวมรูปร่าง', 'Combine shapes')}</h4>
-        <div className="v2-ts-grid v2-bool-grid" role="group" aria-label={t('การรวมรูปร่าง', 'Combine shapes')}>
+        <div className="v2-ts-grid" role="group" aria-label={t('การรวมรูปร่าง', 'Combine shapes')}>
           {SHAPE_BOOLEAN_OPS.map((op) => {
             const l = BOOLEAN_LABELS[op]
             return (
@@ -1274,7 +1274,7 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
           : t('เลือกรูปร่างตั้งแต่ 2 ชิ้นขึ้นไป (Shift+คลิก หรือลากคลุม) แล้วกดคำสั่ง', 'Select 2 or more shapes (Shift+click or drag a box), then pick a command')}</p>
         {edgeShape && <>
           <h4>{t('ขอบตรา', 'Badge edge')}</h4>
-          <div className="v2-ts-grid v2-bool-grid" role="radiogroup" aria-label={t('ขอบตรา', 'Badge edge')}>
+          <div className="v2-ts-grid" role="radiogroup" aria-label={t('ขอบตรา', 'Badge edge')}>
             {([null, ...SHAPE_EDGE_KINDS] as (ShapeEdgeKind | null)[]).map((k) => {
               const l = EDGE_LABELS[k ?? 'none']
               return (
@@ -1295,7 +1295,7 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
         </>}
         {fxShape && <>
           <h4>{t('เงาและแสง', 'Shadow & glow')}</h4>
-          <div className="v2-ts-grid v2-bool-grid v2-fx3-grid" role="radiogroup" aria-label={t('เงาและแสง', 'Shadow & glow')}>
+          <div className="v2-ts-grid" role="radiogroup" aria-label={t('เงาและแสง', 'Shadow & glow')}>
             {([null, ...SHAPE_FX_KINDS] as (ShapeFxKind | null)[]).map((k) => {
               const l = k === 'drop' ? { th: 'เงา', en: 'Shadow' } : k === 'glow' ? { th: 'เรืองแสง', en: 'Glow' } : { th: 'ไม่มี', en: 'None' }
               return (
@@ -1340,7 +1340,7 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
         </>}
         {cutShape && <>
           <h4>{t('ไดคัท', 'Die cut')}</h4>
-          <div className="v2-ts-grid v2-bool-grid" role="radiogroup" aria-label={t('ไดคัท', 'Die cut')}>
+          <div className="v2-ts-grid" role="radiogroup" aria-label={t('ไดคัท', 'Die cut')}>
             {([false, true] as const).map((on) => {
               const l = on ? { th: 'เจาะทะลุ', en: 'Cut out', tipTh: 'ตัดรูปทรงนี้ทะลุวัสดุ เป็นหน้าต่าง/รูเจาะ (เส้นตัดในไฟล์ผลิต)', tipEn: 'Cut this shape through the board as a window (a cut line in the print file)' }
                 : { th: 'พิมพ์', en: 'Print', tipTh: 'พิมพ์รูปทรงนี้เป็นลายตามปกติ', tipEn: 'Print this shape as artwork' }
