@@ -14,6 +14,7 @@ import { ShapeFxIcon } from './components/editor-v2/ShapeFxIcon'
 import { ShapeOutlineIcon } from './components/editor-v2/ShapeOutlineIcon'
 import { ShapePatternIcon } from './components/editor-v2/ShapePatternIcon'
 import { rangeFill } from './components/editor-v2/rangeFill'
+import { NutritionEditor } from './components/editor-v2/NutritionEditor'
 import { OUTLINE_WIDTH_RANGE, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
@@ -7783,6 +7784,11 @@ export default function App({
                           />
                           {t('พื้นขาว', 'White background')}
                         </label>
+                        {isV2 ? (
+                          <NutritionEditor el={selected} disabled={aiBusy}
+                            onPatch={(patch) => patchSelected((d) => (d.type === 'nutrition' ? { ...d, ...patch } : d))}
+                            onRow={patchNutriRow} onMove={moveNutriRow} onRemove={removeNutriRow} onAdd={addNutriRow} />
+                        ) : (<>
                         <label className="fld">
                           <span>{t('หนึ่งหน่วยบริโภค', 'Serving size')}</span>
                           <input
@@ -7920,6 +7926,7 @@ export default function App({
                             onBlur={(e) => patchSelected((d) => (d.type === 'nutrition' ? { ...d, footnote: e.target.value } : d))}
                           />
                         </label>
+                        </>)}
                       </>
                     )}
                     {selected.type === 'image' && selected.preset && (
