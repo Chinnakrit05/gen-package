@@ -193,6 +193,11 @@
 }
 
 /* ไอคอนหมวดทุกตัวเส้น #A8C5CC ในไฟล์เอง (สีอ่อน = ค่าเริ่มต้น ผู้ใช้ขอ 9 ธ.ค. 2026; เดิมไอคอนกล่องเป็นขาวแล้วกรองเป็นเทาเข้มกว่าตัวอื่น) */
+/* ช่อง All (ตัวอักษร) สีอ่อนเท่าไอคอนตอนยังไม่เลือก */
+.v2-model-panel .v2-model-filters button[data-model-filter='all'][aria-pressed='false'] {
+  color: #a8c5cc;
+}
+
 .v2-model-filters button[aria-pressed='true'] img {
   filter: brightness(0) invert(1);
 }

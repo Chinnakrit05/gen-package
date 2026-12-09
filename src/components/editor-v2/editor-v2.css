@@ -159,7 +159,7 @@
 .editor-v2 .v2-history-actions button { display: flex; padding: 0; border: 0; background: none; width: 24px; height: 24px; }
 .editor-v2 .v2-proof { display: flex; width: 52px; height: 40px; padding: 0; border: 0; border-radius: 20px; background: none; }
 .editor-v2 .v2-proof img { width: 100%; height: 100%; }
-.editor-v2 .v2-proof[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* เปิดอยู่ = ไอคอนพื้นเขียว (proof-active.svg) แทนกรอบ outline เดิม — ผู้ใช้ขอ 9 ธ.ค. 2026 */
 .editor-v2 .v2-toolbar { position: absolute; left: 190px; right: 52px; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 8px; box-sizing: border-box; height: 40px; padding: 0 12px; border-radius: 20px; background: var(--v2-paper); box-shadow: 0 3px 6px #15404933; }
 /* แถบเครื่องมือหลักสูง 40 ทุกแบบ (ข้อความ/รูปทรง/รูป/เลือกหลายรายการ — ผู้ใช้กำหนด 4 ธ.ค. 2026); แถวบนสุดของพื้นที่วางแบบ (ย้อน/ทำซ้ำ, ดูสีแบบพิมพ์, เครื่องมือมุมมอง) สูง 40 เท่ากัน
    — กางแถบปรับแต่ง/จอแคบมากที่ปุ่มขึ้นบรรทัดใหม่ สูงตามเนื้อหา */

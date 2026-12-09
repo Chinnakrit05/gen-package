@@ -8671,7 +8671,7 @@ export default function App({
                   canRedo: !aiBusy && redoStack.length > 0,
                 })}
                 lengthUnit={unit}
-                toolsExtra={isV2 ? <button type="button" className="v2-proof" title={t('ดูสีแบบพิมพ์ CMYK', 'Print color preview')} aria-label={t('ดูสีแบบพิมพ์ CMYK', 'Print color preview')} aria-pressed={softProof} onClick={() => setSoftProof(v => !v)}><img src={studioAssets.imgProperty1Default} alt="" /></button> : proofToggle}
+                toolsExtra={isV2 ? <button type="button" className="v2-proof" title={t('ดูสีแบบพิมพ์ CMYK', 'Print color preview')} aria-label={t('ดูสีแบบพิมพ์ CMYK', 'Print color preview')} aria-pressed={softProof} onClick={() => setSoftProof(v => !v)}><img src={softProof ? studioAssets.imgProof1Active : studioAssets.imgProperty1Default} alt="" /></button> : proofToggle}
                 lowResDpi={lowResMap}
                 fillLowDpi={fillLowDpi}
                 clearFilm={isSticker && !!mat.clear}

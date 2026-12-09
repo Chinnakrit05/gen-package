@@ -13,6 +13,8 @@ export { default as imgSectionToolbarIconUnderlineStateNormal } from '../../asse
 export { default as imgSectionToolbarIconColorStateNormal } from '../../assets/editor-v2/8849e.svg'
 export { default as imgIconButton } from '../../assets/editor-v2/f5efc.svg'
 export { default as imgProperty1Default } from '../../assets/editor-v2/e1f4c.svg'
+// ปุ่มดูสีแบบพิมพ์ตอนเปิด = พื้นเขียว + วงขาวรอบจุดสี (ดีไซน์ผู้ใช้ 9 ธ.ค. 2026)
+export { default as imgProof1Active } from '../../assets/editor-v2/proof-active.svg'
 export { default as imgIconButton1 } from '../../assets/editor-v2/26279.svg'
 export { default as imgIconButton2 } from '../../assets/editor-v2/f9a8b.svg'
 export { default as imgIconButton3 } from '../../assets/editor-v2/5c6fd.svg'
