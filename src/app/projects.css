@@ -331,12 +331,9 @@
   aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: 14px;
-  background: radial-gradient(ellipse at 50% 42%, #ffffff 0%, var(--v2-canvas) 70%);
+  /* พื้นเทาเรียบของการ์ด (ผู้ใช้ขอเอาพื้นขาวออก 9 ธ.ค. 2026) — ภาพย่อใหม่โปร่งใส */
+  background: var(--v2-canvas);
   color: var(--accent);
-}
-
-[data-theme='dark'] .project-thumb {
-  background: radial-gradient(ellipse at 50% 42%, #29434b 0%, var(--v2-canvas) 75%);
 }
 
 .project-thumb > svg {
@@ -352,6 +349,11 @@
   padding: 10px;
   object-fit: contain;
   transition: transform .2s ease;
+}
+
+/* ภาพย่อรุ่นก่อนถ่ายบนพื้นขาวทึบ — multiply ทำให้ขาวกลืนพื้นเทา (โหมดสว่าง; โหมดมืดจะทำให้ภาพมืด จึงไม่ใช้) */
+:root:not([data-theme='dark']) .project-thumb img {
+  mix-blend-mode: multiply;
 }
 
 .project-card:hover:not(:disabled) .project-thumb img {

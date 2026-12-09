@@ -208,7 +208,7 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
 - ภาพย่อ 3D ในแกลเลอรีงาน (`ProjectGallery` การ์ด): App ถ่ายงานที่เปิดอยู่หลังหยุดแก้ `THUMB_IDLE_MS` 4 วิ (ภาพย่อยังไม่ทัน `thumbIsFresh`)
   ด้วย viewer ซ่อนนอกจอ `.thumb-stage` (พับเสร็จ fold=1 ไม่มีเส้นขนาด มุมกล้องเริ่มต้น + ลายน้ำเดียวกับพรีวิว) ผ่าน prop `extra` ใน `<Canvas>` ของทั้ง 3 viewer
   → `ThumbnailCapture` รอฟอนต์/รูป + SETTLE แล้ว render พื้นโปร่งใส ตัดขอบตาม alpha (`alphaBounds`/`thumbPlacement` ใน core/thumbnail.ts)
-  วางบนพื้นขาว 480×300 → WebP (Safari → JPEG) ≤ 64 KiB; แคชเบราว์เซอร์ `ThumbnailCache` (IndexedDB `packit-thumbnails` แยกจากข้อมูลงาน,
+  วางบนพื้นโปร่งใส 480×300 → WebP มี alpha (Safari → JPEG รองพื้นเทา #f3f4f7) ≤ 64 KiB — การ์ดหน้ารายการงานพื้นเทาเรียบ `--v2-canvas` ไม่มีพื้นขาว (ผู้ใช้ขอ 9 ธ.ค. 2026; ภาพย่อเก่าที่ถ่ายบนพื้นขาวกลืนด้วย mix-blend-mode multiply ในโหมดสว่าง); แคชเบราว์เซอร์ `ThumbnailCache` (IndexedDB `packit-thumbnails` แยกจากข้อมูลงาน,
   scope 'local' / workspaceId); cloud: `PUT /api/v1/projects/:id/thumbnail` (base64 JSON, ตรวจ magic bytes) เก็บในตาราง
   `app_private.project_thumbnails` (migration `20261024000800_project_thumbnails.sql` — ในฐานข้อมูลตรง ๆ ไม่ผ่าน asset pipeline/bucket
   เพราะเขียนทับบ่อยและไม่ไหลเข้าไฟล์ผลิต; FK cascade ตาม projects) + รายการงานติด `ProjectSummary.thumbnail` {version, kind, label}

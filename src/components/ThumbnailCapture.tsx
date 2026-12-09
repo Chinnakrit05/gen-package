@@ -23,12 +23,32 @@ export interface ThumbnailShot {
 }
 
 // WebP (เล็กสุด) → JPEG ถ้า browser เข้ารหัส WebP ไม่ได้ (Safari ได้ PNG กลับมา); ลดคุณภาพจนไม่เกินเพดานของ server
+const THUMB_FLAT_BG = '#f3f4f7'
+
 export async function encodeThumbnail(canvas: HTMLCanvasElement): Promise<ThumbnailShot | null> {
   const toBlob = (type: string, q: number) =>
     new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, q))
+  // พื้นโปร่งใส (WebP มี alpha) ให้การ์ดหน้ารายการงานเห็นพื้นเทาของการ์ดเอง (ผู้ใช้ขอ 9 ธ.ค. 2026);
+  // JPEG (Safari) ไม่มี alpha → รองพื้นเทาอ่อนเท่าพื้นการ์ดโหมดสว่าง ไม่งั้นส่วนโปร่งใสกลายเป็นดำ
+  let flat: HTMLCanvasElement | null = null
+  const flatten = () => {
+    if (flat) return flat
+    flat = document.createElement('canvas')
+    flat.width = canvas.width
+    flat.height = canvas.height
+    const ctx = flat.getContext('2d')
+    if (ctx) {
+      ctx.fillStyle = THUMB_FLAT_BG
+      ctx.fillRect(0, 0, flat.width, flat.height)
+      ctx.drawImage(canvas, 0, 0)
+    }
+    return flat
+  }
   for (const type of ['image/webp', 'image/jpeg'] as const) {
     for (const q of [0.82, 0.7, 0.55, 0.4]) {
-      const blob = await toBlob(type, q)
+      const blob = type === 'image/jpeg'
+        ? await new Promise<Blob | null>((resolve) => flatten().toBlob(resolve, type, q))
+        : await toBlob(type, q)
       if (!blob || blob.type !== type) break
       if (blob.size <= THUMBNAIL_MAX_BYTES) return { blob, mimeType: type }
     }
@@ -83,8 +103,6 @@ export function ThumbnailCapture({
         out.height = THUMB_H
         const octx = out.getContext('2d')
         if (!octx) return onCapture(null)
-        octx.fillStyle = '#ffffff'
-        octx.fillRect(0, 0, THUMB_W, THUMB_H)
         octx.imageSmoothingQuality = 'high'
         const p = thumbPlacement(bounds, THUMB_W, THUMB_H)
         octx.drawImage(grab, p.sx, p.sy, p.sw, p.sh, p.dx, p.dy, p.dw, p.dh)
