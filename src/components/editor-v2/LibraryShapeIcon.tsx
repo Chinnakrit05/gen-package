@@ -1,10 +1,10 @@
 import { shapeVertices } from '../../core/artwork'
-import { BUBBLE_ASPECT, bubbleAnchors, cloudShape, heartAnchors, isCloudKind, isRibbonKind, LIBRARY_POLYGONS, ribbonShape, type BubbleKind, type CloudKind, type RibbonKind, type UnitAnchor } from '../../core/editorElements'
+import { BUBBLE_ASPECT, bubbleAnchors, cloudShape, geoShape, heartAnchors, isCloudKind, isGeoKind, isRibbonKind, LIBRARY_POLYGONS, ribbonShape, type BubbleKind, type CloudKind, type GeoKind, type RibbonKind, type UnitAnchor } from '../../core/editorElements'
 
 // ไอคอนในคลังองค์ประกอบ V2 (ผู้ใช้แจ้ง 9 ธ.ค. 2026 — เดิมภาพ Figma คนละขนาด ขอบบน/ล่างและระยะห่างไม่ตรงกัน):
 // ทุกชิ้นวาดในช่อง 50 โดยรูปจริงเต็มกรอบเดียวกัน 3..47 (44) — ขอบบน/ล่าง/ซ้าย/ขวาของทุกรูปในแถวจึงตรงกัน;
 // ใช้จุดชุดเดียวกับชิ้นที่ได้จริง (shapeVertices / editorElements) หน้าตาไอคอนจึงตรงกับสิ่งที่ใส่ลงแบบ
-export type LibraryIconKind = 'rect' | 'triangle' | 'ellipse' | 'line' | 'star' | 'polygon' | 'heart' | 'cross' | 'arrow' | 'table' | 'ribbon' | BubbleKind | RibbonKind | CloudKind
+export type LibraryIconKind = 'rect' | 'triangle' | 'ellipse' | 'line' | 'star' | 'polygon' | 'heart' | 'cross' | 'arrow' | 'table' | 'ribbon' | BubbleKind | RibbonKind | CloudKind | GeoKind
 
 const LO = 3
 const S = 44
@@ -51,8 +51,8 @@ function unitPathD(as: UnitAnchor[], box: { x: number; y: number; w: number; h: 
 export function LibraryShapeIcon({ kind, sides, flat }: { kind: LibraryIconKind; sides?: number; flat?: boolean }) {
   let body
   // ริบบิ้น/ป้ายธง: ด้านยาวเต็มช่อง กึ่งกลางอีกแกน
-  if (isRibbonKind(kind) || isCloudKind(kind)) {
-    const { anchors, aspect } = isCloudKind(kind) ? cloudShape(kind) : ribbonShape(kind)
+  if (isRibbonKind(kind) || isCloudKind(kind) || isGeoKind(kind)) {
+    const { anchors, aspect } = isCloudKind(kind) ? cloudShape(kind) : isGeoKind(kind) ? geoShape(kind) : ribbonShape(kind)
     const w = aspect >= 1 ? 1 : aspect
     const h = aspect >= 1 ? 1 / aspect : 1
     return <svg className="v2-lib-icon" width="50" height="50" viewBox="0 0 50 50" fill="currentColor" aria-hidden="true"><path d={unitPathD(anchors, { x: (1 - w) / 2, y: (1 - h) / 2, w, h })} /></svg>

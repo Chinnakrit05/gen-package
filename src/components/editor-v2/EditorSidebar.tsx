@@ -3,10 +3,10 @@ import { LibraryShapeIcon, type LibraryIconKind } from './LibraryShapeIcon'
 import { useT } from '../../i18n'
 import { gradCss, gradKind, gradWithKind, type GradientDef, type ShapeKind } from '../../core/artwork'
 import * as assets from './assets'
-import type { BubbleKind, CloudKind, RibbonKind } from '../../core/editorElements'
+import type { BubbleKind, CloudKind, GeoKind, RibbonKind } from '../../core/editorElements'
 
 export type EditorTool = 'model' | 'elements' | 'text' | 'images' | 'templates' | 'layers' | 'background' | 'color' | 'account' | 'export' | 'style'
-export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind | RibbonKind | CloudKind
+export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind | RibbonKind | CloudKind | GeoKind
 // ตัวเลือกเพิ่มของรูปทรงเรขาคณิต: หลายเหลี่ยมจำนวนด้าน/ด้านแบนอยู่บน (ผู้ใช้ขอ 9 ธ.ค. 2026)
 export type ShapeOpts = { sides?: number; flat?: boolean }
 
@@ -94,6 +94,14 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
     ['octagon', 'แปดเหลี่ยม หลายเหลี่ยม', 'Octagon polygon', 'polygon', 8, true],
     ['decagon', 'สิบเหลี่ยม หลายเหลี่ยม', 'Decagon polygon', 'polygon', 10, true],
   ]
+  // รูปร่างเรขาคณิตแบบเส้น (PathEl ผ่าน onFreeShape) ต่อท้ายตารางเดียวกับรูปทรง (ผู้ใช้ขอ 9 ธ.ค. 2026)
+  const geoPaths = ([['geo-plus', 'เครื่องหมายบวก บวก', 'Plus'], ['geo-barrel', 'ป้ายนูน', 'Barrel'], ['geo-ticket', 'ตั๋ว มุมเว้า', 'Ticket'],
+    ['geo-para', 'สี่เหลี่ยมด้านขนาน', 'Parallelogram'], ['geo-para-left', 'สี่เหลี่ยมด้านขนานกลับด้าน', 'Parallelogram (left)'],
+    ['geo-trapezoid', 'สี่เหลี่ยมคางหมู', 'Trapezoid'], ['geo-trapezoid-down', 'คางหมูกลับหัว', 'Inverted trapezoid'],
+    ['geo-u', 'ทรงยู', 'U shape'], ['geo-arch', 'ทรงโค้ง ซุ้ม', 'Arch'], ['geo-right-tri', 'สามเหลี่ยมมุมฉาก', 'Right triangle'],
+    ['geo-semicircle', 'ครึ่งวงกลม', 'Semicircle'], ['geo-quarter', 'เสี้ยววงกลม', 'Quarter circle'],
+    ['geo-quarter-ring', 'เสี้ยววงแหวน', 'Quarter ring'], ['geo-half-ring', 'ครึ่งวงแหวน', 'Half ring']] as const)
+    .filter(([, th, en]) => matches(th, en))
   const freeShapes = [['heart', 'หัวใจ', 'Heart'], ['cross', 'กากบาท', 'Cross'], ['arrow', 'ลูกศร', 'Arrow'],
     // กล่องคำพูด (ผู้ใช้ขอ 9 ธ.ค. 2026) — ค้นหา "คำพูด"/"bubble" เจอทุกแบบ
     ['bubble-square', 'กล่องคำพูดเหลี่ยม คำพูด bubble', 'Square speech bubble'], ['bubble-oval', 'กล่องคำพูดวงรี คำพูด bubble', 'Oval speech bubble'],
@@ -106,7 +114,7 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
   const nameOf = (th: string, en: string) => t(th.split(' ')[0], en.split(' ')[0])
   // รูปร่างอิสระ: ชื่อไทย = คำแรก (ที่เหลือเป็นคำค้น), อังกฤษ = ส่วนก่อนคำว่า speech/bubble ซ้ำ ไม่ตัด
   const freeName = (th: string, en: string) => t(th.split(' ')[0], en)
-  const hasGeometry = geometry && shapes.some(s => matches(s[1], s[2]))
+  const hasGeometry = geometry && (shapes.some(s => matches(s[1], s[2])) || geoPaths.length > 0)
   const hasFree = free && freeShapes.some(s => matches(s[1], s[2]))
   const hasTable = table && matches('ตาราง โภชนาการ', 'Table nutrition')
   // ริบบิ้น/ป้ายธง (ผู้ใช้เพิ่ม 6 แบบ 9 ธ.ค. 2026)
@@ -131,8 +139,9 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
         </div>
       </div>
       <div className="v2-library-scroll">
-        {hasGeometry && <ElementGroup title={t('รูปร่างเรขาคณิต', 'Geometric shapes')} count={shapes.filter(s => matches(s[1], s[2])).length} showAll={showAll}>
-          <div className="v2-shape-grid">{shapes.filter(s => matches(s[1], s[2])).map(([id, th, en, kind, sides, flat]) => <button key={id} type="button" className={`v2-shape ${id}`} title={nameOf(th, en)} aria-label={t(`เพิ่ม${nameOf(th, en)}`, `Add ${nameOf(th, en).toLowerCase()}`)} disabled={disabled} onClick={() => onShape(kind, sides ? { sides, flat } : undefined)}><LibraryShapeIcon kind={kind as LibraryIconKind} sides={sides} flat={flat} /></button>)}</div>
+        {hasGeometry && <ElementGroup title={t('รูปร่างเรขาคณิต', 'Geometric shapes')} count={shapes.filter(s => matches(s[1], s[2])).length + geoPaths.length} showAll={showAll}>
+          <div className="v2-shape-grid">{shapes.filter(s => matches(s[1], s[2])).map(([id, th, en, kind, sides, flat]) => <button key={id} type="button" className={`v2-shape ${id}`} title={nameOf(th, en)} aria-label={t(`เพิ่ม${nameOf(th, en)}`, `Add ${nameOf(th, en).toLowerCase()}`)} disabled={disabled} onClick={() => onShape(kind, sides ? { sides, flat } : undefined)}><LibraryShapeIcon kind={kind as LibraryIconKind} sides={sides} flat={flat} /></button>)}
+            {geoPaths.map(([id, th, en]) => <button key={id} type="button" className={`v2-shape ${id}`} title={t(th.split(' ')[0], en)} aria-label={t(`เพิ่ม${th.split(' ')[0]}`, `Add ${en.toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div>
         </ElementGroup>}
         {hasFree && <ElementGroup title={t('รูปร่างอิสระ', 'Free shapes')} count={freeShapes.filter(s => matches(s[1], s[2])).length} showAll={showAll}><div className="v2-shape-grid">{freeShapes.filter(s => matches(s[1], s[2])).map(([id, th, en]) => <button key={id} type="button" className={`v2-shape ${id}`} title={freeName(th, en)} aria-label={t(`เพิ่ม${freeName(th, en)}`, `Add ${freeName(th, en).toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div></ElementGroup>}
         {hasTable && <ElementGroup title={t('ตาราง', 'Tables')} count={1}><div className="v2-shape-grid"><button type="button" className="v2-shape" title={t('ตารางโภชนาการ', 'Nutrition facts')} aria-label={t('เพิ่มตารางโภชนาการ', 'Add nutrition facts')} disabled={disabled} onClick={onNutrition}><LibraryShapeIcon kind="table" /></button></div></ElementGroup>}

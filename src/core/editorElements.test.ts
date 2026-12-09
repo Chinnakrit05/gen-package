@@ -135,3 +135,19 @@ describe('เมฆในรูปร่างอิสระ', () => {
     }
   })
 })
+
+describe('รูปร่างเรขาคณิตแบบเส้น', () => {
+  it('ทุกแบบเป็น path ปิด สัดส่วนตามแบบ จุดอยู่ในกรอบหน่วยและแตะขอบทั้งสี่', async () => {
+    const { GEO_KINDS, geoShape } = await import('./editorElements')
+    const dieline = TEMPLATES[0].generate({ W: 80, D: 50, H: 120, handle: false }, getMaterial('carton-300'))
+    for (const k of GEO_KINDS) {
+      const { anchors, aspect } = geoShape(k)
+      const xs = anchors.map((a) => a.x), ys = anchors.map((a) => a.y)
+      expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([0, 1, 0, 1])
+      const el = makeLibraryShape(dieline, k)!
+      expect(el.closed).toBe(true)
+      expect(el.w / el.h).toBeCloseTo(aspect, 5)
+      expect(pathDataString(el, (nx, ny) => [el.x + nx * el.w, el.y + ny * el.h])).not.toMatch(/NaN/)
+    }
+  })
+})

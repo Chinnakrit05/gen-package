@@ -2,15 +2,15 @@ import { makePathEl, makeShapeEl, type RawAnchor } from './artwork'
 import type { Dieline } from './types'
 
 // Native paths keep these library shapes editable and supported by every existing export.
-export function makeLibraryShape(dieline: Dieline, kind: 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind | RibbonKind | CloudKind) {
+export function makeLibraryShape(dieline: Dieline, kind: 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind | RibbonKind | CloudKind | GeoKind) {
   // กรอบจัตุรัสจาก makeShapeEl (หัวใจ/กากบาท/ลูกศรสมส่วน 1:1); ริบบิ้นเป็นแถบกว้าง 2.5:1 กึ่งกลางเดิม
   const sq = makeShapeEl(dieline, 'rect')
   const box = kind === 'ribbon'
     ? { x: sq.x + sq.w / 2 - sq.w * 0.75, y: sq.y + sq.h / 2 - sq.w * 0.3, w: sq.w * 1.5, h: sq.w * 0.6 }
     : sq
-  if (isBubble(kind) || isRibbonKind(kind) || isCloudKind(kind)) {
+  if (isBubble(kind) || isRibbonKind(kind) || isCloudKind(kind) || isGeoKind(kind)) {
     // กล่องคำพูด/ริบบิ้นตามสัดส่วนของแบบ: ด้านยาวเท่ากรอบจัตุรัส กึ่งกลางเดิม — วงโค้งในแบบเป็นวงกลมจริง
-    const { anchors, aspect } = isBubble(kind) ? { anchors: bubbleAnchors(kind), aspect: BUBBLE_ASPECT } : isCloudKind(kind) ? cloudShape(kind) : ribbonShape(kind)
+    const { anchors, aspect } = isBubble(kind) ? { anchors: bubbleAnchors(kind), aspect: BUBBLE_ASPECT } : isCloudKind(kind) ? cloudShape(kind) : isGeoKind(kind) ? geoShape(kind) : ribbonShape(kind)
     const bw = aspect >= 1 ? sq.w : sq.w * aspect
     const bh = aspect >= 1 ? sq.w / aspect : sq.w
     const bx = sq.x + sq.w / 2 - bw / 2
@@ -277,6 +277,88 @@ export function cloudShape(kind: CloudKind): { anchors: UnitAnchor[]; aspect: nu
     : kind === 'cloud-long' ? flatCloud([{ x: 0.36, r: 0.26 }, { x: 0.86, r: 0.42 }, { x: 1.38, r: 0.5 }, { x: 1.86, r: 0.28 }])
     : kind === 'cloud-puff' ? flatCloud([{ x: 0.38, r: 0.32 }, { x: 0.98, r: 0.55 }])
     : flatCloud([{ x: 0.6, r: 0.6 }, { x: 1.2, r: 0.38 }])
+  const xs = raw.map((p) => p.x), ys = raw.map((p) => p.y)
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+  const W = x1 - x0, H = y1 - y0
+  return {
+    aspect: W / H,
+    anchors: raw.map((p) => ({
+      x: (p.x - x0) / W, y: (p.y - y0) / H,
+      ...(p.ix != null && p.iy != null ? { ix: (p.ix - x0) / W, iy: (p.iy - y0) / H } : {}),
+      ...(p.ox != null && p.oy != null ? { ox: (p.ox - x0) / W, oy: (p.oy - y0) / H } : {}),
+    })),
+  }
+}
+
+// ---- รูปร่างเรขาคณิตแบบเส้น (ผู้ใช้ขอ 9 ธ.ค. 2026): บวก · ป้ายนูน · ตั๋ว · สี่เหลี่ยมด้านขนาน/คางหมู · ทรงยู/โค้ง ·
+// สามเหลี่ยมมุมฉาก · ครึ่ง/เสี้ยววงกลม · เสี้ยว/ครึ่งวงแหวน — PathEl เหมือนเมฆ/ริบบิ้น (ลากจุดแก้ได้) ----
+export type GeoKind = 'geo-plus' | 'geo-barrel' | 'geo-ticket' | 'geo-para' | 'geo-para-left' | 'geo-trapezoid' | 'geo-trapezoid-down'
+  | 'geo-u' | 'geo-arch' | 'geo-right-tri' | 'geo-semicircle' | 'geo-quarter' | 'geo-quarter-ring' | 'geo-half-ring'
+export const GEO_KINDS: GeoKind[] = ['geo-plus', 'geo-barrel', 'geo-ticket', 'geo-para', 'geo-para-left', 'geo-trapezoid', 'geo-trapezoid-down',
+  'geo-u', 'geo-arch', 'geo-right-tri', 'geo-semicircle', 'geo-quarter', 'geo-quarter-ring', 'geo-half-ring']
+export const isGeoKind = (k: string): k is GeoKind => (GEO_KINDS as string[]).includes(k)
+
+// ตัวสร้างเส้นปิดจากเส้นตรง + วงโค้งวงกลม (มุมเพิ่ม = ตามเข็มบนจอ y ลง; ลด = ทวนเข็ม) แบ่งโค้งทุก 90° ตามแกน
+// → จุดสุดขอบเป็น anchor กรอบชิ้นพอดีรูป
+class UnitPathBuilder {
+  pts: UnitAnchor[] = []
+  move(x: number, y: number) { this.pts.push({ x, y }); return this }
+  line(x: number, y: number) { this.pts.push({ x, y }); return this }
+  arc(cx: number, cy: number, r: number, a0: number, a1: number) {
+    const q = Math.PI / 2
+    const cuts = [a0]
+    if (a1 > a0) for (let t = Math.ceil(a0 / q + 1e-9) * q; t < a1 - 1e-9; t += q) cuts.push(t)
+    else for (let t = Math.floor(a0 / q - 1e-9) * q; t > a1 + 1e-9; t -= q) cuts.push(t)
+    cuts.push(a1)
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const t0 = cuts[i], t1 = cuts[i + 1]
+      const h = (4 / 3) * Math.tan((t1 - t0) / 4) * r
+      const prev = this.pts[this.pts.length - 1]
+      prev.ox = cx + r * Math.cos(t0) - h * Math.sin(t0)
+      prev.oy = cy + r * Math.sin(t0) + h * Math.cos(t0)
+      const x = cx + r * Math.cos(t1), y = cy + r * Math.sin(t1)
+      this.pts.push({ x, y, ix: x + h * Math.sin(t1), iy: y - h * Math.cos(t1) })
+    }
+    return this
+  }
+  // ปิดรูป: จุดสุดท้ายซ้ำจุดแรก = รวมเป็นจุดเดียว (คงแขนเข้าของจุดสุดท้าย)
+  done(): UnitAnchor[] {
+    const p = this.pts
+    const a = p[0], b = p[p.length - 1]
+    if (p.length > 2 && Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9) {
+      p[0] = { ...a, ...(b.ix != null ? { ix: b.ix, iy: b.iy } : {}) }
+      p.pop()
+    }
+    return p
+  }
+}
+const polyPath = (ps: [number, number][]) => ps.map(([x, y]) => ({ x, y }))
+
+/** จุดของรูปร่างเรขาคณิตแบบเส้นในกรอบหน่วย [0,1]² + สัดส่วนกว้าง:สูง */
+export function geoShape(kind: GeoKind): { anchors: UnitAnchor[]; aspect: number } {
+  const P = Math.PI
+  let raw: UnitAnchor[]
+  switch (kind) {
+    case 'geo-plus': { const a = 0.32, b = 0.68; raw = polyPath([[a, 0], [b, 0], [b, a], [1, a], [1, b], [b, b], [b, 1], [a, 1], [a, b], [0, b], [0, a], [a, a]]); break }
+    case 'geo-barrel': raw = polyPath([[0, 0.08], [0.6, 0], [1.2, 0.08], [1.2, 0.82], [0.6, 0.9], [0, 0.82]]); break
+    case 'geo-ticket': {
+      const r = 0.16
+      raw = new UnitPathBuilder().move(r, 0).line(1 - r, 0).arc(1, 0, r, P, P / 2).line(1, 1 - r).arc(1, 1, r, 1.5 * P, P)
+        .line(r, 1).arc(0, 1, r, 0, -P / 2).line(0, r).arc(0, 0, r, P / 2, 0).done()
+      break
+    }
+    case 'geo-para': raw = polyPath([[0.32, 0], [1.3, 0], [0.98, 0.8], [0, 0.8]]); break
+    case 'geo-para-left': raw = polyPath([[0, 0], [0.98, 0], [1.3, 0.8], [0.32, 0.8]]); break
+    case 'geo-trapezoid': raw = polyPath([[0.3, 0], [0.9, 0], [1.2, 0.8], [0, 0.8]]); break
+    case 'geo-trapezoid-down': raw = polyPath([[0, 0], [1.2, 0], [0.92, 0.7], [0.28, 0.7]]); break
+    case 'geo-u': raw = new UnitPathBuilder().move(0, 0).line(0.8, 0).line(0.8, 0.6).arc(0.4, 0.6, 0.4, 0, P).line(0, 0).done(); break
+    case 'geo-arch': raw = new UnitPathBuilder().move(0, 1).line(0, 0.42).arc(0.42, 0.42, 0.42, P, 2 * P).line(0.84, 1).line(0, 1).done(); break
+    case 'geo-right-tri': raw = polyPath([[0, 0], [1, 1], [0, 1]]); break
+    case 'geo-semicircle': raw = new UnitPathBuilder().move(0, 0.5).arc(0.5, 0.5, 0.5, P, 2 * P).line(0, 0.5).done(); break
+    case 'geo-quarter': raw = new UnitPathBuilder().move(0, 1).arc(1, 1, 1, P, 1.5 * P).line(1, 1).line(0, 1).done(); break
+    case 'geo-quarter-ring': raw = new UnitPathBuilder().move(0, 1).arc(1, 1, 1, P, 1.5 * P).line(1, 0.45).arc(1, 1, 0.55, 1.5 * P, P).line(0, 1).done(); break
+    case 'geo-half-ring': raw = new UnitPathBuilder().move(0, 0.5).arc(0.5, 0.5, 0.5, P, 2 * P).line(0.76, 0.5).arc(0.5, 0.5, 0.26, 2 * P, P).line(0, 0.5).done(); break
+  }
   const xs = raw.map((p) => p.x), ys = raw.map((p) => p.y)
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
   const W = x1 - x0, H = y1 - y0
