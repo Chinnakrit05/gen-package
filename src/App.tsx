@@ -15,7 +15,7 @@ import { ShapeOutlineIcon } from './components/editor-v2/ShapeOutlineIcon'
 import { OUTLINE_WIDTH_RANGE, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
-import { EditorColorPanel } from './components/editor-v2/EditorColorPanel'
+import { ColorDotPicker, EditorColorPanel } from './components/editor-v2/EditorColorPanel'
 import { StrokeStyleRow, type StrokeStyleId } from './components/editor-v2/StrokeStyleRow'
 import { DEFAULT_EXPORT_DPI, EXPORT_DPI_KEY, EXPORT_DPI_MAX, EXPORT_DPI_MIN, clampExportDpi, effectiveExportDpi, exportPixels, parseExportDpi } from './core/exportDpi'
 import { ModelPanel, ModelTile, type ModelOption, type ModelTab } from './components/editor-v2/ModelPanel'
@@ -1029,13 +1029,9 @@ function hexLuma(hex: string): number {
   return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255
 }
 
+// จุดสีในแผงสไตล์ → ตัวเลือกสีชุดเดียวกับแผงสี (ไม่ใช่ input color ของเบราว์เซอร์ — ผู้ใช้ขอ 9 ธ.ค. 2026)
 function V2ColorDot({ value, label, disabled, onChange }: { value: string; label: string; disabled: boolean; onChange: (hex: string) => void }) {
-  return (
-    <label className={`v2-ts-color${disabled ? ' disabled' : ''}`} title={label}>
-      <input type="color" value={value} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.value)} />
-      <span style={{ background: value }} aria-hidden="true" />
-    </label>
-  )
+  return <ColorDotPicker value={value} label={label} disabled={disabled} onChange={onChange} />
 }
 
 // แถบเลื่อนที่ลื่นแม้งานวาดใหม่หนัก (หลักเดียวกับ SmoothRange ใน EditorToolbar): ปุ่มเลื่อน/ตัวเลขตามค่าร่างทันที

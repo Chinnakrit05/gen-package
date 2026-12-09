@@ -107,6 +107,7 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
   คลุม "กรอบทุกแผง" `panelsBBox` ทั้งแผ่นแบบรูปพื้น (ไม่ใช่ต่อแผง; ภาชนะ/ถุง = ทั้งแผ่นฉลาก) ทุกชนิดแบบ objectBoundingBox: SVG `fillGradSVGDef` (gradientTransform/patternTransform — blueprint + `fillSVGLayer` ของไฟล์),
   canvas `fillGradPaint` (ภาพกรอบหน่วยชุดเดียวกับ angular/diamond — `gradBoxT` รองรับ linear/radial ด้วย) ใน `drawFill`/`renderArtworkCanvas` base/texture ภาชนะ-ถุง;
   PDF: ไล่สีพื้นอยู่ในภาพลาย 300 dpi (renderArtworkCanvas วาดแม้ไม่มีลาย) และไม่ส่งเลเยอร์สีพื้นเวกเตอร์ทึบ; thread แบบ fillImage ทุกจุด (snapshot/sameSnap/sync/flushInto/openProject/soft-proof/designPalette/ใบสเปก)
+  ตัวเลือกสีทึบ `SolidColorBody` + การวาง/ปิดป๊อปอัป `usePopoverPlacement` (EditorColorPanel.tsx) ใช้ร่วมแผงสีและ `ColorDotPicker` = จุดสีในแผงสไตล์ (`V2ColorDot`: สีเงา/ขอบนอก/fx ข้อความ — แท็บ "สี" อย่างเดียว ไม่ใช่ input color ของเบราว์เซอร์; ผู้ใช้ขอ 9 ธ.ค. 2026);
   ป๊อปอัปเลือกสี `.v2-color-popover` portal ไปที่ body (ไม่อยู่ใต้ `.editor-v2` จึงไม่ได้ตัวแปร `--v2-*`) — โหมดมืดเขียนสีตรงใน `[data-theme='dark'] .v2-color-popover` ท้าย editor-color-panel.css (ผู้ใช้ขอ 4 ธ.ค. 2026)
 - เอฟเฟกต์ข้อความ `TextEl.fx` (`src/core/textFx.ts`, pure): drop/background/hollow/splice/double/echo/glow/long — `textFxPlan` แปลงเป็นชั้น
   (กล่องพื้นหลัง → ชั้นใต้ตัวอักษร เยื้อง/เบลอ/ทึบ → ตัวอักษร) แล้วตัววาดทุกทางวาดตามรายการเดียว: `textInnerSVG` (artwork.ts)

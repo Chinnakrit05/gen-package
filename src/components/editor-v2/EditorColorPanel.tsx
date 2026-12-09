@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Minus, Plus, X } from 'lucide-react'
 import { GRADIENT_MAX_STOPS, gradColorAt, gradCss, gradKind, gradStops, gradWithKind, gradWithStops, type GradientDef, type GradientStop } from '../../core/artwork'
@@ -153,6 +153,142 @@ const GRADIENT_STYLES = [
 
 const SUGGESTED_COLLAPSED = 20 // 4 แถว × 5 สี
 
+// วางป๊อปอัปสีใต้ปุ่มที่เปิด (ไม่ล้นจอ) + ปิดเมื่อคลิกนอก/Esc — ใช้ร่วมแผงสีและปุ่มจุดสีของแผงสไตล์
+function usePopoverPlacement(open: boolean, trigger: RefObject<HTMLElement | null>, popup: RefObject<HTMLElement | null>, close: () => void, deps: unknown[] = []) {
+  const [position, setPosition] = useState({ left: 0, top: 0 })
+  const closeRef = useRef(close)
+  closeRef.current = close
+  useLayoutEffect(() => {
+    if (!open) return
+    const place = () => {
+      const bounds = trigger.current?.getBoundingClientRect()
+      if (!bounds) return
+      const width = Math.min(316, window.innerWidth - 24)
+      const height = popup.current?.offsetHeight ?? 465
+      setPosition({ left: clamp(bounds.left, 12, Math.max(12, window.innerWidth - width - 12)), top: clamp(bounds.bottom + 10, 12, Math.max(12, window.innerHeight - height - 12)) })
+    }
+    const outside = (event: PointerEvent) => {
+      if (!popup.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) closeRef.current()
+    }
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      event.stopPropagation()
+      closeRef.current()
+      trigger.current?.focus()
+    }
+    place()
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open, ...deps])
+  return position
+}
+
+async function eyeDropper(): Promise<string | null> {
+  if (!window.EyeDropper) return null
+  try { return (await new window.EyeDropper().open()).sRGBHex } catch { return null /* Escape = ยกเลิก */ }
+}
+
+// เนื้อหาตัวเลือกสีทึบ: ช่องความอิ่ม/สว่าง · แถบเฉดสี · (ความทึบ) · CMYK · HEX + ดูดสี — ใช้ร่วมแผงสีและปุ่มจุดสี
+function SolidColorBody({ hex, onChange, opacity, onOpacityChange, onPick }: { hex: string; onChange(hex: string): void; opacity?: number; onOpacityChange?(value: number): void; onPick(): void }) {
+  const t = useT()
+  const [hexDraft, setHexDraft] = useState<string | null>(null)
+  const [lastHue, setLastHue] = useState(0)
+  const cancelledHex = useRef(false)
+  const hsv = hsvFromHex(hex)
+  const hue = hsv.saturation === 0 || hsv.brightness === 0 ? lastHue : hsv.hue
+  const cmyk = cmykFromHex(hex)
+  const change = (next: string) => { setHexDraft(null); onChange(next) }
+  const changeSaturation = (saturation: number, brightness: number) => {
+    setLastHue(hue)
+    change(hexFromHsv(hue, clamp(saturation), clamp(brightness)))
+  }
+  const saturationKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    const amount = event.shiftKey ? .1 : .01
+    if (event.key === 'ArrowLeft') changeSaturation(hsv.saturation - amount, hsv.brightness)
+    else if (event.key === 'ArrowRight') changeSaturation(hsv.saturation + amount, hsv.brightness)
+    else if (event.key === 'ArrowUp') changeSaturation(hsv.saturation, hsv.brightness + amount)
+    else if (event.key === 'ArrowDown') changeSaturation(hsv.saturation, hsv.brightness - amount)
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const commitHex = () => {
+    const next = normalizeHex(hexDraft)
+    if (!cancelledHex.current && next) change(next)
+    cancelledHex.current = false
+    setHexDraft(null)
+  }
+  const changeCmyk = (index: number, percent: number) => {
+    const channels = [...cmyk]
+    channels[index] = percent / 100
+    change(hexFromRgb(channels.slice(0, 3).map(channel => (1 - channel) * (1 - channels[3]))))
+  }
+  return <>
+    <div className="v2-cp-saturation" role="slider" tabIndex={0} aria-label={t('ความอิ่มสีและความสว่าง', 'Saturation and brightness')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hsv.saturation * 100)} aria-valuetext={`${t('ความอิ่มสี', 'Saturation')} ${Math.round(hsv.saturation * 100)}%, ${t('ความสว่าง', 'Brightness')} ${Math.round(hsv.brightness * 100)}%`} style={{ backgroundColor: `hsl(${hue} 100% 50%)` }} onKeyDown={saturationKeyboard} onPointerDown={event => {
+      if (event.button !== 0) return
+      event.currentTarget.setPointerCapture(event.pointerId)
+      event.currentTarget.focus()
+      const bounds = event.currentTarget.getBoundingClientRect()
+      changeSaturation((event.clientX - bounds.left) / bounds.width, 1 - (event.clientY - bounds.top) / bounds.height)
+    }} onPointerMove={event => {
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+      const bounds = event.currentTarget.getBoundingClientRect()
+      changeSaturation((event.clientX - bounds.left) / bounds.width, 1 - (event.clientY - bounds.top) / bounds.height)
+    }}><span style={{ left: `${hsv.saturation * 100}%`, top: `${(1 - hsv.brightness) * 100}%` }} /></div>
+    <input className="v2-cp-hue" type="range" min="0" max="359" step="1" aria-label={t('เฉดสี', 'Hue')} value={Math.round(hue)} onChange={event => { const nextHue = Number(event.target.value); setLastHue(nextHue); change(hexFromHsv(nextHue, hsv.saturation, hsv.brightness)) }} />
+    {onOpacityChange && <input className="v2-cp-alpha" type="range" min="0" max="100" aria-label={t('ความทึบแสงของสี', 'Color opacity')} value={Math.round(clamp(opacity ?? 1) * 100)} style={{ '--v2-cp-color': hex } as CSSProperties} onChange={event => onOpacityChange(Number(event.target.value) / 100)} />}
+    <div className="v2-cp-cmyk">{['C', 'M', 'Y', 'K'].map((label, index) => <NumericField key={label} label={label} value={cmyk[index] * 100} onCommit={percent => changeCmyk(index, percent)} />)}</div>
+    <div className="v2-cp-hex"><label><span className="v2-cp-hex-swatch" style={{ backgroundColor: hex }} /><input aria-label={t('รหัสสี HEX', 'HEX color')} spellCheck={false} autoComplete="off" maxLength={7} value={hexDraft ?? hex} onChange={event => setHexDraft(event.target.value)} onBlur={commitHex} onKeyDown={event => {
+      if (event.key === 'Enter') event.currentTarget.blur()
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelledHex.current = true; event.currentTarget.blur() }
+    }} /></label><button type="button" aria-label={t('ดูดสีจากหน้าจอ', 'Pick a color')} onClick={onPick}><PipetteIcon /></button></div>
+  </>
+}
+
+/** ปุ่มจุดสี (วงรุ้ง + สีปัจจุบันกลาง) ที่เปิดตัวเลือกสีชุดเดียวกับแผงสี — แผงสไตล์ (สีเงา/ขอบนอก/fx ข้อความ) แทน input color ของเบราว์เซอร์ (ผู้ใช้ขอ 9 ธ.ค. 2026) */
+export function ColorDotPicker({ value, label, disabled, onChange }: { value: string; label: string; disabled?: boolean; onChange(hex: string): void }) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  const nativePicker = useRef<HTMLInputElement>(null)
+  const id = useId()
+  const hex = normalizeHex(value) ?? '#000000'
+  const close = () => setOpen(false)
+  const position = usePopoverPlacement(open, trigger, popup, close)
+  useEffect(() => { if (disabled) setOpen(false) }, [disabled])
+  const pick = async () => {
+    const picked = await eyeDropper()
+    if (picked) onChange(picked)
+    else if (!window.EyeDropper) nativePicker.current?.click()
+  }
+  return <>
+    <button ref={trigger} type="button" className={`v2-ts-color${disabled ? ' disabled' : ''}`} title={label} aria-label={label} aria-haspopup="dialog" aria-controls={id} aria-expanded={open} disabled={disabled} onClick={() => setOpen(v => !v)}>
+      <span style={{ background: hex }} aria-hidden="true" />
+    </button>
+    <input ref={nativePicker} type="color" className="v2-cp-native" tabIndex={-1} aria-hidden="true" value={hex} disabled={disabled} onChange={event => onChange(event.target.value)} />
+    {open && createPortal(<div ref={popup} id={id} className="v2-color-popover" role="dialog" aria-label={label} style={{ left: position.left, top: position.top }} onKeyDown={event => {
+      event.stopPropagation()
+      if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); trigger.current?.focus() }
+    }}>
+      <button type="button" className="v2-cp-close" aria-label={t('ปิดตัวเลือกสี', 'Close color picker')} onClick={() => { close(); trigger.current?.focus() }}><X size={17} aria-hidden="true" /></button>
+      <div className="v2-cp-tabs" role="tablist" aria-label={t('ประเภทสี', 'Color type')}>
+        <button type="button" role="tab" aria-selected>{t('สี', 'Color')}</button>
+      </div>
+      <SolidColorBody hex={hex} onChange={onChange} onPick={() => void pick()} />
+    </div>, document.body)}
+  </>
+}
+
 export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, topControls, swatchTitle, colors }: EditorColorPanelProps) {
   const t = useT()
   const [open, setOpen] = useState(initialOpen)
@@ -160,28 +296,20 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
   const [suggestedOpen, setSuggestedOpen] = useState(false)
   const suggestedId = useId()
   const [stopIndex, setStopIndex] = useState(0)
-  const [hexDraft, setHexDraft] = useState<string | null>(null)
-  const [position, setPosition] = useState({ left: 0, top: 0 })
-  const [lastHue, setLastHue] = useState(0)
   const trigger = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
   const nativePicker = useRef<HTMLInputElement>(null)
   const dirtyColor = useRef<string | null>(null)
-  const cancelledHex = useRef(false)
   const id = useId()
   const stops = gradient ? gradStops(gradient) : []
   const sel = Math.min(stopIndex, Math.max(0, stops.length - 1))
   const activeHex = normalizeHex(gradient ? stops[sel].color : value) ?? '#ffffff'
-  const hsv = hsvFromHex(activeHex)
-  const hue = hsv.saturation === 0 || hsv.brightness === 0 ? lastHue : hsv.hue
-  const cmyk = cmykFromHex(activeHex)
   const panelTitle = title ?? t('สีพื้น', 'Fill color')
   const currentGradKey = gradient ? gradKey(gradient) : null
   const visibleColors: (string | { key: string; grad: GradientDef })[] = colors ? usedSwatches(colors, !!onGradientChange) : [...new Set([...(normalizeHex(value) ? [normalizeHex(value)!] : []), ...palette.map(normalizeHex).filter((color): color is string => color !== null)])].slice(0, maxSwatches)
 
   const changeColor = (hex: string) => {
     dirtyColor.current = hex
-    setHexDraft(null)
     if (gradient && onGradientChange) setStops(stops.map((st, i) => i === sel ? { ...st, color: hex } : st))
     else onChange(hex)
   }
@@ -218,44 +346,13 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
   }
   const pickFromScreen = async () => {
     if (!window.EyeDropper) { nativePicker.current?.click(); return }
-    try {
-      const result = await new window.EyeDropper().open()
-      changeColor(result.sRGBHex)
-      onSave?.(result.sRGBHex)
-    } catch { /* Escape cancels the browser eyedropper without changing the artwork. */ }
+    const picked = await eyeDropper()
+    if (!picked) return
+    changeColor(picked)
+    onSave?.(picked)
   }
 
-  useLayoutEffect(() => {
-    if (!open) return
-    const place = () => {
-      const bounds = trigger.current?.getBoundingClientRect()
-      if (!bounds) return
-      const width = Math.min(316, window.innerWidth - 24)
-      const height = popup.current?.offsetHeight ?? 465
-      setPosition({ left: clamp(bounds.left, 12, Math.max(12, window.innerWidth - width - 12)), top: clamp(bounds.bottom + 10, 12, Math.max(12, window.innerHeight - height - 12)) })
-    }
-    const outside = (event: PointerEvent) => {
-      if (!popup.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) close()
-    }
-    const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      event.preventDefault()
-      event.stopPropagation()
-      close()
-      trigger.current?.focus()
-    }
-    place()
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('keydown', escape)
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('keydown', escape)
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [open, onSave, !!gradient, !!onOpacityChange])
+  const position = usePopoverPlacement(open, trigger, popup, close, [onSave, !!gradient, !!onOpacityChange])
 
   useLayoutEffect(() => {
     if (open) popup.current?.querySelector<HTMLButtonElement>('[role=tab][aria-selected=true]')?.focus({ preventScroll: true })
@@ -263,32 +360,6 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
 
   useEffect(() => { if (disabled) setOpen(false) }, [disabled])
   useEffect(() => { if (initialOpen && !disabled) setOpen(true) }, [initialOpen, disabled])
-
-  const changeSaturation = (saturation: number, brightness: number) => {
-    setLastHue(hue)
-    changeColor(hexFromHsv(hue, clamp(saturation), clamp(brightness)))
-  }
-  const saturationKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
-    const amount = event.shiftKey ? .1 : .01
-    if (event.key === 'ArrowLeft') changeSaturation(hsv.saturation - amount, hsv.brightness)
-    else if (event.key === 'ArrowRight') changeSaturation(hsv.saturation + amount, hsv.brightness)
-    else if (event.key === 'ArrowUp') changeSaturation(hsv.saturation, hsv.brightness + amount)
-    else if (event.key === 'ArrowDown') changeSaturation(hsv.saturation, hsv.brightness - amount)
-    else return
-    event.preventDefault()
-    event.stopPropagation()
-  }
-  const commitHex = () => {
-    const hex = normalizeHex(hexDraft)
-    if (!cancelledHex.current && hex) changeColor(hex)
-    cancelledHex.current = false
-    setHexDraft(null)
-  }
-  const changeCmyk = (index: number, percent: number) => {
-    const channels = [...cmyk]
-    channels[index] = percent / 100
-    changeColor(hexFromRgb(channels.slice(0, 3).map(channel => (1 - channel) * (1 - channels[3]))))
-  }
 
   const head = onClose
     ? <div className="v2-cp-head"><h3>{panelTitle}</h3><button type="button" className="v2-cp-head-close" aria-label={t('ปิด', 'Close')} title={t('ปิด', 'Close')} onClick={onClose}><X size={20} aria-hidden="true" /></button></div>
@@ -333,8 +404,8 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
         tabs[next]?.focus()
         tabs[next]?.click()
       }}>
-        <button type="button" role="tab" aria-selected={!gradient} onClick={() => { if (gradient) onGradientChange?.(undefined); setHexDraft(null) }}>{t('สี', 'Color')}</button>
-        {onGradientChange && <button type="button" role="tab" aria-selected={!!gradient} onClick={() => { onGradientChange(gradient ?? { from: activeHex, to: activeHex === '#ffffff' ? '#061fa6' : '#ffffff', angle: 0 }); setHexDraft(null) }}>{t('ไล่สี', 'Gradient')}</button>}
+        <button type="button" role="tab" aria-selected={!gradient} onClick={() => { if (gradient) onGradientChange?.(undefined) }}>{t('สี', 'Color')}</button>
+        {onGradientChange && <button type="button" role="tab" aria-selected={!!gradient} onClick={() => { onGradientChange(gradient ?? { from: activeHex, to: activeHex === '#ffffff' ? '#061fa6' : '#ffffff', angle: 0 }) }}>{t('ไล่สี', 'Gradient')}</button>}
       </div>
       {gradient && onGradientChange ? <div className="v2-cp-gradient">
         <div className="v2-cp-gradient-bar" title={t('คลิกแถบเพื่อเพิ่มจุดสี', 'Click the bar to add a stop')} onPointerDown={event => {
@@ -381,26 +452,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
         <div className="v2-cp-gradient-styles">{GRADIENT_STYLES.map(style => <button key={style.id} type="button" className="v2-cp-gradient-style" aria-pressed={gradKind(gradient) === style.id}
           aria-label={t(style.th, style.en)} title={t(style.th, style.en)} onClick={() => onGradientChange(gradWithKind(gradient, style.id))}><span style={{ background: style.css }} /></button>)}</div>
         {(gradKind(gradient) === 'linear' || gradKind(gradient) === 'angular') && <div className="v2-cp-gradient-options"><NumericField label={gradKind(gradient) === 'angular' ? t('มุมเริ่ม', 'Start') : t('มุม', 'Angle')} value={gradient.angle} max={360} suffix="°" onCommit={angle => onGradientChange({ ...gradient, angle })} /></div>}
-      </div> : <>
-      <div className="v2-cp-saturation" role="slider" tabIndex={0} aria-label={t('ความอิ่มสีและความสว่าง', 'Saturation and brightness')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(hsv.saturation * 100)} aria-valuetext={`${t('ความอิ่มสี', 'Saturation')} ${Math.round(hsv.saturation * 100)}%, ${t('ความสว่าง', 'Brightness')} ${Math.round(hsv.brightness * 100)}%`} style={{ backgroundColor: `hsl(${hue} 100% 50%)` }} onKeyDown={saturationKeyboard} onPointerDown={event => {
-        if (event.button !== 0) return
-        event.currentTarget.setPointerCapture(event.pointerId)
-        event.currentTarget.focus()
-        const bounds = event.currentTarget.getBoundingClientRect()
-        changeSaturation((event.clientX - bounds.left) / bounds.width, 1 - (event.clientY - bounds.top) / bounds.height)
-      }} onPointerMove={event => {
-        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-        const bounds = event.currentTarget.getBoundingClientRect()
-        changeSaturation((event.clientX - bounds.left) / bounds.width, 1 - (event.clientY - bounds.top) / bounds.height)
-      }}><span style={{ left: `${hsv.saturation * 100}%`, top: `${(1 - hsv.brightness) * 100}%` }} /></div>
-      <input className="v2-cp-hue" type="range" min="0" max="359" step="1" aria-label={t('เฉดสี', 'Hue')} value={Math.round(hue)} onChange={event => { const nextHue = Number(event.target.value); setLastHue(nextHue); changeColor(hexFromHsv(nextHue, hsv.saturation, hsv.brightness)) }} />
-      {onOpacityChange && <input className="v2-cp-alpha" type="range" min="0" max="100" aria-label={t('ความทึบแสงของสี', 'Color opacity')} value={Math.round(clamp(opacity) * 100)} style={{ '--v2-cp-color': activeHex } as CSSProperties} onChange={event => onOpacityChange(Number(event.target.value) / 100)} />}
-      <div className="v2-cp-cmyk">{['C', 'M', 'Y', 'K'].map((label, index) => <NumericField key={label} label={label} value={cmyk[index] * 100} onCommit={percent => changeCmyk(index, percent)} />)}</div>
-      <div className="v2-cp-hex"><label><span className="v2-cp-hex-swatch" style={{ backgroundColor: activeHex }} /><input aria-label={t('รหัสสี HEX', 'HEX color')} spellCheck={false} autoComplete="off" maxLength={7} value={hexDraft ?? activeHex} onChange={event => setHexDraft(event.target.value)} onBlur={commitHex} onKeyDown={event => {
-        if (event.key === 'Enter') event.currentTarget.blur()
-        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelledHex.current = true; event.currentTarget.blur() }
-      }} /></label><button type="button" aria-label={t('ดูดสีจากหน้าจอ', 'Pick a color')} onClick={() => void pickFromScreen()}><PipetteIcon /></button></div>
-      </>}
+      </div> : <SolidColorBody hex={activeHex} onChange={changeColor} opacity={opacity} onOpacityChange={onOpacityChange} onPick={() => void pickFromScreen()} />}
     </div>, document.body)}
   </div>
 }
