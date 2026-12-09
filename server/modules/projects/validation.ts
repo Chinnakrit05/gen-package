@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MATERIALS } from '../../../src/core/materials'
+import { SHAPE_FX_RANGE } from '../../../src/core/shapeFx'
 import { D_MAX_ANY, H_MAX_ANY, TEMPLATES, W_MAX_ANY, templateSizeRange } from '../../../src/core/templates'
 import { FINISHES, type FinishKind } from '../../../src/core/finish'
 import { LETTER_SPACING_RANGE, TEXT_FX_KINDS, TEXT_FX_RANGE, TEXT_STRETCH_RANGE, type TextFxKind } from '../../../src/core/textFx'
@@ -113,6 +114,16 @@ const textSchema = z.object({
   boxW: finite.positive().max(2_000).optional(),
 }).strict()
 
+// เงา/เรืองแสงของรูปทรง/เส้นวาดเอง (src/core/shapeFx.ts) — color '' = ตามสีชิ้น
+const shapeFxSchema = z.object({
+  kind: z.enum(['drop', 'glow']),
+  color: z.union([z.literal(''), color]).optional(),
+  dist: finite.min(SHAPE_FX_RANGE.dist[0]).max(SHAPE_FX_RANGE.dist[1]).optional(),
+  angle: finite.min(SHAPE_FX_RANGE.angle[0]).max(SHAPE_FX_RANGE.angle[1]).optional(),
+  blur: finite.min(SHAPE_FX_RANGE.blur[0]).max(SHAPE_FX_RANGE.blur[1]).optional(),
+  alpha: finite.min(SHAPE_FX_RANGE.alpha[0]).max(SHAPE_FX_RANGE.alpha[1]).optional(),
+}).strict()
+
 const shapeSchema = z.object({
   ...baseFields,
   type: z.literal('shape'),
@@ -132,6 +143,7 @@ const shapeSchema = z.object({
     depth: finite.min(0).max(100),
   }).strict().optional(),
   cutout: z.boolean().optional(),
+  fx: shapeFxSchema.optional(),
 }).strict()
 
 const nutritionRowSchema = z.object({
@@ -189,6 +201,7 @@ const pathSchema = z.object({
   grad: gradientSchema.optional(),
   dash: z.union([z.boolean(), z.enum(['short', 'dot'])]).optional(),
   cutout: z.boolean().optional(),
+  fx: shapeFxSchema.optional(),
 }).strict()
 
 const decoSchema = z.discriminatedUnion('type', [

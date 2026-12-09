@@ -1,9 +1,9 @@
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
-import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeFxSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import { dimTextSize } from '../core/templates/shared'
@@ -138,7 +138,7 @@ function Dim({ d, lengthUnit = 'mm', fs = 6, textFilter, center, rot = 0 }: { d:
 
 // เนื้อขององค์ประกอบหนึ่งชิ้น (ยังไม่รวม transform หมุน — พาเรนต์เป็นคนครอบ <g rotate>)
 // พลิก (flip) ครอบเฉพาะเนื้อ ไม่โดนกรอบเลือก/ก้านหมุน
-function decoInner(e: Deco) {
+function decoInner(e: Deco): ReactNode {
   const w = elW(e)
   const h = elH(e)
   if (e.type === 'image') {
@@ -170,9 +170,12 @@ function decoInner(e: Deco) {
       e.stroke !== 'none' && e.strokeW > 0
         ? { stroke: e.stroke, strokeWidth: e.strokeW, ...dashProps }
         : {}
+    // เงา/เรืองแสง: สตริงเดียวกับไฟล์ SVG (shapeFxSVG) วางใต้ตัวชิ้น
+    const fxLayer = e.fx ? shapeFxSVG(e) : ''
+    const fxEl = fxLayer ? <g dangerouslySetInnerHTML={{ __html: fxLayer }} /> : null
     if (e.shape === 'line') {
       const cy = e.y + e.h / 2
-      return (
+      return fxEl ? <>{fxEl}{decoInner({ ...e, fx: undefined })}</> : (
         <line
           x1={e.x}
           y1={cy}
@@ -213,6 +216,7 @@ function decoInner(e: Deco) {
     )
     return (
       <>
+        {fxEl}
         {defs}
         {body}
       </>

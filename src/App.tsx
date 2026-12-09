@@ -10,6 +10,8 @@ import { EditorToolbar } from './components/editor-v2/EditorToolbar'
 import { EditorLayersPanel } from './components/editor-v2/EditorLayersPanel'
 import { ShapeBooleanIcon } from './components/editor-v2/ShapeBooleanIcon'
 import { ShapeEdgeIcon } from './components/editor-v2/ShapeEdgeIcon'
+import { ShapeFxIcon } from './components/editor-v2/ShapeFxIcon'
+import { SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
 import { EditorColorPanel } from './components/editor-v2/EditorColorPanel'
@@ -1216,6 +1218,18 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
       const { finish: _f, ...rest } = d
       return { ...rest, cutout: true } as Deco
     })
+  // เงา/เรืองแสง — รูปทรง (รวมเส้นตรง) หรือเส้นวาดเองชิ้นเดียว (ผู้ใช้ขอ 9 ธ.ค. 2026; ข้อ 2 ของรายการสไตล์รูปทรง)
+  const fxShape = selected && (selected.type === 'shape' || selected.type === 'path') && !isCutout(selected) ? selected : null
+  const shapeFx = fxShape ? resolveShapeFx({ ...fxShape, finish: undefined }) : null
+  const chooseShapeFx = (k: ShapeFxKind | null) =>
+    patch((d) => {
+      if (d.type !== 'shape' && d.type !== 'path') return d
+      if (!k) { const { fx: _f, ...rest } = d; return rest as Deco }
+      if (d.fx?.kind === k) return d
+      return { ...d, fx: { kind: k } }
+    })
+  const setShapeFx = (v: Partial<ShapeFx>) =>
+    patch((d) => ((d.type === 'shape' || d.type === 'path') && d.fx ? { ...d, fx: { ...d.fx, ...v } } : d))
   const setEdge = (v: Partial<ShapeEdge>) =>
     patch((d) => (d.type === 'shape' && d.edge ? { ...d, edge: { ...d.edge, ...v } } : d))
   const pickFinish = (id: FinishKind) => patch((d) => ({ ...d, finish: d.finish === id ? undefined : id }))
@@ -1278,6 +1292,51 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
             <V2Slider label={t('ความลึก', 'Depth')} value={edgeShape.edge.depth} min={EDGE_DEPTH_RANGE[0]} max={EDGE_DEPTH_RANGE[1]} disabled={disabled}
               onChange={(v) => setEdge({ depth: Math.round(v) })} />
           </>}
+        </>}
+        {fxShape && <>
+          <h4>{t('เงาและแสง', 'Shadow & glow')}</h4>
+          <div className="v2-ts-grid v2-bool-grid v2-fx3-grid" role="radiogroup" aria-label={t('เงาและแสง', 'Shadow & glow')}>
+            {([null, ...SHAPE_FX_KINDS] as (ShapeFxKind | null)[]).map((k) => {
+              const l = k === 'drop' ? { th: 'เงา', en: 'Shadow' } : k === 'glow' ? { th: 'เรืองแสง', en: 'Glow' } : { th: 'ไม่มี', en: 'None' }
+              return (
+                <button key={k ?? 'none'} type="button" role="radio" aria-checked={(fxShape.fx?.kind ?? null) === k} disabled={disabled}
+                  title={t(l.th, l.en)} aria-label={t(l.th, l.en)} onClick={() => chooseShapeFx(k)}>
+                  <ShapeFxIcon kind={k} />
+                  <span aria-hidden="true">{t(l.th, l.en)}</span>
+                </button>
+              )
+            })}
+          </div>
+          {shapeFx && (() => {
+            const max = SHAPE_FX_RANGE.dist[1]
+            const rad = (shapeFx.angle * Math.PI) / 180
+            const x = Math.round(shapeFx.dist * Math.cos(rad) * 10) / 10
+            const y = Math.round(shapeFx.dist * Math.sin(rad) * 10) / 10
+            const applyXY = (nx: number, ny: number) => {
+              const dist = Math.min(max, Math.hypot(nx, ny))
+              setShapeFx(dist < 0.05 ? { dist: 0 } : { dist: Math.round(dist * 10) / 10, angle: Math.round((Math.atan2(ny, nx) * 180) / Math.PI) })
+            }
+            const auto = shapeFx.kind === 'glow' && !fxShape.fx?.color
+            return <>
+              <div className="v2-ts-row">
+                <span>{shapeFx.kind === 'glow' ? t('สีแสง', 'Glow color') : t('สีเงา', 'Shadow color')}</span>
+                <V2ColorDot label={shapeFx.kind === 'glow' ? t('สีแสง', 'Glow color') : t('สีเงา', 'Shadow color')} disabled={disabled}
+                  value={auto ? shapeFxAutoColor(fxShape) : shapeFx.color} onChange={(hex) => setShapeFx({ color: hex })} />
+              </div>
+              {shapeFx.kind === 'drop' && (
+                <div className="v2-ts-group">
+                  <b className="v2-ts-label">{t('ระยะเยื้อง (มม.)', 'Offset (mm)')}</b>
+                  <V2Slider compact label="X" value={x} min={-max} max={max} step={0.5} disabled={disabled} onChange={(v) => applyXY(v, y)} />
+                  <V2Slider compact label="Y" value={y} min={-max} max={max} step={0.5} disabled={disabled} onChange={(v) => applyXY(x, v)} />
+                </div>
+              )}
+              <V2Slider label={t('ความฟุ้ง', 'Blur')} value={shapeFx.blur} min={SHAPE_FX_RANGE.blur[0]} max={SHAPE_FX_RANGE.blur[1]} step={0.5} unit={t(' มม.', ' mm')} disabled={disabled}
+                onChange={(v) => setShapeFx({ blur: Math.round(v * 10) / 10 })} />
+              <V2Slider label={t('ความทึบ', 'Opacity')} value={shapeFx.alpha} min={SHAPE_FX_RANGE.alpha[0] + 5} max={SHAPE_FX_RANGE.alpha[1]} disabled={disabled}
+                onChange={(v) => setShapeFx({ alpha: Math.round(v) })} />
+              {fxShape.finish && <p className="hint v2-ts-note v2-ts-warn">{t('ชิ้นนี้ตั้งงานพิมพ์พิเศษไว้ — เงา/แสงจะไม่แสดงจนกว่าจะเอางานพิมพ์พิเศษออก', 'This item has a print finish — the shadow/glow is hidden until the finish is removed')}</p>}
+            </>
+          })()}
         </>}
         {cutShape && <>
           <h4>{t('ไดคัท', 'Die cut')}</h4>

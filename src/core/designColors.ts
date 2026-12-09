@@ -2,6 +2,7 @@
 // ใช้ได้ทุกชนิดงาน (กล่อง/ภาชนะ/ถุง/สติกเกอร์/นามบัตร) และทุกที่มา (ผู้ใช้ตั้งเอง หรือ AI วางให้) เพราะอ่านจากลายในงานตรง ๆ:
 // สีพื้น · ข้อความ (ตัว/ขอบ/ไล่สี/เอฟเฟกต์) · รูปทรง · เส้นวาดเอง · ตารางโภชนาการ · ลายไลบรารี · รูป SVG (อ่านสีจากไฟล์) ·
 // สีฝาภาชนะ (ภาพ 3D); ชิ้นฟอยล์ไม่พิมพ์ CMYK จึงแยกเป็นรายการงานพิมพ์พิเศษ; รูป raster นับจำนวน (สีในรูปไม่แจกแจง)
+import { resolveShapeFx } from './shapeFx'
 import { gradKind, gradStops, isInked, type Deco, type FillImage, type GradientDef, type TextEl } from './artwork'
 import { finishDef, isFoil } from './finish'
 import { TEXT_FX_KINDS, resolveTextFx, textFxAutoColor } from './textFx'
@@ -168,6 +169,7 @@ export function designPalette(input: DesignColorInput): DesignPalette {
         else if (e.fill !== 'none') solid(e.fill, who)
       }
       if (e.stroke !== 'none' && e.strokeW > 0) solid(e.stroke, e.shape === 'line' ? who : `${who} (เส้นขอบ)`)
+      shapeFx(e, who, solid)
     } else if (e.type === 'path') {
       const who = label || 'เส้นวาดเอง'
       if (e.closed) {
@@ -175,6 +177,7 @@ export function designPalette(input: DesignColorInput): DesignPalette {
         else if (e.fill !== 'none') solid(e.fill, who)
       }
       if (e.stroke !== 'none' && e.strokeW > 0) solid(e.stroke, `${who} (เส้น)`)
+      shapeFx(e, who, solid)
     } else if (e.type === 'nutrition') {
       const who = label || 'ตารางโภชนาการ'
       solid(e.ink ?? '#000000', who)
@@ -206,4 +209,10 @@ function textFx(e: TextEl, who: string, add: (hex: string | null | undefined, us
   if (fx.kind === 'hollow') return // กลวง = ใช้สีตัวอักษรเป็นเส้น ไม่มีสีเพิ่ม
   add(fx.color || textFxAutoColor(fx.kind, e), use)
   if (fx.kind === 'double' && fx.color2) add(fx.color2, use)
+}
+
+// สีเงา/เรืองแสงของรูปทรง/เส้นวาดเอง (ค่าที่ไม่ได้ตั้งใช้ค่าเริ่มต้นที่ตัววาดใช้จริง)
+function shapeFx(e: Parameters<typeof resolveShapeFx>[0], who: string, add: (hex: string, use: string) => void) {
+  const fx = resolveShapeFx(e)
+  if (fx) add(fx.color, `${who} (${fx.kind === 'glow' ? 'เรืองแสง' : 'เงา'})`)
 }

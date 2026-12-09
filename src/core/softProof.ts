@@ -1,3 +1,4 @@
+import { SHAPE_FX_DEFAULTS } from './shapeFx'
 import { CMYK_PROOF_LUT_B64, CMYK_PROOF_N } from './cmykProofLut'
 import type { Deco, GradientDef } from './artwork'
 import { TEXT_FX_DEFAULTS, type TextFx } from './textFx'
@@ -111,6 +112,8 @@ export function proofDeco(d: Deco): Deco {
         fill: proofHex(d.fill),
         stroke: proofHex(d.stroke),
         ...(d.grad ? { grad: proofGrad(d.grad) } : {}),
+        // สีเงา: ค่าที่ไม่ได้เก็บใช้ค่าเริ่มต้นของชนิด; '' = ตามสีชิ้น (ซึ่งแปลงแล้ว) คงไว้
+        ...(d.fx ? { fx: { ...d.fx, color: (() => { const c = d.fx.color ?? SHAPE_FX_DEFAULTS[d.fx.kind].color; return c ? proofHex(c) : c })() } } : {}),
       }
     case 'nutrition':
       return d.ink !== undefined ? { ...d, ink: proofHex(d.ink) } : d

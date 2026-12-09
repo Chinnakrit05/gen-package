@@ -680,6 +680,7 @@
 /* การรวมรูปร่าง 4 คำสั่ง = ตาราง 2×2 (สามคอลัมน์เหลือช่องเดี่ยวแถวล่าง) — ช่องกว้างจึงไม่บังคับจัตุรัส */
 .v2-ts-grid.v2-bool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .editor-v2 .v2-ts-grid.v2-bool-grid button { aspect-ratio: auto; min-height: 76px; }
+.v2-ts-grid.v2-bool-grid.v2-fx3-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } /* เงาและแสง: ไม่มี/เงา/เรืองแสง แถวเดียว */
 .v2-ts-grid button > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-ts-controls { display: flex; flex-direction: column; gap: 12px; }
 .v2-ts-controls:empty { display: none; }

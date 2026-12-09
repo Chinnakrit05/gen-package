@@ -1,0 +1,99 @@
+// เงา / เรืองแสงของรูปทรงและเส้นวาดเอง (pure; ผู้ใช้ขอ 9 ธ.ค. 2026) — ป้ายราคา/แถบชื่อสินค้าลอยเด่นจากพื้น
+// ตัววาดทุกทางวาดตามค่าเดียวกัน: ชั้นเงา = เงาทึบสีเดียว (silhouette) ของชิ้น เยื้อง (dx,dy) เบลอ σ ทึบ alpha อยู่ใต้ตัวชิ้น
+//   SVG (blueprint + ไฟล์) `shapeFxSVG` ใน artwork.ts · canvas (3D/PDF/contour/หมึกขาว) `drawShapeFx2D`
+// ต่างจากข้อความตรงที่ระยะเป็นมม. (ข้อความเป็น % ขนาดฟอนต์) — รูปทรงมีทั้งชิ้นเล็กและพื้นหลังเต็มแผง
+// ค่าที่เป็น % ของขนาดชิ้นจึงได้เงาใหญ่เกินกับพื้นหลัง; ระยะ/ทิศอยู่ในกรอบของชิ้น (หมุนตามชิ้นแบบเดียวกับเงาข้อความ)
+
+export type ShapeFxKind = 'drop' | 'glow'
+export const SHAPE_FX_KINDS: ShapeFxKind[] = ['drop', 'glow']
+
+export interface ShapeFx {
+  kind: ShapeFxKind
+  color?: string // '' / ไม่ใส่ (glow) = ตามสีชิ้น — ดู shapeFxAutoColor
+  dist?: number // ระยะเยื้อง มม.
+  angle?: number // ทิศเยื้อง องศา (0 = ขวา, 90 = ลง)
+  blur?: number // ความฟุ้ง σ มม.
+  alpha?: number // ความทึบ 0–100
+}
+
+export interface ResolvedShapeFx {
+  kind: ShapeFxKind
+  color: string
+  dist: number
+  angle: number
+  blur: number
+  alpha: number
+}
+
+export const SHAPE_FX_DEFAULTS: Record<ShapeFxKind, ResolvedShapeFx> = {
+  drop: { kind: 'drop', color: '#000000', dist: 2, angle: 45, blur: 1.5, alpha: 35 },
+  glow: { kind: 'glow', color: '', dist: 0, angle: 0, blur: 3, alpha: 80 },
+}
+
+export const SHAPE_FX_RANGE = {
+  dist: [0, 20],
+  angle: [-180, 180],
+  blur: [0, 15],
+  alpha: [0, 100],
+} as const
+
+const HEX = /^#[0-9a-f]{6}$/i
+
+export function parseShapeFx(raw: unknown): ShapeFx | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const o = raw as Record<string, unknown>
+  if (!SHAPE_FX_KINDS.includes(o.kind as ShapeFxKind)) return undefined
+  const out: ShapeFx = { kind: o.kind as ShapeFxKind }
+  if (typeof o.color === 'string' && (o.color === '' || HEX.test(o.color))) out.color = o.color
+  for (const k of ['dist', 'angle', 'blur', 'alpha'] as const) {
+    const v = Number(o[k])
+    if (o[k] !== undefined && Number.isFinite(v)) out[k] = Math.min(SHAPE_FX_RANGE[k][1], Math.max(SHAPE_FX_RANGE[k][0], Math.round(v * 10) / 10))
+  }
+  return out
+}
+
+interface FxPaintSource {
+  fill: string
+  stroke: string
+  strokeW: number
+  grad?: { from: string }
+  fx?: ShapeFx
+  finish?: string
+}
+
+// เรืองแสง/เงาสีอัตโนมัติ = สีหลักของชิ้น (สีพื้น → สีแรกของไล่สี → สีเส้น)
+export function shapeFxAutoColor(e: FxPaintSource): string {
+  if (e.grad) return e.grad.from
+  if (e.fill && e.fill !== 'none') return e.fill
+  if (e.stroke && e.stroke !== 'none') return e.stroke
+  return '#000000'
+}
+
+// ค่าที่ใช้วาดจริง — null = ไม่มีเอฟเฟกต์; ชิ้นงานพิมพ์พิเศษ (ฟอยล์/ปั๊ม/UV) ไม่วาดเงา
+// เพราะเพลตของชิ้นนั้น trace จาก alpha ทั้งชิ้น เงาจะกลายเป็นฟอยล์/รอยปั๊มไปด้วย
+export function resolveShapeFx(e: FxPaintSource): ResolvedShapeFx | null {
+  if (!e.fx || e.finish) return null
+  const d = SHAPE_FX_DEFAULTS[e.fx.kind]
+  const r: ResolvedShapeFx = {
+    kind: e.fx.kind,
+    color: e.fx.color ?? d.color,
+    dist: e.fx.dist ?? d.dist,
+    angle: e.fx.angle ?? d.angle,
+    blur: e.fx.blur ?? d.blur,
+    alpha: e.fx.alpha ?? d.alpha,
+  }
+  if (!r.color) r.color = shapeFxAutoColor(e)
+  if (r.alpha <= 0) return null
+  return r
+}
+
+// เยื้องในกรอบของชิ้น (มม.)
+export function shapeFxOffset(fx: ResolvedShapeFx): { dx: number; dy: number } {
+  const rad = (fx.angle * Math.PI) / 180
+  return { dx: fx.dist * Math.cos(rad), dy: fx.dist * Math.sin(rad) }
+}
+
+// ระยะที่เงาฟุ้งพ้นตัวชิ้น (มม.) — ขอบเขต filter ของ SVG
+export function shapeFxReach(fx: ResolvedShapeFx): number {
+  return fx.dist + 3 * fx.blur + 1
+}
