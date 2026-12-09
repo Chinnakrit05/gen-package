@@ -15,6 +15,8 @@ export { default as imgIconButton } from '../../assets/editor-v2/f5efc.svg'
 export { default as imgProperty1Default } from '../../assets/editor-v2/e1f4c.svg'
 // ปุ่มดูสีแบบพิมพ์ตอนเปิด = พื้นเขียว + วงขาวรอบจุดสี (ดีไซน์ผู้ใช้ 9 ธ.ค. 2026)
 export { default as imgProof1Active } from '../../assets/editor-v2/proof-active.svg'
+// ปุ่มดูสีแบบพิมพ์โหมดมืด = พื้นการ์ดมืด --v2-paper #203840 (ไฟล์ Figma พื้นขาวทึบ — ผู้ใช้แจ้ง 9 ธ.ค. 2026)
+export { default as imgProofDark } from '../../assets/editor-v2/proof-dark.svg'
 export { default as imgIconButton1 } from '../../assets/editor-v2/26279.svg'
 export { default as imgIconButton2 } from '../../assets/editor-v2/f9a8b.svg'
 export { default as imgIconButton3 } from '../../assets/editor-v2/5c6fd.svg'

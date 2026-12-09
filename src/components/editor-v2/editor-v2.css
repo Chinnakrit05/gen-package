@@ -529,6 +529,8 @@
 }
 .v2-credit-coin img { display: block; }
 .v2-credit-upgrade { padding: 7px 20px; border-radius: 50px; background: #02c39a; color: white; font-weight: 700; }
+/* โหมดมืด: ชิปเครดิตใช้พื้นการ์ดมืดแทนขาว (ผู้ใช้แจ้ง 9 ธ.ค. 2026) */
+[data-theme='dark'] .editor-v2 .v2-credit-chip { border-color: #ffffff1f; background: var(--v2-paper); color: var(--v2-ink); }
 @media (max-width: 950px) { .v2-credit-upgrade { display: none; } .editor-v2 .v2-credit-chip { padding: 4px; } }
 .v2-selection-tools { display: flex; align-items: center; gap: 6px; }
 .editor-v2 .v2-layers-start { width: auto; height: 40px; padding: 0 10px; border: 0; border-radius: 16px; background: var(--v2-paper); font-size: 12px; font-weight: 600; }
