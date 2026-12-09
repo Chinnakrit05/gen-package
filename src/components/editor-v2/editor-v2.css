@@ -120,9 +120,13 @@
 /* padding 6 + margin −6 = เนื้อหาอยู่ที่เดิม แต่มีที่ให้กรอบชี้ (outline 2 + offset 3 = ยื่น 5px) ของไอคอนที่ชิดขอบ
    ไม่ถูกพื้นที่เลื่อนตัดทิ้งทั้งซ้าย/ขวา/บน/ล่าง (ผู้ใช้แจ้ง 9 ธ.ค. 2026) */
 .v2-element-group { margin-bottom: 24px; }
-.v2-element-group summary { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; list-style: none; cursor: pointer; font-size: 13px; font-weight: 600; }
-.v2-element-group summary::-webkit-details-marker { display: none; }
-.v2-element-group:not([open]) summary img { transform: rotate(-90deg); }
+.v2-element-group > h4 { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--v2-ink); }
+.editor-v2 .v2-element-toggle { display: inline-flex; justify-content: center; align-items: center; width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; box-shadow: none; cursor: pointer; }
+.v2-element-toggle img { display: block; transition: transform .2s ease; }
+.v2-element-toggle[aria-expanded='true'] img { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .v2-element-toggle img { transition: none; } }
+/* พับอยู่ = โชว์ 2 แถวแรก (8 ช่องของตาราง 4 คอลัมน์) */
+.v2-element-group:not(.expanded) .v2-shape-grid > :nth-child(n + 9) { display: none; }
 /* คลังองค์ประกอบ: ทุกหมวดใช้ตารางสี่คอลัมน์ชุดเดียว ช่อง 50 ไอคอนเต็มกรอบ 44 เท่ากัน (`LibraryShapeIcon`) — ขอบบน/ล่างของรูปในแถว
    และคอลัมน์ข้ามหมวดตรงกัน ช่องห่างแนวนอนยืดตามความกว้างแผง (เว้นที่แถบเลื่อนคงที่ → ~14) ≈ แนวตั้ง 14 (ผู้ใช้แจ้ง 9 ธ.ค. 2026) */
 .v2-shape-grid { display: grid; grid-template-columns: repeat(4, 50px); justify-content: space-between; gap: 14px 0; }
@@ -389,7 +393,7 @@
 [data-theme='dark'] .editor-v2 .bp-canvas { background: #15282f; border-radius: 20px; }
 [data-theme='dark'] .editor-v2 :is(.v2-toolbar, .v2-history-actions, .v2-view-tools, .pip-actions, header) img,
 [data-theme='dark'] .editor-v2 .v2-rail button:not([aria-pressed='true']) img,
-[data-theme='dark'] .editor-v2 .v2-element-group summary img { filter: brightness(0) invert(.88); }
+[data-theme='dark'] .editor-v2 .v2-element-toggle img { filter: brightness(0) invert(.88); }
 
 /* Grey GO board follow-up: package colour entry and compact contextual tools. */
 .editor-v2 .v2-background-trigger {

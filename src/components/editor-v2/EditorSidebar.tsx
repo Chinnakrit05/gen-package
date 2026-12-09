@@ -54,8 +54,19 @@ export function EditorRail({ active, onSelect, copilotOpen, onCopilot, copilotTi
   )
 }
 
-function ElementGroup({ title, children }: { title: string; children: ReactNode }) {
-  return <details className="v2-element-group" open><summary>{title}<img src={assets.imgSectionDefaultIconDropdownStateNormal} alt="" /></summary><div>{children}</div></details>
+// หมวดในคลัง: ปกติโชว์ 2 แถวแรก (GROUP_PREVIEW ชิ้น) ลูกศรหัวหมวด = กางดูทั้งหมด/พับกลับ (ผู้ใช้ขอ 9 ธ.ค. 2026);
+// หมวดที่มีไม่เกิน 2 แถว ไม่มีลูกศร; ระหว่างค้นหาหรือเลือกหมวดเดียวโชว์ครบ (`showAll`)
+const GROUP_PREVIEW = 8
+function ElementGroup({ title, count, showAll, children }: { title: string; count: number; showAll?: boolean; children: ReactNode }) {
+  const t = useT()
+  const [expanded, setExpanded] = useState(false)
+  const foldable = count > GROUP_PREVIEW && !showAll
+  const open = !foldable || expanded
+  return <section className={`v2-element-group${open ? ' expanded' : ''}`}>
+    <h4>{title}{foldable && <button type="button" className="v2-element-toggle" aria-expanded={expanded} aria-label={expanded ? t(`ย่อ${title}`, `Collapse ${title}`) : t(`ดู${title}ทั้งหมด`, `Show all ${title}`)}
+      title={expanded ? t('ย่อ', 'Collapse') : t('ดูทั้งหมด', 'Show all')} onClick={() => setExpanded((v) => !v)}><img src={assets.imgSectionDefaultIconDropdownStateNormal} alt="" /></button>}</h4>
+    <div>{children}</div>
+  </section>
 }
 
 export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, onNext, backgroundColor, backgroundGrad, onBackground }: {
@@ -68,6 +79,7 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const matches = (th: string, en: string) => `${th} ${en}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  const showAll = query.trim() !== '' || category !== 'all'
   const geometry = category === 'all' || category === 'geometry'
   const free = category === 'all' || category === 'free'
   const table = category === 'all' || category === 'table'
@@ -116,12 +128,12 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
         </div>
       </div>
       <div className="v2-library-scroll">
-        {hasGeometry && <ElementGroup title={t('รูปร่างเรขาคณิต', 'Geometric shapes')}>
+        {hasGeometry && <ElementGroup title={t('รูปร่างเรขาคณิต', 'Geometric shapes')} count={shapes.filter(s => matches(s[1], s[2])).length} showAll={showAll}>
           <div className="v2-shape-grid">{shapes.filter(s => matches(s[1], s[2])).map(([id, th, en, kind, sides, flat]) => <button key={id} type="button" className={`v2-shape ${id}`} title={nameOf(th, en)} aria-label={t(`เพิ่ม${nameOf(th, en)}`, `Add ${nameOf(th, en).toLowerCase()}`)} disabled={disabled} onClick={() => onShape(kind, sides ? { sides, flat } : undefined)}><LibraryShapeIcon kind={kind as LibraryIconKind} sides={sides} flat={flat} /></button>)}</div>
         </ElementGroup>}
-        {hasFree && <ElementGroup title={t('รูปร่างอิสระ', 'Free shapes')}><div className="v2-shape-grid">{freeShapes.filter(s => matches(s[1], s[2])).map(([id, th, en]) => <button key={id} type="button" className={`v2-shape ${id}`} title={freeName(th, en)} aria-label={t(`เพิ่ม${freeName(th, en)}`, `Add ${freeName(th, en).toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div></ElementGroup>}
-        {hasTable && <ElementGroup title={t('ตาราง', 'Tables')}><div className="v2-shape-grid"><button type="button" className="v2-shape" title={t('ตารางโภชนาการ', 'Nutrition facts')} aria-label={t('เพิ่มตารางโภชนาการ', 'Add nutrition facts')} disabled={disabled} onClick={onNutrition}><LibraryShapeIcon kind="table" /></button></div></ElementGroup>}
-        {hasRibbon && <ElementGroup title={t('ริบบิ้น', 'Ribbons')}><div className="v2-shape-grid">{ribbons.map(([id, th, en]) => <button key={id} type="button" className={`v2-shape ${id}`} title={t(th, en)} aria-label={t(`เพิ่ม${th}`, `Add ${en.toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div></ElementGroup>}
+        {hasFree && <ElementGroup title={t('รูปร่างอิสระ', 'Free shapes')} count={freeShapes.filter(s => matches(s[1], s[2])).length} showAll={showAll}><div className="v2-shape-grid">{freeShapes.filter(s => matches(s[1], s[2])).map(([id, th, en]) => <button key={id} type="button" className={`v2-shape ${id}`} title={freeName(th, en)} aria-label={t(`เพิ่ม${freeName(th, en)}`, `Add ${freeName(th, en).toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div></ElementGroup>}
+        {hasTable && <ElementGroup title={t('ตาราง', 'Tables')} count={1}><div className="v2-shape-grid"><button type="button" className="v2-shape" title={t('ตารางโภชนาการ', 'Nutrition facts')} aria-label={t('เพิ่มตารางโภชนาการ', 'Add nutrition facts')} disabled={disabled} onClick={onNutrition}><LibraryShapeIcon kind="table" /></button></div></ElementGroup>}
+        {hasRibbon && <ElementGroup title={t('ริบบิ้น', 'Ribbons')} count={ribbons.length} showAll={showAll}><div className="v2-shape-grid">{ribbons.map(([id, th, en]) => <button key={id} type="button" className={`v2-shape ${id}`} title={t(th, en)} aria-label={t(`เพิ่ม${th}`, `Add ${en.toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div></ElementGroup>}
         {!hasGeometry && !hasFree && !hasTable && !hasRibbon && <p className="hint">{t('ไม่พบองค์ประกอบ ลองค้นหาคำอื่น', 'No elements found. Try another search.')}</p>}
       </div>
       <button type="button" className="v2-next" onClick={onNext}>{t('ต่อไป', 'Next')}</button>
