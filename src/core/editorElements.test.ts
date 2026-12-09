@@ -120,3 +120,18 @@ describe('ริบบิ้น/ป้ายธง', () => {
     }
   })
 })
+
+describe('เมฆในรูปร่างอิสระ', () => {
+  it('ทุกแบบเป็น path ปิด สัดส่วนตามแบบ จุดอยู่ในกรอบหน่วย ก้นแบนแตะขอบล่าง', async () => {
+    const { CLOUD_KINDS, cloudShape } = await import('./editorElements')
+    const dieline = TEMPLATES[0].generate({ W: 80, D: 50, H: 120, handle: false }, getMaterial('carton-300'))
+    for (const k of CLOUD_KINDS) {
+      const { anchors, aspect } = cloudShape(k)
+      for (const a of anchors) for (const v of [a.x, a.y]) { expect(v).toBeGreaterThanOrEqual(-1e-9); expect(v).toBeLessThanOrEqual(1 + 1e-9) }
+      if (k !== 'cloud-fluffy') expect(anchors.filter((a) => Math.abs(a.y - 1) < 1e-9).length).toBe(2) // เส้นก้นตรงสองจุด
+      const el = makeLibraryShape(dieline, k)!
+      expect(el.closed).toBe(true)
+      expect(el.w / el.h).toBeCloseTo(aspect, 5)
+    }
+  })
+})

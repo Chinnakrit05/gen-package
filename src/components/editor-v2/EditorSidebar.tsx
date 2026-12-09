@@ -3,10 +3,10 @@ import { LibraryShapeIcon, type LibraryIconKind } from './LibraryShapeIcon'
 import { useT } from '../../i18n'
 import { gradCss, gradKind, gradWithKind, type GradientDef, type ShapeKind } from '../../core/artwork'
 import * as assets from './assets'
-import type { BubbleKind, RibbonKind } from '../../core/editorElements'
+import type { BubbleKind, CloudKind, RibbonKind } from '../../core/editorElements'
 
 export type EditorTool = 'model' | 'elements' | 'text' | 'images' | 'templates' | 'layers' | 'background' | 'color' | 'account' | 'export' | 'style'
-export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind | RibbonKind
+export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind | RibbonKind | CloudKind
 // ตัวเลือกเพิ่มของรูปทรงเรขาคณิต: หลายเหลี่ยมจำนวนด้าน/ด้านแบนอยู่บน (ผู้ใช้ขอ 9 ธ.ค. 2026)
 export type ShapeOpts = { sides?: number; flat?: boolean }
 
@@ -98,7 +98,10 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
     // กล่องคำพูด (ผู้ใช้ขอ 9 ธ.ค. 2026) — ค้นหา "คำพูด"/"bubble" เจอทุกแบบ
     ['bubble-square', 'กล่องคำพูดเหลี่ยม คำพูด bubble', 'Square speech bubble'], ['bubble-oval', 'กล่องคำพูดวงรี คำพูด bubble', 'Oval speech bubble'],
     ['bubble-cloud', 'กล่องความคิด คำพูด bubble', 'Thought bubble speech'], ['bubble-round', 'กล่องคำพูดมุมมน คำพูด bubble', 'Rounded speech bubble'],
-    ['bubble-soft', 'กล่องคำพูดโค้ง คำพูด bubble', 'Soft speech bubble']] as const
+    ['bubble-soft', 'กล่องคำพูดโค้ง คำพูด bubble', 'Soft speech bubble'],
+    // เมฆ (ผู้ใช้ขอ 9 ธ.ค. 2026)
+    ['cloud-fluffy', 'เมฆฟู เมฆ cloud', 'Fluffy cloud'], ['cloud-wide', 'เมฆแบน เมฆ cloud', 'Flat cloud'], ['cloud-long', 'เมฆยาว เมฆ cloud', 'Long cloud'],
+    ['cloud-puff', 'เมฆสองก้อน เมฆ cloud', 'Two-puff cloud'], ['cloud-round', 'เมฆก้อนใหญ่ เมฆ cloud', 'Big puff cloud']] as const
   // ชื่อปุ่ม: คำแรกของชื่อค้นหา (หกเหลี่ยม/Hexagon, วงกลม/Circle)
   const nameOf = (th: string, en: string) => t(th.split(' ')[0], en.split(' ')[0])
   // รูปร่างอิสระ: ชื่อไทย = คำแรก (ที่เหลือเป็นคำค้น), อังกฤษ = ส่วนก่อนคำว่า speech/bubble ซ้ำ ไม่ตัด

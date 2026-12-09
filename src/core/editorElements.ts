@@ -2,15 +2,15 @@ import { makePathEl, makeShapeEl, type RawAnchor } from './artwork'
 import type { Dieline } from './types'
 
 // Native paths keep these library shapes editable and supported by every existing export.
-export function makeLibraryShape(dieline: Dieline, kind: 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind | RibbonKind) {
+export function makeLibraryShape(dieline: Dieline, kind: 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind | RibbonKind | CloudKind) {
   // กรอบจัตุรัสจาก makeShapeEl (หัวใจ/กากบาท/ลูกศรสมส่วน 1:1); ริบบิ้นเป็นแถบกว้าง 2.5:1 กึ่งกลางเดิม
   const sq = makeShapeEl(dieline, 'rect')
   const box = kind === 'ribbon'
     ? { x: sq.x + sq.w / 2 - sq.w * 0.75, y: sq.y + sq.h / 2 - sq.w * 0.3, w: sq.w * 1.5, h: sq.w * 0.6 }
     : sq
-  if (isBubble(kind) || isRibbonKind(kind)) {
+  if (isBubble(kind) || isRibbonKind(kind) || isCloudKind(kind)) {
     // กล่องคำพูด/ริบบิ้นตามสัดส่วนของแบบ: ด้านยาวเท่ากรอบจัตุรัส กึ่งกลางเดิม — วงโค้งในแบบเป็นวงกลมจริง
-    const { anchors, aspect } = isBubble(kind) ? { anchors: bubbleAnchors(kind), aspect: BUBBLE_ASPECT } : ribbonShape(kind)
+    const { anchors, aspect } = isBubble(kind) ? { anchors: bubbleAnchors(kind), aspect: BUBBLE_ASPECT } : isCloudKind(kind) ? cloudShape(kind) : ribbonShape(kind)
     const bw = aspect >= 1 ? sq.w : sq.w * aspect
     const bh = aspect >= 1 ? sq.w / aspect : sq.w
     const bx = sq.x + sq.w / 2 - bw / 2
@@ -122,7 +122,7 @@ function roundedBubble(r: number, t0: number, tw: number, tipX: number): UnitAnc
 }
 
 // เมฆ: ลอน n ลูกรอบวงรี — จุดต่อระหว่างลอนเป็นมุมหัก ยอดลอนเป็นจุดเรียบ (แขนขนานคอร์ด); ลอนช่วงล่างซ้ายแทนด้วยหางแหลม
-function cloudBubble(n = 12): UnitAnchor[] {
+function cloudBubble(n = 12, withTail = true): UnitAnchor[] {
   const cx = BUBBLE_ASPECT / 2
   const cy = 0.4
   const a = BUBBLE_ASPECT * 0.43
@@ -133,8 +133,8 @@ function cloudBubble(n = 12): UnitAnchor[] {
   // ลอนที่กึ่งกลางใกล้มุม 125° (ล่างซ้าย ในพิกัด y ลง) กลายเป็นหางแหลม
   const want = (125 * Math.PI) / 180
   const gap = (t: number) => Math.abs(Math.atan2(Math.sin(t - want), Math.cos(t - want)))
-  let tail = 0
-  for (let i = 1; i < n; i++) if (gap((th(i) + th(i + 1)) / 2) < gap((th(tail) + th(tail + 1)) / 2)) tail = i
+  let tail = withTail ? 0 : -1
+  if (withTail) for (let i = 1; i < n; i++) if (gap((th(i) + th(i + 1)) / 2) < gap((th(tail) + th(tail + 1)) / 2)) tail = i
   const inJ: ({ x: number; y: number } | null)[] = Array(n).fill(null) // แขนเข้าของจุดต่อ (จากลอนก่อนหน้า)
   const out: { junction: number; after: UnitAnchor[] }[] = []
   for (let i = 0; i < n; i++) {
@@ -217,6 +217,75 @@ export function ribbonShape(kind: RibbonKind): { anchors: UnitAnchor[]; aspect: 
       x: X(p.x), y: p.y,
       ...(p.ix != null && p.iy != null ? { ix: X(p.ix), iy: p.iy } : {}),
       ...(p.ox != null && p.oy != null ? { ox: X(p.ox), oy: p.oy } : {}),
+    })),
+  }
+}
+
+// ---- เมฆ (ผู้ใช้ขอ 9 ธ.ค. 2026): ฟูรอบตัว 1 แบบ + ก้นแบน 4 แบบ ----
+// ก้นแบน = ส่วนบนของวงกลมเรียงซ้าย→ขวา (ยอดลอนเป็นวงโค้งวงกลมจริง) ต่อกันที่จุดตัดด้านบน + เส้นก้นตรง;
+// แบ่งวงโค้งทุก 90° ตามแกน → จุดซ้าย/ขวา/บนสุดของแต่ละลอนเป็น anchor กรอบชิ้นจึงพอดีรูป
+export type CloudKind = 'cloud-fluffy' | 'cloud-wide' | 'cloud-long' | 'cloud-puff' | 'cloud-round'
+export const CLOUD_KINDS: CloudKind[] = ['cloud-fluffy', 'cloud-wide', 'cloud-long', 'cloud-puff', 'cloud-round']
+export const isCloudKind = (k: string): k is CloudKind => (CLOUD_KINDS as string[]).includes(k)
+
+type Circle = { x: number; r: number } // วงกลมเรียงบนเส้นก้น (x ศูนย์กลาง, r รัศมี)
+function flatCloud(circles: Circle[]): UnitAnchor[] {
+  const B = 1
+  // วงปลายสองข้างแทบแตะเส้นก้น (จม 3%) → มุมก้นซ้าย/ขวามนต่อเนื่องแบบเมฆ ไม่เป็นมุมหัก; วงกลางจม 18%
+  const cs = circles.map((c, i) => ({ x: c.x, y: B - c.r * (i === 0 || i === circles.length - 1 ? 0.97 : 0.82), r: c.r }))
+  const ang = (c: { x: number; y: number }, p: { x: number; y: number }) => Math.atan2(p.y - c.y, p.x - c.x)
+  // จุดตัดด้านบนของสองวง
+  const meet = (a: typeof cs[0], b: typeof cs[0]) => {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy)
+    const l = (a.r * a.r - b.r * b.r + d * d) / (2 * d)
+    const h = Math.sqrt(Math.max(0, a.r * a.r - l * l))
+    const mx = a.x + (dx * l) / d, my = a.y + (dy * l) / d
+    const p1 = { x: mx + (dy * h) / d, y: my - (dx * h) / d }
+    const p2 = { x: mx - (dy * h) / d, y: my + (dx * h) / d }
+    return p1.y < p2.y ? p1 : p2
+  }
+  const first = cs[0], last = cs[cs.length - 1]
+  const start = { x: first.x - Math.sqrt(first.r ** 2 - (B - first.y) ** 2), y: B }
+  const end = { x: last.x + Math.sqrt(last.r ** 2 - (B - last.y) ** 2), y: B }
+  const out: UnitAnchor[] = [{ x: start.x, y: start.y }]
+  let from = start
+  cs.forEach((c, i) => {
+    const to = i < cs.length - 1 ? meet(c, cs[i + 1]) : end
+    const a0 = ang(c, from)
+    let a1 = ang(c, to)
+    while (a1 <= a0) a1 += Math.PI * 2 // เดินตามเข็ม (y ลง = มุมเพิ่ม) ผ่านด้านบนของวง
+    const cuts = [a0]
+    for (let q = Math.ceil(a0 / (Math.PI / 2) + 1e-9) * (Math.PI / 2); q < a1 - 1e-9; q += Math.PI / 2) cuts.push(q)
+    cuts.push(a1)
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const t0 = cuts[k], t1 = cuts[k + 1]
+      const h = (4 / 3) * Math.tan((t1 - t0) / 4) * c.r
+      const prev = out[out.length - 1]
+      prev.ox = c.x + c.r * Math.cos(t0) - h * Math.sin(t0)
+      prev.oy = c.y + c.r * Math.sin(t0) + h * Math.cos(t0)
+      out.push({ x: c.x + c.r * Math.cos(t1), y: c.y + c.r * Math.sin(t1), ix: c.x + c.r * Math.cos(t1) + h * Math.sin(t1), iy: c.y + c.r * Math.sin(t1) - h * Math.cos(t1) })
+    }
+    from = to
+  })
+  return out // ปลายสุดท้าย → จุดแรก = เส้นก้นตรง
+}
+
+/** จุดของเมฆในกรอบหน่วย [0,1]² + สัดส่วนกว้าง:สูง */
+export function cloudShape(kind: CloudKind): { anchors: UnitAnchor[]; aspect: number } {
+  const raw = kind === 'cloud-fluffy' ? cloudBubble(9, false)
+    : kind === 'cloud-wide' ? flatCloud([{ x: 0.42, r: 0.3 }, { x: 0.95, r: 0.48 }, { x: 1.48, r: 0.36 }, { x: 1.86, r: 0.22 }])
+    : kind === 'cloud-long' ? flatCloud([{ x: 0.36, r: 0.26 }, { x: 0.86, r: 0.42 }, { x: 1.38, r: 0.5 }, { x: 1.86, r: 0.28 }])
+    : kind === 'cloud-puff' ? flatCloud([{ x: 0.38, r: 0.32 }, { x: 0.98, r: 0.55 }])
+    : flatCloud([{ x: 0.6, r: 0.6 }, { x: 1.2, r: 0.38 }])
+  const xs = raw.map((p) => p.x), ys = raw.map((p) => p.y)
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+  const W = x1 - x0, H = y1 - y0
+  return {
+    aspect: W / H,
+    anchors: raw.map((p) => ({
+      x: (p.x - x0) / W, y: (p.y - y0) / H,
+      ...(p.ix != null && p.iy != null ? { ix: (p.ix - x0) / W, iy: (p.iy - y0) / H } : {}),
+      ...(p.ox != null && p.oy != null ? { ox: (p.ox - x0) / W, oy: (p.oy - y0) / H } : {}),
     })),
   }
 }
