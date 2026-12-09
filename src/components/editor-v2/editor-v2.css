@@ -114,14 +114,16 @@
 .editor-v2 .v2-categories button { width: auto; height: 38px; padding: 7px; border: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--surface-2); font-size: 14px; font-weight: 600; }
 .editor-v2 .v2-categories button[aria-pressed='true'] { color: white; background: #00a896; box-shadow: 0 3px 6px #00a89630; }
 .v2-categories button[aria-pressed='true'] img { filter: brightness(0) invert(1); }
-.v2-library-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+/* scrollbar-gutter: stable = เว้นที่แถบเลื่อนไว้เสมอ — หมวด All ยาวจนมีแถบเลื่อน หมวดเดียวไม่มี ความกว้างเนื้อหาจึงต่างกัน 6px
+   ช่องห่างระหว่างไอคอนเลยไม่เท่ากันเมื่อสลับหมวด (ผู้ใช้แจ้ง 9 ธ.ค. 2026) */
+.v2-library-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; }
 .v2-element-group { margin-bottom: 24px; }
 .v2-element-group summary { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; list-style: none; cursor: pointer; font-size: 13px; font-weight: 600; }
 .v2-element-group summary::-webkit-details-marker { display: none; }
 .v2-element-group:not([open]) summary img { transform: rotate(-90deg); }
 /* คลังองค์ประกอบ: ทุกหมวดใช้ตารางสี่คอลัมน์ชุดเดียว ช่อง 50 ไอคอนเต็มกรอบ 44 เท่ากัน (`LibraryShapeIcon`) — ขอบบน/ล่างของรูปในแถว
-   และคอลัมน์ข้ามหมวดตรงกัน ช่องห่างแนวนอนยืดตามความกว้างแผง (มี/ไม่มีแถบเลื่อน) ≈ แนวตั้ง 16 (ผู้ใช้แจ้ง 9 ธ.ค. 2026) */
-.v2-shape-grid { display: grid; grid-template-columns: repeat(4, 50px); justify-content: space-between; gap: 16px 0; }
+   และคอลัมน์ข้ามหมวดตรงกัน ช่องห่างแนวนอนยืดตามความกว้างแผง (เว้นที่แถบเลื่อนคงที่ → ~14) ≈ แนวตั้ง 14 (ผู้ใช้แจ้ง 9 ธ.ค. 2026) */
+.v2-shape-grid { display: grid; grid-template-columns: repeat(4, 50px); justify-content: space-between; gap: 14px 0; }
 .editor-v2 .v2-shape { display: inline-flex; justify-content: center; align-items: center; width: 50px; height: 50px; min-height: 50px; padding: 0; border: 0; background: transparent; border-radius: 6px; color: #00a896; }
 .v2-lib-icon { display: block; flex: none; }
 .editor-v2 .v2-shape:hover { outline: 2px solid #00a89655; outline-offset: 3px; background: transparent; }
