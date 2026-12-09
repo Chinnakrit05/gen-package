@@ -42,8 +42,8 @@
 }
 .editor-v2 > header {
   position: relative;
-  flex: 0 0 64px;
-  min-height: 64px;
+  flex: 0 0 62px;
+  min-height: 62px;
   flex-wrap: nowrap;
   gap: 16px;
   padding: 8px 16px;
@@ -338,7 +338,7 @@
   .editor-v2 .proj-new { font-size: 0; gap: 0; }
 }
 @media (max-width: 760px) {
-  .editor-v2 > header { flex-wrap: wrap; height: auto; flex-basis: auto; min-height: 64px; gap: 6px; padding: 8px 12px; border-radius: 0 0 14px 14px; }
+  .editor-v2 > header { flex-wrap: wrap; height: auto; flex-basis: auto; min-height: 62px; gap: 6px; padding: 8px 12px; border-radius: 0 0 14px 14px; }
   .editor-v2 > header h1 { font-size: 16px; }
   .editor-v2 > header h1 img { width: 25px; height: auto; }
   .editor-v2 > header .v2-projects { flex: 1; gap: 4px; }
