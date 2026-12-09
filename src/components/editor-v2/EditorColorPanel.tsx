@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Minus, Plus, X } from 'lucide-react'
+import { ChevronDown, Minus, Plus, X } from 'lucide-react'
 import { GRADIENT_MAX_STOPS, gradColorAt, gradCss, gradKind, gradStops, gradWithKind, gradWithStops, type GradientDef, type GradientStop } from '../../core/artwork'
 import { gradKey } from '../../core/designColors'
 import { useT } from '../../i18n'
@@ -151,9 +151,14 @@ const GRADIENT_STYLES = [
   { id: 'diamond', th: 'ข้าวหลามตัด', en: 'Diamond', css: (['top left', 'top right', 'bottom left', 'bottom right'] as const).map(to => `linear-gradient(to ${to}, #fff, #b8efe0 30%, ${STYLE_TEAL} 78%) ${to.replace(' ', ' ')} / 50% 50% no-repeat`).join(', ') },
 ] as const
 
+const SUGGESTED_COLLAPSED = 20 // 4 แถว × 5 สี
+
 export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, topControls, swatchTitle, colors }: EditorColorPanelProps) {
   const t = useT()
   const [open, setOpen] = useState(initialOpen)
+  // สีแนะนำพับเหลือ 4 แถวบน (แถวละ 5) — ลูกศรกางดูทั้งหมด (ดีไซน์ผู้ใช้ 9 ธ.ค. 2026)
+  const [suggestedOpen, setSuggestedOpen] = useState(false)
+  const suggestedId = useId()
   const [stopIndex, setStopIndex] = useState(0)
   const [hexDraft, setHexDraft] = useState<string | null>(null)
   const [position, setPosition] = useState({ left: 0, top: 0 })
@@ -303,8 +308,13 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
         : <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === color} disabled={disabled} onClick={() => onChange(color)} />)}
     </div>
     {suggested && suggested.length > 0 && <>
-      <h4 className="v2-cp-sub">{t('สีแนะนำ', 'Suggested colors')}</h4>
-      <div className="v2-cp-swatches v2-cp-suggested">{suggested.map(color => <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === normalizeHex(color)} disabled={disabled} onClick={() => { onChange(color); onSave?.(color) }} />)}</div>
+      {suggested.length > SUGGESTED_COLLAPSED ? (
+        <button type="button" className="v2-cp-sub v2-cp-sub-toggle" aria-expanded={suggestedOpen} aria-controls={suggestedId} onClick={() => setSuggestedOpen(v => !v)}>
+          <span>{t('สีแนะนำ', 'Suggested colors')}</span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
+      ) : <h4 className="v2-cp-sub">{t('สีแนะนำ', 'Suggested colors')}</h4>}
+      <div id={suggestedId} className="v2-cp-swatches v2-cp-suggested">{(suggestedOpen ? suggested : suggested.slice(0, SUGGESTED_COLLAPSED)).map(color => <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === normalizeHex(color)} disabled={disabled} onClick={() => { onChange(color); onSave?.(color) }} />)}</div>
     </>}
     <input ref={nativePicker} type="color" className="v2-cp-native" tabIndex={-1} aria-label={t('ตัวเลือกสีของเบราว์เซอร์', 'Browser color picker')} value={activeHex} disabled={disabled} onChange={event => changeColor(event.target.value)} />
     {children}
