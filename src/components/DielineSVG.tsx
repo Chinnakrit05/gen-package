@@ -717,6 +717,10 @@ export const DielineSVG = memo(function DielineSVG({
   const sheetMarks = !hasCaptions || showCaptions
   const dimsShown = showDims && sheetMarks
   const [cropId, setCropId] = useState<string | null>(null) // รูปที่กำลังอยู่โหมดครอป (ลากเลื่อนในกรอบ)
+  // โหมดแก้จุดของเส้นวาด/รูปร่างแบบเส้น (แบบ Figma): เลือกชิ้น = มือจับย่อขยาย/หมุนอย่างเดียว, ดับเบิลคลิก = เข้าโหมดแก้จุด
+  // (มือจับจุด+แขนแทนมือจับย่อขยาย — เดิมโชว์พร้อมกันจนจุดที่มุมทับมือจับย่อขยาย ผู้ใช้แจ้ง 9 ธ.ค. 2026); Esc/Enter/คลิกที่อื่น = ออก
+  const [pointEdit, setPointEdit] = useState<string | null>(null)
+  const lastDown = useRef<{ id: string; t: number; x: number; y: number } | null>(null)
   const cropZoomRef = useRef(1) // ซูมครอปปัจจุบัน (กัน stale ตอนสกอลล์/พินช์รัว ๆ ก่อน re-render)
   // เส้นไกด์ที่ผู้ใช้ลากวางเอง — axis 'x' = เส้นตั้ง (คงค่า x), 'y' = เส้นนอน (คงค่า y) ในพิกัดแผ่น
   // จำในเบราว์เซอร์ต่อชิ้นงาน (`guideKey`) — รีเฟรชแล้วไม่หาย (ผู้ใช้ขอ 2 ธ.ค. 2026); ไม่ใช่ข้อมูลงาน จึงไม่ไปไฟล์/cloud
@@ -832,6 +836,21 @@ export const DielineSVG = memo(function DielineSVG({
     }
   }
 
+  // ออกจากโหมดแก้จุดเมื่อชิ้นไม่ได้ถูกเลือกเดี่ยวแล้ว + Esc/Enter
+  useEffect(() => {
+    if (pointEdit && !(selectedIds.length === 1 && selectedIds[0] === pointEdit)) setPointEdit(null)
+  }, [pointEdit, selectedIds])
+  useEffect(() => {
+    if (!pointEdit) return
+    const onKey = (ev: KeyboardEvent) => {
+      const tg = ev.target as HTMLElement | null
+      if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return
+      if (ev.key === 'Escape' || ev.key === 'Enter') { ev.stopPropagation(); setPointEdit(null) }
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [pointEdit])
+
   // Esc/Enter = ออกจากโหมดครอป
   useEffect(() => {
     if (!cropId) return
@@ -847,6 +866,23 @@ export const DielineSVG = memo(function DielineSVG({
     if (!editable) return
     // กัน pointerdown ลอยไปโดน handler พื้นหลังของ svg (ยกเลิกการเลือก) — ต้องทำก่อน return กรณีล็อก
     e.stopPropagation()
+    // ดับเบิลคลิกเส้นวาด (กดซ้ำชิ้นเดิมภายใน 400 มส. ไม่ขยับ): ครั้งแรก = เข้าโหมดแก้จุด, ในโหมดแล้ว = เพิ่มจุดบนเส้น
+    const now = performance.now()
+    const prev = lastDown.current
+    lastDown.current = { id: d.id, t: now, x: e.clientX, y: e.clientY }
+    if (d.type === 'path' && prev && prev.id === d.id && now - prev.t < 400 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 6
+      && !d.locked && !multiSelect && pathPointEditable(d)) {
+      lastDown.current = null
+      e.preventDefault()
+      if (pointEdit !== d.id) {
+        onSelect?.(d.id, false)
+        setPointEdit(d.id)
+      } else {
+        const sp = toSheet(e.clientX, e.clientY)
+        if (sp) addPointOnPath(d, sp.x, sp.y)
+      }
+      return
+    }
     // โหมดครอป: กดค้างแล้วลากรูปนี้ = เลื่อนรูปในกรอบ (ไม่ใช่ย้ายกรอบ)
     if (cropId === d.id && d.type === 'image' && onCrop && !d.locked) {
       const p = toSheet(e.clientX, e.clientY)
@@ -1432,6 +1468,7 @@ export const DielineSVG = memo(function DielineSVG({
     if (!viewControls || grab.current || pinch.current) return
     if (editing) setEditing(null) // คลิกพื้นที่ว่าง = ออกจากโหมดแก้ข้อความ
     if (cropId) setCropId(null) // คลิกพื้นที่ว่าง = ออกจากโหมดครอป
+    if (pointEdit) setPointEdit(null) // คลิกพื้นที่ว่าง = ออกจากโหมดแก้จุด
     // เมาส์ปุ่มซ้าย = ลากคลุมเลือกหลายชิ้น (เลื่อนหน้าจอด้วย Space+ลาก / ปุ่มกลาง / ล้อเลื่อน); ทัช/ปากกา = เลื่อนหน้าจอเหมือนเดิม
     if (e.pointerType === 'mouse' && e.button === 0 && editable && onSelectMany && !spacePan) {
       const p = toSheet(e.clientX, e.clientY)
@@ -2097,12 +2134,8 @@ export const DielineSVG = memo(function DielineSVG({
                 onSelect?.(d.id, false)
                 cropZoomRef.current = (d as ImageEl).cropZoom ?? 1
                 setCropId(d.id)
-              } else if (d.type === 'path' && editable && !d.locked && !penMode && pathPointEditable(d)) {
-                // ดับเบิลคลิกบนเส้น = เพิ่มจุด
-                e.stopPropagation()
-                const sp = toSheet(e.clientX, e.clientY)
-                if (sp) addPointOnPath(d, sp.x, sp.y)
               }
+              // เส้นวาด: ดับเบิลคลิกตรวจเองใน startMove — pointerdown จับ pointer ไว้ลาก เบราว์เซอร์จึงไม่ส่ง click/dblclick
             }}
           >
             {cropId === d.id && d.type === 'image' ? (
@@ -2204,7 +2237,7 @@ export const DielineSVG = memo(function DielineSVG({
                   vectorEffect="non-scaling-stroke"
                 pointerEvents="none"
                   />
-                {editable && single && !d.locked && (
+                {editable && single && pointEdit !== d.id && !d.locked && (
                   <g className="rot-handle" onPointerDown={(e) => startRotate(e, d)}>
                     <line
                       x1={c.x}
@@ -2220,7 +2253,7 @@ export const DielineSVG = memo(function DielineSVG({
                   </g>
                 )}
                 {/* มือจับ 4 มุม — ลากย่อ-ขยาย (มุมตรงข้ามตรึง) */}
-                {editable && single && onResize && !d.locked &&
+                {editable && single && pointEdit !== d.id && onResize && !d.locked &&
                   (
                     [
                       ['nw', d.x, d.y],
@@ -2246,7 +2279,7 @@ export const DielineSVG = memo(function DielineSVG({
                   ))}
                 {/* มือจับกลางขอบ — ปรับกว้าง/สูงแกนเดียวอิสระ (รูปทรง/เส้นวาด/รูปที่ไม่ล็อกสัดส่วน);
                     ซ่อนเมื่อด้านนั้นสั้นบนจอจนมือจับจะชนมุม */}
-                {editable && single && onResize && !d.locked
+                {editable && single && pointEdit !== d.id && onResize && !d.locked
                   && (d.type === 'text' || (resizeAspect == null && ((d.type === 'shape' && d.shape !== 'line') || d.type === 'path' || d.type === 'image'))) &&
                   (
                     [
@@ -2287,7 +2320,7 @@ export const DielineSVG = memo(function DielineSVG({
                         </g>
                       )
                     })}
-                {editable && single && onRemove && !d.locked && (
+                {editable && single && pointEdit !== d.id && onRemove && !d.locked && (
                   // กากบาทลบ — เยื้องออกนอกมุมขวาบนเล็กน้อยให้พ้นมือจับปรับขนาด
                   <g
                     className="del-handle"
@@ -2313,8 +2346,13 @@ export const DielineSVG = memo(function DielineSVG({
                     })()}
                   </g>
                 )}
+                {pointEdit === d.id && (
+                  <text x={d.x + w / 2} y={d.y - hpx(10)} textAnchor="middle" fontSize={hpx(11)} fontWeight={600} fill={SEL_COLOR} stroke="none" pointerEvents="none">
+                    {t('แก้จุด · ดับเบิลคลิกเส้นเพิ่มจุด · Esc ออก', 'Edit points · double-click to add · Esc to exit')}
+                  </text>
+                )}
                 {/* แก้จุด path ทีละจุด — จุด anchor (เหลี่ยม) + แขน bezier (กลม) */}
-                {d.type === 'path' && editable && single && !d.locked && !penMode && pathPointEditable(d) &&
+                {d.type === 'path' && pointEdit === d.id && editable && single && !d.locked && !penMode && pathPointEditable(d) &&
                   d.anchors.map((a, i) => {
                     const ap = nAbsLocal(d, a.nx, a.ny)
                     return (
