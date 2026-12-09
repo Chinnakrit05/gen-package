@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, Minus, Plus, X } from 'lucide-react'
+import { ChevronDown, Minus, Pipette, Plus, X } from 'lucide-react'
 import { GRADIENT_MAX_STOPS, gradColorAt, gradCss, gradKind, gradStops, gradWithKind, gradWithStops, type GradientDef, type GradientStop } from '../../core/artwork'
 import { gradKey } from '../../core/designColors'
 import { useT } from '../../i18n'
@@ -100,8 +100,9 @@ function cmykFromHex(hex: string) {
   return [...channels.map(channel => black >= 1 ? 0 : (1 - channel - black) / (1 - black)), black]
 }
 
-function PipetteIcon() {
-  return <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 2l5 5-9 9H4v-5z" /><path d="M11.5 6.5l2 2" /></svg>
+// ไอคอนดูดสีตามดีไซน์ = lucide Pipette (หลอดหยด: กระเปาะ · คอ · ปลาย) เส้นหนา สี ink (ผู้ใช้ขอ 9 ธ.ค. 2026)
+function PipetteIcon({ size = 22 }: { size?: number }) {
+  return <Pipette size={size} strokeWidth={2.25} aria-hidden="true" />
 }
 
 function NumericField({ label, value, onCommit, disabled, suffix = '%', max = 100 }: { label: string; value: number; onCommit(value: number): void; disabled?: boolean; suffix?: string; max?: number }) {
@@ -250,7 +251,7 @@ function SolidColorBody({ hex, onChange, opacity, onOpacityChange, onPick }: { h
     <div className="v2-cp-hex"><label><span className="v2-cp-hex-swatch" style={{ backgroundColor: hex }} /><input aria-label={t('รหัสสี HEX', 'HEX color')} spellCheck={false} autoComplete="off" maxLength={7} value={hexDraft ?? hex} onChange={event => setHexDraft(event.target.value)} onBlur={commitHex} onKeyDown={event => {
       if (event.key === 'Enter') event.currentTarget.blur()
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelledHex.current = true; event.currentTarget.blur() }
-    }} /></label><button type="button" aria-label={t('ดูดสีจากหน้าจอ', 'Pick a color')} onClick={onPick}><PipetteIcon /></button></div>
+    }} /></label><button type="button" aria-label={t('ดูดสีจากหน้าจอ', 'Pick a color')} onClick={onPick}><PipetteIcon size={18} /></button></div>
   </>
 }
 
