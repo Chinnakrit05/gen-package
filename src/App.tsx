@@ -6999,6 +6999,9 @@ export default function App({
 
               {(!isV2 || v2Tool === 'templates') && <Group title={t('ไลบรารีลาย', 'Pattern library')} open={groups.lib} onToggle={() => toggleGroup('lib')}>
                 <div className="preset-lib">
+                  {/* V2: แผงสีชุดเดียวกับสีรูปร่าง/พื้นหลัง (ทุกสีที่ใช้ + สีแนะนำ + ป๊อปอัปเลือกสีของแอป — ผู้ใช้ขอ 9 ธ.ค. 2026) */}
+                  {isV2 ? <EditorColorPanel title={t('สีลาย', 'Graphic colour')} value={presetColor} onChange={setPresetColor}
+                    palette={palette} onSave={saveSwatch} disabled={aiBusy} suggested={BG_SUGGESTED_COLORS} colors={usedColors} /> :
                   <div className="preset-head">
                     <span className="preset-title">{t('สีลาย', 'Graphic colour')}</span>
                     <ColorField
@@ -7009,7 +7012,7 @@ export default function App({
                       disabled={aiBusy}
                       label={t('สีลาย', 'Graphic colour')}
                     />
-                  </div>
+                  </div>}
                   {PRESET_CATS.map((cat) => (
                     <div key={cat.id} className="preset-cat">
                       <span className="preset-cat-name">{t(cat.nameTh, cat.nameEn)}</span>
