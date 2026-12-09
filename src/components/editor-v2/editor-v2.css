@@ -116,7 +116,9 @@
 .v2-categories button[aria-pressed='true'] img { filter: brightness(0) invert(1); }
 /* scrollbar-gutter: stable = เว้นที่แถบเลื่อนไว้เสมอ — หมวด All ยาวจนมีแถบเลื่อน หมวดเดียวไม่มี ความกว้างเนื้อหาจึงต่างกัน 6px
    ช่องห่างระหว่างไอคอนเลยไม่เท่ากันเมื่อสลับหมวด (ผู้ใช้แจ้ง 9 ธ.ค. 2026) */
-.v2-library-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; }
+.v2-library-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; padding: 6px; margin: -6px; }
+/* padding 6 + margin −6 = เนื้อหาอยู่ที่เดิม แต่มีที่ให้กรอบชี้ (outline 2 + offset 3 = ยื่น 5px) ของไอคอนที่ชิดขอบ
+   ไม่ถูกพื้นที่เลื่อนตัดทิ้งทั้งซ้าย/ขวา/บน/ล่าง (ผู้ใช้แจ้ง 9 ธ.ค. 2026) */
 .v2-element-group { margin-bottom: 24px; }
 .v2-element-group summary { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; list-style: none; cursor: pointer; font-size: 13px; font-weight: 600; }
 .v2-element-group summary::-webkit-details-marker { display: none; }
