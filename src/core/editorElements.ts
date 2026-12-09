@@ -2,12 +2,27 @@ import { makePathEl, makeShapeEl, type RawAnchor } from './artwork'
 import type { Dieline } from './types'
 
 // Native paths keep these library shapes editable and supported by every existing export.
-export function makeLibraryShape(dieline: Dieline, kind: 'heart' | 'cross' | 'arrow' | 'ribbon') {
+export function makeLibraryShape(dieline: Dieline, kind: 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind) {
   // กรอบจัตุรัสจาก makeShapeEl (หัวใจ/กากบาท/ลูกศรสมส่วน 1:1); ริบบิ้นเป็นแถบกว้าง 2.5:1 กึ่งกลางเดิม
   const sq = makeShapeEl(dieline, 'rect')
   const box = kind === 'ribbon'
     ? { x: sq.x + sq.w / 2 - sq.w * 0.75, y: sq.y + sq.h / 2 - sq.w * 0.3, w: sq.w * 1.5, h: sq.w * 0.6 }
     : sq
+  if (isBubble(kind)) {
+    // กล่องคำพูดสัดส่วน BUBBLE_ASPECT:1 กว้างเท่ากรอบจัตุรัส กึ่งกลางเดิม — วงโค้งในแบบเป็นวงกลมจริง
+    const bw = sq.w
+    const bh = sq.w / BUBBLE_ASPECT
+    const bx = sq.x
+    const by = sq.y + sq.h / 2 - bh / 2
+    const P = (u: number, v: number) => ({ x: bx + u * bw, y: by + v * bh })
+    const path = makePathEl(bubbleAnchors(kind).map((a) => {
+      const p = P(a.x, a.y)
+      const i = a.ix != null && a.iy != null ? P(a.ix, a.iy) : null
+      const q = a.ox != null && a.oy != null ? P(a.ox, a.oy) : null
+      return { ...p, ...(i ? { ix: i.x, iy: i.y } : {}), ...(q ? { ox: q.x, oy: q.y } : {}) }
+    }), true)
+    return path ? { ...path, fill: '#00a896', stroke: 'none', strokeW: 0 } : null
+  }
   if (kind === 'heart') {
     // ร่องบน/ปลายล่างเป็นมุมแหลม (อนุพันธ์ = 0) — ไม่ใส่แขนความยาวศูนย์ ไม่งั้นมือจับแขนซ้อนทับจุด
     const arm = (a: { x: number; y: number }, hx: number, hy: number) =>
@@ -57,4 +72,110 @@ export function heartAnchors() {
       ox: X(a) + dX(a) * hout, oy: Y(a) + dY(a) * hout,
     }
   })
+}
+
+// ---- กล่องคำพูด (ผู้ใช้ขอ 9 ธ.ค. 2026): เหลี่ยม / วงรี / ความคิด (เมฆ) / มุมมน / มนมาก — หางชี้ลงซ้าย ----
+// สร้างในพิกัดจริงกว้าง BUBBLE_ASPECT สูง 1 (วงโค้งเป็นวงกลม) แล้วหารแต่ละแกนเป็นกรอบหน่วย [0,1]²
+// จุดสุดขอบของเส้นโค้งอยู่ที่จุด anchor (มุมโค้งเริ่ม/จบที่ขอบ, เมฆใช้ยอดลอนเป็น anchor) → กรอบชิ้นพอดีรูป
+export type BubbleKind = 'bubble-square' | 'bubble-oval' | 'bubble-cloud' | 'bubble-round' | 'bubble-soft'
+export const BUBBLE_KINDS: BubbleKind[] = ['bubble-square', 'bubble-oval', 'bubble-cloud', 'bubble-round', 'bubble-soft']
+export const isBubble = (k: string): k is BubbleKind => (BUBBLE_KINDS as string[]).includes(k)
+export const BUBBLE_ASPECT = 1.25
+export interface UnitAnchor { x: number; y: number; ix?: number; iy?: number; ox?: number; oy?: number }
+
+const KAPPA = 0.5523
+const BODY_H = 0.8 // ตัวกล่อง 0..0.8 หาง 0.8..1
+
+// สี่เหลี่ยมมุมโค้งรัศมี r + หางที่ขอบล่าง (ฐาน t0..t0+tw ปลาย tipX ที่ y = 1) เดินตามเข็มนาฬิกา
+function roundedBubble(r: number, t0: number, tw: number, tipX: number): UnitAnchor[] {
+  const W = BUBBLE_ASPECT
+  const B = BODY_H
+  const k = r * KAPPA
+  const out: UnitAnchor[] = []
+  const corner = (ax: number, ay: number, ox: number, oy: number, bx: number, by: number, ix: number, iy: number) => {
+    out.push({ x: ax, y: ay, ox, oy }, { x: bx, y: by, ix, iy })
+  }
+  if (r > 0) {
+    corner(W - r, 0, W - r + k, 0, W, r, W, r - k) // ขวาบน
+    corner(W, B - r, W, B - r + k, W - r, B, W - r + k, B) // ขวาล่าง
+  } else out.push({ x: W, y: 0 }, { x: W, y: B })
+  out.push({ x: t0 + tw, y: B }, { x: tipX, y: 1 }, { x: t0, y: B }) // หาง
+  if (r > 0) {
+    corner(r, B, r - k, B, 0, B - r, 0, B - r + k) // ซ้ายล่าง
+    corner(0, r, 0, r - k, r, 0, r - k, 0) // ซ้ายบน
+  } else out.push({ x: 0, y: B }, { x: 0, y: 0 })
+  // จุดซ้ำ (มุมโค้งชนกันพอดี เช่น ด้านตรงยาว 0) — รวมเป็นจุดเดียวคงแขนทั้งสองข้าง
+  const merged: UnitAnchor[] = []
+  for (const a of out) {
+    const prev = merged[merged.length - 1]
+    if (prev && Math.abs(prev.x - a.x) < 1e-9 && Math.abs(prev.y - a.y) < 1e-9) merged[merged.length - 1] = { ...prev, ...a, x: prev.x, y: prev.y }
+    else merged.push(a)
+  }
+  const first = merged[0]
+  const last = merged[merged.length - 1]
+  if (merged.length > 1 && Math.abs(first.x - last.x) < 1e-9 && Math.abs(first.y - last.y) < 1e-9) {
+    merged[0] = { ...first, ix: last.ix, iy: last.iy }
+    merged.pop()
+  }
+  return merged
+}
+
+// เมฆ: ลอน n ลูกรอบวงรี — จุดต่อระหว่างลอนเป็นมุมหัก ยอดลอนเป็นจุดเรียบ (แขนขนานคอร์ด); ลอนช่วงล่างซ้ายแทนด้วยหางแหลม
+function cloudBubble(n = 12): UnitAnchor[] {
+  const cx = BUBBLE_ASPECT / 2
+  const cy = 0.4
+  const a = BUBBLE_ASPECT * 0.43
+  const b = 0.31
+  const th = (i: number) => -Math.PI / 2 + 0.13 + (i * 2 * Math.PI) / n
+  const J = (i: number) => ({ x: cx + a * Math.cos(th(i)), y: cy + b * Math.sin(th(i)) })
+  const nrm = (i: number) => { const t = th(i), dx = Math.cos(t) / a, dy = Math.sin(t) / b, l = Math.hypot(dx, dy); return { x: dx / l, y: dy / l } }
+  // ลอนที่กึ่งกลางใกล้มุม 125° (ล่างซ้าย ในพิกัด y ลง) กลายเป็นหางแหลม
+  const want = (125 * Math.PI) / 180
+  const gap = (t: number) => Math.abs(Math.atan2(Math.sin(t - want), Math.cos(t - want)))
+  let tail = 0
+  for (let i = 1; i < n; i++) if (gap((th(i) + th(i + 1)) / 2) < gap((th(tail) + th(tail + 1)) / 2)) tail = i
+  const inJ: ({ x: number; y: number } | null)[] = Array(n).fill(null) // แขนเข้าของจุดต่อ (จากลอนก่อนหน้า)
+  const out: { junction: number; after: UnitAnchor[] }[] = []
+  for (let i = 0; i < n; i++) {
+    const p = J(i), q = J(i + 1), np = nrm(i), nq = nrm(i + 1)
+    const c = Math.hypot(q.x - p.x, q.y - p.y)
+    if (i === tail) {
+      const mid = (th(i) + th(i + 1)) / 2
+      out.push({ junction: i, after: [{ x: cx + a * 1.32 * Math.cos(mid) - 0.05, y: cy + b * 1.32 * Math.sin(mid) + 0.1 }] })
+      continue
+    }
+    const h = c * 0.34 // ความสูงลอน
+    const tx = (q.x - p.x) / c, ty = (q.y - p.y) / c
+    const apex = { x: (p.x + q.x) / 2 + ((np.x + nq.x) / 2) * h, y: (p.y + q.y) / 2 + ((np.y + nq.y) / 2) * h }
+    inJ[(i + 1) % n] = { x: q.x + nq.x * h * 0.62, y: q.y + nq.y * h * 0.62 }
+    out.push({ junction: i, after: [{ x: apex.x, y: apex.y, ix: apex.x - tx * c * 0.3, iy: apex.y - ty * c * 0.3, ox: apex.x + tx * c * 0.3, oy: apex.y + ty * c * 0.3 }] })
+  }
+  const res: UnitAnchor[] = []
+  for (const { junction: i, after } of out) {
+    const p = J(i), np = nrm(i)
+    const c = Math.hypot(J(i + 1).x - p.x, J(i + 1).y - p.y)
+    const ox = i === tail ? null : { x: p.x + np.x * c * 0.34 * 0.62, y: p.y + np.y * c * 0.34 * 0.62 }
+    const ix = inJ[i]
+    res.push({ x: p.x, y: p.y, ...(ix ? { ix: ix.x, iy: ix.y } : {}), ...(ox ? { ox: ox.x, oy: ox.y } : {}) }, ...after)
+  }
+  return res
+}
+
+/** จุดของกล่องคำพูดในกรอบหน่วย [0,1]² (ใช้ทั้งชิ้นที่ได้และไอคอนในคลัง) */
+export function bubbleAnchors(kind: BubbleKind): UnitAnchor[] {
+  const raw = kind === 'bubble-square' ? roundedBubble(0, 0.16, 0.24, 0.12)
+    : kind === 'bubble-round' ? roundedBubble(0.12, 0.2, 0.22, 0.14)
+    : kind === 'bubble-soft' ? roundedBubble(0.3, 0.3, 0.2, 0.22)
+    : kind === 'bubble-oval' ? roundedBubble(BODY_H / 2, 0.36, 0.2, 0.28)
+    : cloudBubble()
+  const xs = raw.map((p) => p.x)
+  const ys = raw.map((p) => p.y)
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+  const X = (v: number) => (v - x0) / (x1 - x0)
+  const Y = (v: number) => (v - y0) / (y1 - y0)
+  return raw.map((p) => ({
+    x: X(p.x), y: Y(p.y),
+    ...(p.ix != null && p.iy != null ? { ix: X(p.ix), iy: Y(p.iy) } : {}),
+    ...(p.ox != null && p.oy != null ? { ox: X(p.ox), oy: Y(p.oy) } : {}),
+  }))
 }

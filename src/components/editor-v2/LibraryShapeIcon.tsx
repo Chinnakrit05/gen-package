@@ -1,10 +1,10 @@
 import { shapeVertices } from '../../core/artwork'
-import { heartAnchors, LIBRARY_POLYGONS } from '../../core/editorElements'
+import { BUBBLE_ASPECT, bubbleAnchors, heartAnchors, LIBRARY_POLYGONS, type BubbleKind, type UnitAnchor } from '../../core/editorElements'
 
 // ไอคอนในคลังองค์ประกอบ V2 (ผู้ใช้แจ้ง 9 ธ.ค. 2026 — เดิมภาพ Figma คนละขนาด ขอบบน/ล่างและระยะห่างไม่ตรงกัน):
 // ทุกชิ้นวาดในช่อง 50 โดยรูปจริงเต็มกรอบเดียวกัน 3..47 (44) — ขอบบน/ล่าง/ซ้าย/ขวาของทุกรูปในแถวจึงตรงกัน;
 // ใช้จุดชุดเดียวกับชิ้นที่ได้จริง (shapeVertices / editorElements) หน้าตาไอคอนจึงตรงกับสิ่งที่ใส่ลงแบบ
-export type LibraryIconKind = 'rect' | 'triangle' | 'ellipse' | 'line' | 'star' | 'polygon' | 'heart' | 'cross' | 'arrow' | 'table' | 'ribbon'
+export type LibraryIconKind = 'rect' | 'triangle' | 'ellipse' | 'line' | 'star' | 'polygon' | 'heart' | 'cross' | 'arrow' | 'table' | 'ribbon' | BubbleKind
 
 const LO = 3
 const S = 44
@@ -36,6 +36,18 @@ function heartD() {
   return `${d} Z`
 }
 
+// path ปิดจากจุดกรอบหน่วย (แขนเบซิเยร์ตามจุด; ไม่มีแขน = เส้นตรง) วางในกรอบย่อย box
+function unitPathD(as: UnitAnchor[], box: { x: number; y: number; w: number; h: number }) {
+  const P = (x: number, y: number) => `${f(LO + (box.x + x * box.w) * S)} ${f(LO + (box.y + y * box.h) * S)}`
+  let d = `M ${P(as[0].x, as[0].y)}`
+  for (let i = 0; i < as.length; i++) {
+    const p = as[i]
+    const q = as[(i + 1) % as.length]
+    d += ` C ${P(p.ox ?? p.x, p.oy ?? p.y)} ${P(q.ix ?? q.x, q.iy ?? q.y)} ${P(q.x, q.y)}`
+  }
+  return `${d} Z`
+}
+
 export function LibraryShapeIcon({ kind, sides, flat }: { kind: LibraryIconKind; sides?: number; flat?: boolean }) {
   let body
   switch (kind) {
@@ -47,6 +59,12 @@ export function LibraryShapeIcon({ kind, sides, flat }: { kind: LibraryIconKind;
     case 'star': body = <polygon points={pts(fitted('star', 5))} />; break
     case 'polygon': body = <polygon points={pts(fitted('polygon', sides ?? 6, flat))} />; break
     case 'heart': body = <path d={heartD()} />; break
+    // กล่องคำพูดสัดส่วน BUBBLE_ASPECT:1 กว้างเต็มช่อง กึ่งกลางแนวตั้ง (จุดชุดเดียวกับชิ้นที่ได้)
+    case 'bubble-square': case 'bubble-oval': case 'bubble-cloud': case 'bubble-round': case 'bubble-soft': {
+      const h = 1 / BUBBLE_ASPECT
+      body = <path d={unitPathD(bubbleAnchors(kind), { x: 0, y: (1 - h) / 2, w: 1, h })} />
+      break
+    }
     case 'cross': case 'arrow': body = <polygon points={pts(LIBRARY_POLYGONS[kind])} />; break
     // ริบบิ้นจริงสัดส่วน 2.5:1 → กว้างเต็มช่อง สูงตามสัดส่วน กึ่งกลางแนวตั้ง
     case 'ribbon': body = <polygon points={pts(LIBRARY_POLYGONS.ribbon, { x: 0, y: 0.3, w: 1, h: 0.4 })} />; break

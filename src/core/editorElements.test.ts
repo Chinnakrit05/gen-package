@@ -90,3 +90,19 @@ describe('หลายเหลี่ยมในคลังองค์ปร�
     expect(parseDeco({ ...base, shape: 'star' })).not.toHaveProperty('flat')
   })
 })
+
+describe('กล่องคำพูดในรูปร่างอิสระ', () => {
+  it('ทุกแบบเป็น path ปิดกรอบสัดส่วน 1.25:1 จุดอยู่ในกรอบหน่วย', async () => {
+    const { BUBBLE_KINDS, bubbleAnchors, BUBBLE_ASPECT } = await import('./editorElements')
+    const dieline = TEMPLATES[0].generate({ W: 80, D: 50, H: 120, handle: false }, getMaterial('carton-300'))
+    for (const k of BUBBLE_KINDS) {
+      const as = bubbleAnchors(k)
+      for (const a of as) { expect(a.x).toBeGreaterThanOrEqual(-1e-9); expect(a.x).toBeLessThanOrEqual(1 + 1e-9); expect(a.y).toBeGreaterThanOrEqual(-1e-9); expect(a.y).toBeLessThanOrEqual(1 + 1e-9) }
+      expect(Math.max(...as.map((a) => a.y))).toBeCloseTo(1) // ปลายหางแตะขอบล่าง
+      const el = makeLibraryShape(dieline, k)!
+      expect(el.closed).toBe(true)
+      expect(el.w / el.h).toBeCloseTo(BUBBLE_ASPECT, 5)
+      expect(pathDataString(el, (nx, ny) => [el.x + nx * el.w, el.y + ny * el.h])).toMatch(/Zs*$/)
+    }
+  })
+})
