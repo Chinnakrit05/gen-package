@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_EXPORT_DPI, MAX_CANVAS_AREA, MAX_CANVAS_SIDE, effectiveExportDpi, exportPixels, parseExportDpi } from './exportDpi'
+import { DEFAULT_EXPORT_DPI, EXPORT_DPI_MAX, EXPORT_DPI_MIN, MAX_CANVAS_AREA, MAX_CANVAS_SIDE, effectiveExportDpi, exportPixels, parseExportDpi } from './exportDpi'
 
 describe('ความละเอียดลายตอนส่งออก', () => {
-  it('parse: รับเฉพาะตัวเลือกที่มี ที่เหลือคืนค่าเริ่มต้น', () => {
+  it('parse: ตัวเลขใด ๆ ปัดเป็นจำนวนเต็มในช่วง 72..1200, ไม่ใช่ตัวเลขคืนค่าเริ่มต้น', () => {
     expect(parseExportDpi('600')).toBe(600)
-    expect(parseExportDpi(150)).toBe(150)
-    expect(parseExportDpi('72')).toBe(DEFAULT_EXPORT_DPI)
+    expect(parseExportDpi(450.6)).toBe(451)
+    expect(parseExportDpi('10')).toBe(EXPORT_DPI_MIN)
+    expect(parseExportDpi(5000)).toBe(EXPORT_DPI_MAX)
+    expect(parseExportDpi('abc')).toBe(DEFAULT_EXPORT_DPI)
     expect(parseExportDpi(null)).toBe(DEFAULT_EXPORT_DPI)
+    expect(parseExportDpi('')).toBe(DEFAULT_EXPORT_DPI)
   })
 
   it('แผ่นทั่วไปได้ค่าที่เลือกเต็ม', () => {

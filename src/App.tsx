@@ -14,7 +14,7 @@ import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBoolea
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
 import { EditorColorPanel } from './components/editor-v2/EditorColorPanel'
 import { StrokeStyleRow, type StrokeStyleId } from './components/editor-v2/StrokeStyleRow'
-import { DEFAULT_EXPORT_DPI, EXPORT_DPI_KEY, EXPORT_DPI_OPTIONS, effectiveExportDpi, exportPixels, parseExportDpi } from './core/exportDpi'
+import { DEFAULT_EXPORT_DPI, EXPORT_DPI_KEY, EXPORT_DPI_MAX, EXPORT_DPI_MIN, clampExportDpi, effectiveExportDpi, exportPixels, parseExportDpi } from './core/exportDpi'
 import { ModelPanel, ModelTile, type ModelOption, type ModelTab } from './components/editor-v2/ModelPanel'
 import { modelMaterialAssets, modelPreviewAssets, modelSizeAssets, modelTypeAssets, modelViewerAssets } from './components/editor-v2/modelAssets'
 import * as studioAssets from './components/editor-v2/assets'
@@ -395,6 +395,35 @@ function BleedInput({ value, onCommit, disabled, label }: { value: number; onCom
         else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault()
           onCommit(clampBleed(value + (e.key === 'ArrowUp' ? 0.5 : -0.5)))
+          setDraft(null)
+        }
+      }} />
+  )
+}
+
+// ช่องพิมพ์ความละเอียดลาย (dpi) ในแผงส่งออก — ยืนยันเมื่อ Enter/ออกจากช่อง, Esc/ไม่ใช่ตัวเลข = คืนค่าเดิม,
+// ลูกศรขึ้น-ลง ±10 (Shift ±100) — หลักเดียวกับ BleedInput
+function DpiInput({ value, onCommit, label }: { value: number; onCommit(v: number): void; label: string }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const cancelled = useRef(false)
+  return (
+    <input className="export-dpi-input" type="text" inputMode="numeric" aria-label={label} title={`${EXPORT_DPI_MIN}–${EXPORT_DPI_MAX}`}
+      value={draft ?? String(value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
+      onBlur={() => {
+        const n = Number(draft ?? '')
+        if (!cancelled.current && draft !== null && draft.trim() && Number.isFinite(n)) onCommit(clampExportDpi(n))
+        cancelled.current = false
+        setDraft(null)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelled.current = true; e.currentTarget.blur() }
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault()
+          const step = e.shiftKey ? 100 : 10
+          onCommit(clampExportDpi(value + (e.key === 'ArrowUp' ? step : -step)))
           setDraft(null)
         }
       }} />
@@ -8027,17 +8056,18 @@ export default function App({
                   const dpi = exportArtDpi()
                   const px = mm ? exportPixels(dpi, mm.w, mm.h) : null
                   return <div className="export-dpi">
-                    <div className="export-dpi-head">
-                      <span>{t('ความละเอียดลาย (PDF / AI)', 'Artwork resolution (PDF / AI)')}</span>
-                      <span className="export-dpi-opts" role="radiogroup" aria-label={t('ความละเอียดลาย', 'Artwork resolution')}>
-                        {EXPORT_DPI_OPTIONS.map((d) => <button key={d} type="button" role="radio" aria-checked={exportDpiPref === d} onClick={() => chooseExportDpi(d)}>{d}</button>)}
-                        <span className="export-dpi-unit">dpi</span>
+                    <label className="export-dpi-head">
+                      <span>{t('ความละเอียด', 'Resolution')}</span>
+                      <span className="export-dpi-field">
+                        <DpiInput value={exportDpiPref} onCommit={chooseExportDpi} label={t('ความละเอียดลายใน PDF / AI (dpi)', 'Artwork resolution in PDF / AI (dpi)')} />
+                        <span className="export-dpi-unit">DPI</span>
                       </span>
-                    </div>
+                    </label>
                     {px && <p className="hint">
-                      {t(`ภาพลาย ≈ ${px.w.toLocaleString()} × ${px.h.toLocaleString()} px`, `Artwork ≈ ${px.w.toLocaleString()} × ${px.h.toLocaleString()} px`)}
+                      {t(`ลายใน PDF / AI ≈ ${px.w.toLocaleString()} × ${px.h.toLocaleString()} px`, `PDF / AI artwork ≈ ${px.w.toLocaleString()} × ${px.h.toLocaleString()} px`)}
                       {dpi < exportDpiPref && <> · <b>{t(`แผ่นนี้ส่งออกได้สูงสุด ${dpi} dpi`, `This sheet exports at most ${dpi} dpi`)}</b></>}
-                      {exportDpiPref >= 600 && dpi >= 600 && <> · {t('ไฟล์ใหญ่และสร้างช้ากว่า 300 dpi', 'Larger file, slower to build than 300 dpi')}</>}
+                      {dpi < 150 && <> · {t('ต่ำกว่า 150 dpi งานพิมพ์อาจไม่คม (แนะนำ 300)', 'Below 150 dpi print may look soft (300 recommended)')}</>}
+                      {dpi > 300 && <> · {t('ไฟล์ใหญ่และสร้างช้ากว่า 300 dpi', 'Larger file, slower to build than 300 dpi')}</>}
                     </p>}
                   </div>
                 })()}

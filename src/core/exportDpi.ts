@@ -1,7 +1,11 @@
 // ความละเอียดลายที่ฝังในไฟล์ PDF/AI (ผู้ใช้เลือกตอนส่งออก — ผู้ใช้ขอ 9 ธ.ค. 2026)
 // ไม่ใช่ค่าของงาน: SVG/DXF/บนจอไม่ใช้ค่านี้ จำค่าล่าสุดในเบราว์เซอร์ (`EXPORT_DPI_KEY`)
-export const EXPORT_DPI_OPTIONS = [150, 300, 600] as const
+// พิมพ์ค่าเองในช่อง (ดีไซน์ผู้ใช้ 9 ธ.ค. 2026) — ช่วงที่รับ 72..1200 จำนวนเต็ม
+export const EXPORT_DPI_MIN = 72
+export const EXPORT_DPI_MAX = 1200
 export const DEFAULT_EXPORT_DPI = 300
+
+export const clampExportDpi = (n: number) => Math.min(EXPORT_DPI_MAX, Math.max(EXPORT_DPI_MIN, Math.round(n)))
 export const EXPORT_DPI_KEY = 'packit-export-dpi'
 
 // เพดาน canvas: ด้านยาวสุดของเบราว์เซอร์หลัก ~16384 px และพื้นที่รวมจำกัดไว้ 100 ล้านพิกเซล (~400 MB RGBA)
@@ -10,8 +14,8 @@ export const MAX_CANVAS_SIDE = 16384
 export const MAX_CANVAS_AREA = 100_000_000
 
 export function parseExportDpi(v: unknown): number {
-  const n = typeof v === 'string' ? Number(v) : v
-  return (EXPORT_DPI_OPTIONS as readonly number[]).includes(n as number) ? (n as number) : DEFAULT_EXPORT_DPI
+  const n = typeof v === 'string' && v.trim() ? Number(v) : v
+  return typeof n === 'number' && Number.isFinite(n) ? clampExportDpi(n) : DEFAULT_EXPORT_DPI
 }
 
 // ขนาดภาพ (พิกเซล) ของแผ่น w×h มม. ที่ dpi นี้ — ปัดแบบเดียวกับ renderArtworkCanvas
