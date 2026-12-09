@@ -1,12 +1,12 @@
-import { useRef, type CSSProperties, type KeyboardEvent } from 'react'
+import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Plus, X } from 'lucide-react'
-import type { TableGrid } from '../../core/tableOps'
+import { TABLE_COL_MAX, TABLE_COL_MIN, type TableGrid } from '../../core/tableOps'
 import { useT } from '../../i18n'
 import './nutrition-editor.css'
 
 // ตัวแก้ตารางแบบปกติ V2 ในแถบ ••• (ผู้ใช้ขอ 9 ธ.ค. 2026 — แบบเดียวกับตารางโภชนาการ): ช่องกรอกเรียงเป็นตารางเหมือนของจริง
 // พิมพ์ข้อความทุกช่องได้ที่เดียว · + แถว / + คอลัมน์ · ✕ หัวคอลัมน์ = ลบคอลัมน์ · ✕ ท้ายแถว = ลบแถว · Enter = ช่องเดียวกันแถวถัดไป
-export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemoveRow, onRemoveCol }: {
+export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemoveRow, onRemoveCol, onColWidth }: {
   grid: TableGrid
   disabled?: boolean
   onText(r: number, c: number, text: string): void
@@ -14,6 +14,7 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
   onAddCol(): void
   onRemoveRow(r: number): void
   onRemoveCol(c: number): void
+  onColWidth(c: number, width: number): void
 }) {
   const t = useT()
   const root = useRef<HTMLDivElement>(null)
@@ -51,9 +52,13 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
           <div className="tb-grid" role="table" aria-label={t('ข้อความในตาราง', 'Table text')} style={colStyle}>
             {cols.map((c) => (
               <div key={`h${c}`} className="tb-colhead" role="columnheader">
-                <span>{t(`คอลัมน์ ${c + 1}`, `Column ${c + 1}`)}</span>
-                <button type="button" className="nf-icon nf-del" title={t('ลบคอลัมน์', 'Delete column')} aria-label={t(`ลบคอลัมน์ ${c + 1}`, `Delete column ${c + 1}`)}
-                  disabled={disabled || grid.cols <= 1} onClick={() => onRemoveCol(c)}><X size={14} /></button>
+                <div className="tb-colname">
+                  <span>{t(`คอลัมน์ ${c + 1}`, `Column ${c + 1}`)}</span>
+                  <button type="button" className="nf-icon nf-del" title={t('ลบคอลัมน์', 'Delete column')} aria-label={t(`ลบคอลัมน์ ${c + 1}`, `Delete column ${c + 1}`)}
+                    disabled={disabled || grid.cols <= 1} onClick={() => onRemoveCol(c)}><X size={14} /></button>
+                </div>
+                <ColWidthInput value={grid.rect(0, c)?.w ?? 0} disabled={disabled} label={t(`ความกว้างคอลัมน์ ${c + 1} (มม.)`, `Column ${c + 1} width (mm)`)}
+                  unit={t('มม.', 'mm')} onCommit={(w) => onColWidth(c, w)} />
               </div>
             ))}
             <span />
@@ -73,5 +78,34 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
         </div>
       </section>
     </div>
+  )
+}
+
+// ช่องความกว้างคอลัมน์ (มม.): พิมพ์แล้วยืนยันเมื่อ Enter/ออกจากช่อง · Esc คืนค่าเดิม · ลูกศร ±0.5 (Shift ±5) ทันที
+function ColWidthInput({ value, disabled, label, unit, onCommit }: { value: number; disabled?: boolean; label: string; unit: string; onCommit(w: number): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = draft ?? String(Math.round(value * 10) / 10)
+  const commit = () => {
+    if (draft === null) return
+    const n = Number(draft.replace(',', '.'))
+    setDraft(null)
+    if (Number.isFinite(n) && n > 0) onCommit(Math.min(TABLE_COL_MAX, Math.max(TABLE_COL_MIN, n)))
+  }
+  return (
+    <label className="nf-box tb-width" title={label}>
+      <input className="nf-in" inputMode="decimal" value={shown} aria-label={label} disabled={disabled}
+        onChange={(event) => setDraft(event.target.value)} onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') { event.preventDefault(); commit() }
+          else if (event.key === 'Escape') { event.preventDefault(); setDraft(null) }
+          else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault()
+            const step = (event.shiftKey ? 5 : 0.5) * (event.key === 'ArrowUp' ? 1 : -1)
+            setDraft(null)
+            onCommit(Math.min(TABLE_COL_MAX, Math.max(TABLE_COL_MIN, Math.round((value + step) * 10) / 10)))
+          }
+        }} />
+      <em>{unit}</em>
+    </label>
   )
 }

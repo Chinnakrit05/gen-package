@@ -117,3 +117,24 @@ export function setTableText(decos: Deco[], g: TableGrid, r: number, c: number, 
   const moved = { ...next, x: tx.x + (tx.w - next.w) / 2 }
   return decos.map((d) => (d.id === tx.id ? moved : d))
 }
+
+export const TABLE_COL_MIN = 3 // มม.
+export const TABLE_COL_MAX = 400
+
+/** ตั้งความกว้างคอลัมน์ c (มม.): ขอบซ้ายคงที่ คอลัมน์ทางขวาเลื่อนตาม ข้อความในคอลัมน์อยู่กึ่งกลางช่องใหม่ */
+export function setTableColWidth(decos: Deco[], g: TableGrid, col: number, width: number): Deco[] {
+  const ref = g.rect(0, col)
+  if (!ref) return decos
+  const w = Math.min(TABLE_COL_MAX, Math.max(TABLE_COL_MIN, Math.round(width * 10) / 10))
+  const delta = w - ref.w
+  if (Math.abs(delta) < 1e-9) return decos
+  const half = along(g.rot, delta / 2, 0) // กึ่งกลางช่องในคอลัมน์นี้เลื่อนครึ่งหนึ่ง
+  const full = along(g.rot, delta, 0) // คอลัมน์ทางขวาเลื่อนเต็ม
+  return decos.map((d) => {
+    if (d.groupId !== g.groupId || !d.cell) return d
+    if (d.cell.c > col) return shift(d, full.x, full.y)
+    if (d.cell.c < col) return d
+    if (d.type === 'shape') return { ...d, w, x: d.x + half.x - delta / 2, y: d.y + half.y } // x,y = มุมก่อนหมุน: กึ่งกลางใหม่ − w/2
+    return shift(d, half.x, half.y)
+  })
+}

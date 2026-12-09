@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeTableGroup } from './editorElements'
-import { addTableCol, addTableRow, removeTableCol, removeTableRow, selectedTable, setTableText, tableGrid } from './tableOps'
+import { addTableCol, addTableRow, removeTableCol, removeTableRow, selectedTable, setTableColWidth, setTableText, tableGrid } from './tableOps'
 import { elCenter, type Deco } from './artwork'
 import { TEMPLATES } from './templates'
 import { getMaterial } from './materials'
@@ -73,5 +73,29 @@ describe('ตารางแบบปกติ (tableOps)', () => {
     const before = elCenter(g.text(1, 1)!)
     const after = elCenter(grid(setTableText(ds, g, 1, 1, 'ข้อความที่ยาวขึ้นมาก')).text(1, 1)!)
     expect(after.x).toBeCloseTo(before.x, 6)
+  })
+
+  it('ปรับความกว้างคอลัมน์: ขอบซ้ายคงที่ คอลัมน์ขวาเลื่อนติดกัน ข้อความกึ่งกลาง (หมุนแล้วก็ถูก)', () => {
+    for (const rot of [0, 30]) {
+      const ds0 = make(3, 2).map((d) => ({ ...d, rot }))
+      // หมุนตำแหน่งช่องรอบกึ่งกลางช่องแรกให้เป็นตารางหมุนจริง
+      const o = elCenter(grid(ds0).rect(0, 0)!)
+      const a = (rot * Math.PI) / 180
+      const ds1 = ds0.map((d) => { const c = elCenter(d); const vx = c.x - o.x, vy = c.y - o.y; const nx = o.x + vx * Math.cos(a) - vy * Math.sin(a), ny = o.y + vx * Math.sin(a) + vy * Math.cos(a); return { ...d, x: d.x + nx - c.x, y: d.y + ny - c.y } })
+      const g = grid(ds1)
+      const w0 = g.rect(0, 1)!.w
+      const g2 = grid(setTableColWidth(ds1, g, 1, w0 + 10))
+      expect(g2.rect(0, 1)!.w).toBeCloseTo(Math.round((w0 + 10) * 10) / 10, 6)
+      // ระยะกึ่งกลางคอลัมน์ 0 → 1 → 2 ตามแกนตาราง = ครึ่งกว้างรวมของคู่ช่อง
+      const axis = (p: { x: number; y: number }) => (p.x - o.x) * Math.cos(a) + (p.y - o.y) * Math.sin(a)
+      const c0 = axis(elCenter(g2.rect(1, 0)!)), c1 = axis(elCenter(g2.rect(1, 1)!)), c2 = axis(elCenter(g2.rect(1, 2)!))
+      expect(c1 - c0).toBeCloseTo((g2.rect(1, 0)!.w + g2.rect(1, 1)!.w) / 2, 6)
+      expect(c2 - c1).toBeCloseTo((g2.rect(1, 1)!.w + g2.rect(1, 2)!.w) / 2, 6)
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+        const rc = elCenter(g2.rect(r, c)!), tc = elCenter(g2.text(r, c)!)
+        expect(tc.x).toBeCloseTo(rc.x, 6)
+        expect(tc.y).toBeCloseTo(rc.y, 6)
+      }
+    }
   })
 })
