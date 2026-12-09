@@ -142,3 +142,13 @@
 [data-theme='dark'] .editor-v2 .nf-editor button.nf-toggle.on { border-color: #02c39a; background: #02c39a33; color: #7fe3c9; }
 [data-theme='dark'] .editor-v2 .nf-editor button.nf-add { border-color: #ffffff33; color: #7fe3c9; }
 [data-theme='dark'] .editor-v2 .nf-editor button.nf-add:hover:not(:disabled) { background: #ffffff0d; }
+
+/* ตัวแก้ตารางแบบปกติ (TableEditor.tsx) — ใช้การ์ด/ช่องกรอก/ปุ่มชุดเดียวกับตารางโภชนาการ */
+.editor-v2 .tb-editor .nf-card { max-width: 980px; }
+.editor-v2 .tb-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 420px; }
+.editor-v2 .tb-scroll { overflow-x: auto; padding-bottom: 2px; }
+.editor-v2 .tb-grid { display: grid; align-items: center; gap: 6px; min-width: min-content; }
+.editor-v2 .tb-colhead { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-left: 2px; font-size: 11px; font-weight: 600; color: #6f8b90; }
+.editor-v2 .nf-editor .nf-in.tb-head { font-weight: 700; background: #f0faf7; }
+[data-theme='dark'] .editor-v2 .tb-colhead { color: #9fb8bd; }
+[data-theme='dark'] .editor-v2 .nf-editor .nf-in.tb-head { background: #ffffff0d; }

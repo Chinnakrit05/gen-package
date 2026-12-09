@@ -15,6 +15,8 @@ import { ShapeOutlineIcon } from './components/editor-v2/ShapeOutlineIcon'
 import { ShapePatternIcon } from './components/editor-v2/ShapePatternIcon'
 import { rangeFill } from './components/editor-v2/rangeFill'
 import { NutritionEditor } from './components/editor-v2/NutritionEditor'
+import { TableEditor } from './components/editor-v2/TableEditor'
+import { addTableCol, addTableRow, removeTableCol, removeTableRow, selectedTable, setTableText, type TableGrid } from './core/tableOps'
 import { OUTLINE_WIDTH_RANGE, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
@@ -3974,6 +3976,16 @@ export default function App({
   const patchFillImage = (patch: Partial<FillImage>) =>
     setFillImage((fi) => (fi ? { ...fi, ...patch } : fi))
 
+  // ตารางแบบปกติที่เลือกอยู่ทั้งกลุ่ม (tableOps.ts) — แก้ผ่าน TableEditor ในแถบ •••; หลังแก้เลือกทั้งกลุ่มใหม่ (ชิ้นที่เพิ่มเข้ากลุ่มด้วย)
+  const tableSel = useMemo(() => (selectedIds.length > 1 ? selectedTable(decos, selectedIds) : null), [decos, selectedIds])
+  const tableLabels = { head: (i: number) => t(`หัวข้อ ${i}`, `Header ${i}`), cell: t('ข้อความ', 'Text') }
+  const tableEdit = (op: (ds: Deco[], g: TableGrid) => Deco[]) => {
+    if (!tableSel) return
+    const gid = tableSel.groupId
+    const next = op(decos, tableSel)
+    setDecos(next)
+    setSelectedIds(next.filter((d) => d.groupId === gid).map((d) => d.id))
+  }
   const addShape = (shape: ShapeKind, opts?: { sides?: number; flat?: boolean }) => {
     if (!dieline) return
     const made = makeShapeEl(dieline, shape)
@@ -7284,7 +7296,17 @@ export default function App({
                     >
                       ⋯
                     </button>
-                {multi && (
+                {multi && isV2 && tableSel ? (
+                  // ตารางแบบปกติที่เลือกทั้งกลุ่ม: ตัวแก้ตาราง (ข้อความทุกช่อง + เพิ่ม/ลบแถว-คอลัมน์) แทนเครื่องมือจัดแนว (จัดแนวจะทำให้ตารางเพี้ยน)
+                  <div className="deco-edit">
+                    <TableEditor grid={tableSel} disabled={aiBusy || projectBusy}
+                      onText={(r, c, text) => tableEdit((ds, g) => setTableText(ds, g, r, c, text))}
+                      onAddRow={() => tableEdit((ds, g) => addTableRow(ds, g, tableLabels))}
+                      onAddCol={() => tableEdit((ds, g) => addTableCol(ds, g, tableLabels))}
+                      onRemoveRow={(r) => tableEdit((ds, g) => removeTableRow(ds, g, r))}
+                      onRemoveCol={(c) => tableEdit((ds, g) => removeTableCol(ds, g, c))} />
+                  </div>
+                ) : multi && (
                   <div className="deco-edit">
                     <div className="multi-head">{t(`เลือก ${selectedIds.length} ชิ้น`, `${selectedIds.length} items selected`)}</div>
                     <div className="align-box">

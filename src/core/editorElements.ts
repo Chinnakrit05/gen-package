@@ -397,11 +397,11 @@ export function makeTableGroup(dieline: Dieline, cols: number, rows: number, lab
     for (let c = 0; c < cols; c++) {
       const x = x0 + c * cw
       const y = y0 + r * rh
-      cells.push({ id: newId(), type: 'shape', shape: 'rect', x, y, w: cw, h: rh, rot: 0, fill: r === 0 ? TABLE_HEAD_FILL : '#ffffff', stroke: TABLE_INK, strokeW: 0.3, groupId })
+      cells.push({ id: newId(), type: 'shape', shape: 'rect', x, y, w: cw, h: rh, rot: 0, fill: r === 0 ? TABLE_HEAD_FILL : '#ffffff', stroke: TABLE_INK, strokeW: 0.3, groupId, cell: { r, c } })
       const text = r === 0 ? labels.head(c + 1) : labels.cell
       const weight = r === 0 ? 700 : undefined
       const tw = measureText(text, size, undefined, weight)
-      texts.push({ id: newId(), type: 'text', text, color: TABLE_INK, size, w: tw, x: x + cw / 2 - tw / 2, y: y + rh / 2 - (size * 1.25) / 2, rot: 0, align: 'center', groupId, ...(weight ? { weight } : {}) })
+      texts.push({ id: newId(), type: 'text', text, color: TABLE_INK, size, w: tw, x: x + cw / 2 - tw / 2, y: y + rh / 2 - (size * 1.25) / 2, rot: 0, align: 'center', groupId, cell: { r, c }, ...(weight ? { weight } : {}) })
     }
   }
   return [...cells, ...texts] // ข้อความอยู่เหนือช่อง

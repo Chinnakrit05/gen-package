@@ -30,6 +30,7 @@ export interface BaseEl {
   locked?: boolean // ล็อก = ลาก/หมุน/ลบบน canvas ไม่ได้ (กันเผลอ)
   name?: string // ชื่อที่ผู้ใช้ตั้งเอง (โชว์ในแผงเลเยอร์แทนป้ายอัตโนมัติ)
   groupId?: string // ชิ้นที่ groupId เดียวกัน = กลุ่มเดียวกัน (เลือก/ย้ายพร้อมกัน)
+  cell?: { r: number; c: number } // ช่องของตารางแบบปกติ (แถว/คอลัมน์ นับจาก 0; groupId = ตาราง) — tableOps.ts, PROJECT_FILE_VERSION 42
   flipX?: boolean // พลิกแนวนอน (สะท้อนรอบแกนตั้งผ่านจุดกึ่งกลาง)
   flipY?: boolean // พลิกแนวตั้ง
   opacity?: number // ความทึบ 0..1 (ไม่ใส่ = 1 ทึบเต็ม)
@@ -2891,6 +2892,9 @@ function parseBase(o: Record<string, unknown>): Omit<BaseEl, 'id'> {
     ...(o.locked === true ? { locked: true } : {}),
     ...(typeof o.name === 'string' && o.name.trim() ? { name: o.name.slice(0, 40) } : {}),
     ...(typeof o.groupId === 'string' && o.groupId ? { groupId: o.groupId.slice(0, 40) } : {}),
+    ...(o.cell && typeof o.cell === 'object' && Number.isInteger((o.cell as { r?: unknown }).r) && Number.isInteger((o.cell as { c?: unknown }).c)
+      && (o.cell as { r: number }).r >= 0 && (o.cell as { c: number }).c >= 0 && (o.cell as { r: number }).r < 200 && (o.cell as { c: number }).c < 200
+      ? { cell: { r: (o.cell as { r: number }).r, c: (o.cell as { c: number }).c } } : {}),
     ...(o.flipX === true ? { flipX: true } : {}),
     ...(o.flipY === true ? { flipY: true } : {}),
     ...(Number.isFinite(Number(o.opacity)) && Number(o.opacity) < 1

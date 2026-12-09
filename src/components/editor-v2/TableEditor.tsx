@@ -1,0 +1,77 @@
+import { useRef, type CSSProperties, type KeyboardEvent } from 'react'
+import { Plus, X } from 'lucide-react'
+import type { TableGrid } from '../../core/tableOps'
+import { useT } from '../../i18n'
+import './nutrition-editor.css'
+
+// ตัวแก้ตารางแบบปกติ V2 ในแถบ ••• (ผู้ใช้ขอ 9 ธ.ค. 2026 — แบบเดียวกับตารางโภชนาการ): ช่องกรอกเรียงเป็นตารางเหมือนของจริง
+// พิมพ์ข้อความทุกช่องได้ที่เดียว · + แถว / + คอลัมน์ · ✕ หัวคอลัมน์ = ลบคอลัมน์ · ✕ ท้ายแถว = ลบแถว · Enter = ช่องเดียวกันแถวถัดไป
+export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemoveRow, onRemoveCol }: {
+  grid: TableGrid
+  disabled?: boolean
+  onText(r: number, c: number, text: string): void
+  onAddRow(): void
+  onAddCol(): void
+  onRemoveRow(r: number): void
+  onRemoveCol(c: number): void
+}) {
+  const t = useT()
+  const root = useRef<HTMLDivElement>(null)
+  const focusCell = (r: number, c: number) => {
+    const input = root.current?.querySelector<HTMLInputElement>(`input[data-tb="${r}-${c}"]`)
+    if (!input) return false
+    input.focus()
+    input.select()
+    return true
+  }
+  const later = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn))
+  const onKey = (r: number, c: number) => (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    if (focusCell(r + 1, c)) return
+    onAddRow()
+    later(() => focusCell(r + 1, c))
+  }
+  const cols = [...Array(grid.cols).keys()]
+  const rows = [...Array(grid.rows).keys()]
+  const colStyle = { gridTemplateColumns: `repeat(${grid.cols}, minmax(84px, 1fr)) 24px` } as CSSProperties
+
+  return (
+    <div className="nf-editor tb-editor" ref={root}>
+      <section className="nf-card">
+        <h4>
+          {t(`ตาราง ${grid.cols} คอลัมน์ × ${grid.rows} แถว`, `Table · ${grid.cols} columns × ${grid.rows} rows`)}
+          <small>{t('Enter = แถวถัดไป', 'Enter = next row')}</small>
+        </h4>
+        <div className="tb-actions">
+          <button type="button" className="nf-add" disabled={disabled} onClick={() => { onAddRow(); later(() => focusCell(grid.rows, 0)) }}><Plus size={16} />{t('เพิ่มแถว', 'Add row')}</button>
+          <button type="button" className="nf-add" disabled={disabled} onClick={() => { onAddCol(); later(() => focusCell(0, grid.cols)) }}><Plus size={16} />{t('เพิ่มคอลัมน์', 'Add column')}</button>
+        </div>
+        <div className="tb-scroll">
+          <div className="tb-grid" role="table" aria-label={t('ข้อความในตาราง', 'Table text')} style={colStyle}>
+            {cols.map((c) => (
+              <div key={`h${c}`} className="tb-colhead" role="columnheader">
+                <span>{t(`คอลัมน์ ${c + 1}`, `Column ${c + 1}`)}</span>
+                <button type="button" className="nf-icon nf-del" title={t('ลบคอลัมน์', 'Delete column')} aria-label={t(`ลบคอลัมน์ ${c + 1}`, `Delete column ${c + 1}`)}
+                  disabled={disabled || grid.cols <= 1} onClick={() => onRemoveCol(c)}><X size={14} /></button>
+              </div>
+            ))}
+            <span />
+            {rows.map((r) => [
+              ...cols.map((c) => {
+                const tx = grid.text(r, c)
+                return (
+                  <input key={`${r}-${c}`} data-tb={`${r}-${c}`} className={`nf-in${r === 0 ? ' tb-head' : ''}`} value={tx?.text ?? ''}
+                    aria-label={t(`แถว ${r + 1} คอลัมน์ ${c + 1}`, `Row ${r + 1}, column ${c + 1}`)} disabled={disabled || !tx}
+                    onChange={(event) => onText(r, c, event.target.value)} onKeyDown={onKey(r, c)} />
+                )
+              }),
+              <button key={`d${r}`} type="button" className="nf-icon nf-del" title={t('ลบแถว', 'Delete row')} aria-label={t(`ลบแถว ${r + 1}`, `Delete row ${r + 1}`)}
+                disabled={disabled || grid.rows <= 1} onClick={() => onRemoveRow(r)}><X size={16} /></button>,
+            ])}
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}
