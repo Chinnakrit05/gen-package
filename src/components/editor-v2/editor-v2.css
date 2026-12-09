@@ -114,7 +114,7 @@
 .editor-v2 .v2-categories button { width: auto; height: 38px; padding: 7px; border: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--surface-2); font-size: 14px; font-weight: 600; }
 .editor-v2 .v2-categories button[aria-pressed='true'] { color: white; background: #00a896; box-shadow: 0 3px 6px #00a89630; }
 .v2-categories button[aria-pressed='true'] img { filter: brightness(0) invert(1); }
-/* scrollbar-gutter: stable = เว้นที่แถบเลื่อนไว้เสมอ — หมวด All ยาวจนมีแถบเลื่อน หมวดเดียวไม่มี ความกว้างเนื้อหาจึงต่างกัน 6px
+/* scrollbar-gutter: stable = เว้นที่แถบเลื่อนไว้เสมอ — หมวด All ยาวจนมีแถบเลื่อน หมวดเดียวไม่มี ความกว้างเนื้อหาจึงต่างกันเท่าความกว้างแถบ (4px)
    ช่องห่างระหว่างไอคอนเลยไม่เท่ากันเมื่อสลับหมวด (ผู้ใช้แจ้ง 9 ธ.ค. 2026) */
 .v2-library-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; padding: 6px; margin: -6px; }
 /* padding 6 + margin −6 = เนื้อหาอยู่ที่เดิม แต่มีที่ให้กรอบชี้ (outline 2 + offset 3 = ยื่น 5px) ของไอคอนที่ชิดขอบ
@@ -181,10 +181,10 @@
 /* แถบเลื่อนแผงซ้าย (คลังองค์ประกอบ + ตัวแผง) กว้าง 6px ไม่มีลูกศร ไม่มีแถบแนวนอน — thin ของ Chrome Windows ยังหนา+มีลูกศร (ผู้ใช้แจ้ง 7 ธ.ค. 2026) */
 @supports selector(::-webkit-scrollbar) {
   .editor-v2 :is(aside.v2-panel, .v2-library-scroll) { scrollbar-width: auto; scrollbar-color: auto; }
-  .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar { width: 6px; height: 6px; }
+  .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar { width: 4px; height: 4px; } /* แถบเลื่อนกว้าง 4px — ผู้ใช้ขอ 9 ธ.ค. 2026 (เดิม 6) */
   .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
   .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-track { background: transparent; margin: 6px 0; }
-  .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-thumb { border: 0; border-radius: 6px; background: #15404933; }
+  .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-thumb { border: 0; border-radius: 4px; background: #15404933; }
   .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-thumb:hover { background: #15404959; }
   [data-theme='dark'] .editor-v2 :is(aside.v2-panel, .v2-library-scroll)::-webkit-scrollbar-thumb { background: #ffffff38; }
   .v2-font-size-menu { scrollbar-width: auto; scrollbar-color: auto; }
