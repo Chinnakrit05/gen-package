@@ -192,10 +192,7 @@
   color: white;
 }
 
-.v2-model-filters button[data-model-filter='box'][aria-pressed='false'] img {
-  filter: brightness(0) saturate(100%) invert(54%) sepia(9%) saturate(964%) hue-rotate(143deg) brightness(90%) contrast(86%);
-}
-
+/* ไอคอนหมวดทุกตัวเส้น #A8C5CC ในไฟล์เอง (สีอ่อน = ค่าเริ่มต้น ผู้ใช้ขอ 9 ธ.ค. 2026; เดิมไอคอนกล่องเป็นขาวแล้วกรองเป็นเทาเข้มกว่าตัวอื่น) */
 .v2-model-filters button[aria-pressed='true'] img {
   filter: brightness(0) invert(1);
 }
