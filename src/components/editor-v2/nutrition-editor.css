@@ -150,6 +150,7 @@
 .editor-v2 .tb-grid { display: grid; align-items: center; gap: 6px; min-width: min-content; }
 .editor-v2 .tb-colhead { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11px; font-weight: 600; color: #6f8b90; }
 .editor-v2 .tb-colname { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-left: 2px; }
+.editor-v2 .tb-rowhead { align-self: start; }
 .editor-v2 .nf-editor .tb-width .nf-in { height: 28px; min-height: 28px; padding-right: 34px; text-align: end; font-size: 12px; }
 .editor-v2 .nf-editor .nf-in.tb-head { font-weight: 700; background: #f0faf7; }
 [data-theme='dark'] .editor-v2 .tb-colhead { color: #9fb8bd; }

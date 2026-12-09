@@ -16,7 +16,7 @@ import { ShapePatternIcon } from './components/editor-v2/ShapePatternIcon'
 import { rangeFill } from './components/editor-v2/rangeFill'
 import { NutritionEditor } from './components/editor-v2/NutritionEditor'
 import { TableEditor } from './components/editor-v2/TableEditor'
-import { addTableCol, addTableRow, removeTableCol, removeTableRow, selectedTable, setTableColWidth, setTableText, type TableGrid } from './core/tableOps'
+import { addTableCol, addTableRow, removeTableCol, removeTableRow, selectedTable, setTableColWidth, setTableRowHeight, setTableText, type TableGrid } from './core/tableOps'
 import { OUTLINE_WIDTH_RANGE, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
@@ -7305,7 +7305,8 @@ export default function App({
                       onAddCol={() => tableEdit((ds, g) => addTableCol(ds, g, tableLabels))}
                       onRemoveRow={(r) => tableEdit((ds, g) => removeTableRow(ds, g, r))}
                       onRemoveCol={(c) => tableEdit((ds, g) => removeTableCol(ds, g, c))}
-                      onColWidth={(c, w) => tableEdit((ds, g) => setTableColWidth(ds, g, c, w))} />
+                      onColWidth={(c, w) => tableEdit((ds, g) => setTableColWidth(ds, g, c, w))}
+                      onRowHeight={(r, h) => tableEdit((ds, g) => setTableRowHeight(ds, g, r, h))} />
                   </div>
                 ) : multi && (
                   <div className="deco-edit">

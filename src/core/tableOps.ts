@@ -138,3 +138,24 @@ export function setTableColWidth(decos: Deco[], g: TableGrid, col: number, width
     return shift(d, half.x, half.y)
   })
 }
+
+export const TABLE_ROW_MIN = 2 // มม.
+export const TABLE_ROW_MAX = 400
+
+/** ตั้งความสูงแถว r (มม.): ขอบบนคงที่ แถวล่างเลื่อนตาม ข้อความในแถวอยู่กึ่งกลางช่องใหม่ */
+export function setTableRowHeight(decos: Deco[], g: TableGrid, row: number, height: number): Deco[] {
+  const ref = g.rect(row, 0)
+  if (!ref) return decos
+  const h = Math.min(TABLE_ROW_MAX, Math.max(TABLE_ROW_MIN, Math.round(height * 10) / 10))
+  const delta = h - ref.h
+  if (Math.abs(delta) < 1e-9) return decos
+  const half = along(g.rot, 0, delta / 2)
+  const full = along(g.rot, 0, delta)
+  return decos.map((d) => {
+    if (d.groupId !== g.groupId || !d.cell) return d
+    if (d.cell.r > row) return shift(d, full.x, full.y)
+    if (d.cell.r < row) return d
+    if (d.type === 'shape') return { ...d, h, x: d.x + half.x, y: d.y + half.y - delta / 2 }
+    return shift(d, half.x, half.y)
+  })
+}

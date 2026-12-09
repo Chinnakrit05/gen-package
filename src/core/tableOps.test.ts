@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeTableGroup } from './editorElements'
-import { addTableCol, addTableRow, removeTableCol, removeTableRow, selectedTable, setTableColWidth, setTableText, tableGrid } from './tableOps'
+import { addTableCol, addTableRow, removeTableCol, removeTableRow, selectedTable, setTableColWidth, setTableRowHeight, setTableText, tableGrid } from './tableOps'
 import { elCenter, type Deco } from './artwork'
 import { TEMPLATES } from './templates'
 import { getMaterial } from './materials'
@@ -97,5 +97,15 @@ describe('ตารางแบบปกติ (tableOps)', () => {
         expect(tc.y).toBeCloseTo(rc.y, 6)
       }
     }
+  })
+
+  it('ปรับความสูงแถว: ขอบบนคงที่ แถวล่างเลื่อนติดกัน ข้อความกึ่งกลาง', () => {
+    const ds = make(2, 3)
+    const g = grid(ds)
+    const top = g.rect(1, 0)!.y
+    const g2 = grid(setTableRowHeight(ds, g, 1, g.rect(1, 0)!.h + 6))
+    expect(g2.rect(1, 1)!.y).toBeCloseTo(top, 6)
+    expect(g2.rect(2, 0)!.y).toBeCloseTo(g2.rect(1, 0)!.y + g2.rect(1, 0)!.h, 6)
+    for (let c = 0; c < 2; c++) expect(elCenter(g2.text(1, c)!).y).toBeCloseTo(elCenter(g2.rect(1, c)!).y, 6)
   })
 })

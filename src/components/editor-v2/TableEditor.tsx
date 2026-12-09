@@ -1,12 +1,12 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Plus, X } from 'lucide-react'
-import { TABLE_COL_MAX, TABLE_COL_MIN, type TableGrid } from '../../core/tableOps'
+import { TABLE_COL_MAX, TABLE_COL_MIN, TABLE_ROW_MAX, TABLE_ROW_MIN, type TableGrid } from '../../core/tableOps'
 import { useT } from '../../i18n'
 import './nutrition-editor.css'
 
 // ตัวแก้ตารางแบบปกติ V2 ในแถบ ••• (ผู้ใช้ขอ 9 ธ.ค. 2026 — แบบเดียวกับตารางโภชนาการ): ช่องกรอกเรียงเป็นตารางเหมือนของจริง
 // พิมพ์ข้อความทุกช่องได้ที่เดียว · + แถว / + คอลัมน์ · ✕ หัวคอลัมน์ = ลบคอลัมน์ · ✕ ท้ายแถว = ลบแถว · Enter = ช่องเดียวกันแถวถัดไป
-export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemoveRow, onRemoveCol, onColWidth }: {
+export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemoveRow, onRemoveCol, onColWidth, onRowHeight }: {
   grid: TableGrid
   disabled?: boolean
   onText(r: number, c: number, text: string): void
@@ -15,6 +15,7 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
   onRemoveRow(r: number): void
   onRemoveCol(c: number): void
   onColWidth(c: number, width: number): void
+  onRowHeight(r: number, height: number): void
 }) {
   const t = useT()
   const root = useRef<HTMLDivElement>(null)
@@ -35,7 +36,7 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
   }
   const cols = [...Array(grid.cols).keys()]
   const rows = [...Array(grid.rows).keys()]
-  const colStyle = { gridTemplateColumns: `repeat(${grid.cols}, minmax(84px, 1fr)) 24px` } as CSSProperties
+  const colStyle = { gridTemplateColumns: `repeat(${grid.cols}, minmax(84px, 1fr)) 82px 24px` } as CSSProperties
 
   return (
     <div className="nf-editor tb-editor" ref={root}>
@@ -57,10 +58,11 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
                   <button type="button" className="nf-icon nf-del" title={t('ลบคอลัมน์', 'Delete column')} aria-label={t(`ลบคอลัมน์ ${c + 1}`, `Delete column ${c + 1}`)}
                     disabled={disabled || grid.cols <= 1} onClick={() => onRemoveCol(c)}><X size={14} /></button>
                 </div>
-                <ColWidthInput value={grid.rect(0, c)?.w ?? 0} disabled={disabled} label={t(`ความกว้างคอลัมน์ ${c + 1} (มม.)`, `Column ${c + 1} width (mm)`)}
+                <SizeInput value={grid.rect(0, c)?.w ?? 0} min={TABLE_COL_MIN} max={TABLE_COL_MAX} disabled={disabled} label={t(`ความกว้างคอลัมน์ ${c + 1} (มม.)`, `Column ${c + 1} width (mm)`)}
                   unit={t('มม.', 'mm')} onCommit={(w) => onColWidth(c, w)} />
               </div>
             ))}
+            <div className="tb-colhead tb-rowhead" role="columnheader"><div className="tb-colname"><span>{t('สูงแถว', 'Row height')}</span></div></div>
             <span />
             {rows.map((r) => [
               ...cols.map((c) => {
@@ -71,6 +73,8 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
                     onChange={(event) => onText(r, c, event.target.value)} onKeyDown={onKey(r, c)} />
                 )
               }),
+              <SizeInput key={`h${r}`} value={grid.rect(r, 0)?.h ?? 0} min={TABLE_ROW_MIN} max={TABLE_ROW_MAX} disabled={disabled}
+                label={t(`ความสูงแถว ${r + 1} (มม.)`, `Row ${r + 1} height (mm)`)} unit={t('มม.', 'mm')} onCommit={(h) => onRowHeight(r, h)} />,
               <button key={`d${r}`} type="button" className="nf-icon nf-del" title={t('ลบแถว', 'Delete row')} aria-label={t(`ลบแถว ${r + 1}`, `Delete row ${r + 1}`)}
                 disabled={disabled || grid.rows <= 1} onClick={() => onRemoveRow(r)}><X size={16} /></button>,
             ])}
@@ -81,15 +85,15 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
   )
 }
 
-// ช่องความกว้างคอลัมน์ (มม.): พิมพ์แล้วยืนยันเมื่อ Enter/ออกจากช่อง · Esc คืนค่าเดิม · ลูกศร ±0.5 (Shift ±5) ทันที
-function ColWidthInput({ value, disabled, label, unit, onCommit }: { value: number; disabled?: boolean; label: string; unit: string; onCommit(w: number): void }) {
+// ช่องขนาด (มม.) ของคอลัมน์/แถว: พิมพ์แล้วยืนยันเมื่อ Enter/ออกจากช่อง · Esc คืนค่าเดิม · ลูกศร ±0.5 (Shift ±5) ทันที
+function SizeInput({ value, min, max, disabled, label, unit, onCommit }: { value: number; min: number; max: number; disabled?: boolean; label: string; unit: string; onCommit(w: number): void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const shown = draft ?? String(Math.round(value * 10) / 10)
   const commit = () => {
     if (draft === null) return
     const n = Number(draft.replace(',', '.'))
     setDraft(null)
-    if (Number.isFinite(n) && n > 0) onCommit(Math.min(TABLE_COL_MAX, Math.max(TABLE_COL_MIN, n)))
+    if (Number.isFinite(n) && n > 0) onCommit(Math.min(max, Math.max(min, n)))
   }
   return (
     <label className="nf-box tb-width" title={label}>
@@ -102,7 +106,7 @@ function ColWidthInput({ value, disabled, label, unit, onCommit }: { value: numb
             event.preventDefault()
             const step = (event.shiftKey ? 5 : 0.5) * (event.key === 'ArrowUp' ? 1 : -1)
             setDraft(null)
-            onCommit(Math.min(TABLE_COL_MAX, Math.max(TABLE_COL_MIN, Math.round((value + step) * 10) / 10)))
+            onCommit(Math.min(max, Math.max(min, Math.round((value + step) * 10) / 10)))
           }
         }} />
       <em>{unit}</em>
