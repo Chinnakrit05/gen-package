@@ -3,10 +3,11 @@
 // พิมพ์ค่าเองในช่อง (ดีไซน์ผู้ใช้ 9 ธ.ค. 2026) — ช่วงที่รับ 72..1200 จำนวนเต็ม
 export const EXPORT_DPI_MIN = 72
 export const EXPORT_DPI_MAX = 1200
-export const DEFAULT_EXPORT_DPI = 300
+// ค่าเริ่มต้น 150 (ผู้ใช้ขอ 9 ธ.ค. 2026; เดิม 300) — คีย์จำค่าเปลี่ยนเป็น -v2 ให้ทุกคนเริ่มที่ 150 รอบหนึ่ง ไม่ค้างค่าที่เคยลองไว้
+export const DEFAULT_EXPORT_DPI = 150
 
 export const clampExportDpi = (n: number) => Math.min(EXPORT_DPI_MAX, Math.max(EXPORT_DPI_MIN, Math.round(n)))
-export const EXPORT_DPI_KEY = 'packit-export-dpi'
+export const EXPORT_DPI_KEY = 'packit-export-dpi-v2'
 
 // เพดาน canvas: ด้านยาวสุดของเบราว์เซอร์หลัก ~16384 px และพื้นที่รวมจำกัดไว้ 100 ล้านพิกเซล (~400 MB RGBA)
 // — เกินนี้ canvas ว่างเปล่า/แท็บล่ม; แผ่นใหญ่ที่ dpi สูงจึงลดลงเหลือค่าที่ทำได้จริง

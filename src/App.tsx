@@ -3694,7 +3694,7 @@ export default function App({
   }
 
   // PDF สเกล 1:1 สำหรับพิมพ์ตรวจ/ส่งโรงงาน — เลเยอร์ปิด-เปิดได้ใน Acrobat
-  // ลายฝังเป็นภาพตาม dpi ที่เลือกในแผงส่งออก (ค่าเริ่มต้น 300; ไทยได้ ไม่ต้องฝังฟอนต์) ใต้เส้น cut/crease
+  // ลายฝังเป็นภาพตาม dpi ที่เลือกในแผงส่งออก (ค่าเริ่มต้น 150; ไทยได้ ไม่ต้องฝังฟอนต์) ใต้เส้น cut/crease
   // ext 'ai' = ไฟล์ Illustrator: เนื้อหาเป็น PDF ชุดเดียวกัน (Illustrator เปิด .ai แบบ PDF-compatible ได้ตรง ๆ)
   // เลเยอร์ artwork/cut/crease/dims ยังแยกให้แก้ต่อ
   // ขนาดแผ่นที่ฝังภาพลาย (มม.) = แผ่นสติกเกอร์ทั้งแผ่น หรือแผ่นคลี่
@@ -8237,7 +8237,7 @@ export default function App({
 
               {!isV2 && <>
               <p className="hint">
-                {t('ลายจะถูกใส่ลงไฟล์ .svg (vector) และ .pdf (300 dpi) แล้ว — ไม่ใส่ใน .dxf เพราะเป็นไฟล์มีดตัด', 'Artwork goes into the .svg (vector) and .pdf (300 dpi) — not the .dxf, which is the cutting-die file')}
+                {t(`ลายจะถูกใส่ลงไฟล์ .svg (vector) และ .pdf (${exportDpiPref} dpi) แล้ว — ไม่ใส่ใน .dxf เพราะเป็นไฟล์มีดตัด`, `Artwork goes into the .svg (vector) and .pdf (${exportDpiPref} dpi) — not the .dxf, which is the cutting-die file`)}
               </p>
 
               <div className="step-nav">
