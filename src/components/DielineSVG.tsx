@@ -204,7 +204,7 @@ function decoInner(e: Deco): ReactNode {
       <path d={roundedShapeD({ ...e, w, h }, cx, cy)} fill={fill} strokeLinejoin="round" {...strokeProps} />
     ) : isPolyShape(e.shape) ? (
       <polygon
-        points={shapeVertices(e.shape, w, h, e.sides)
+        points={shapeVertices(e.shape, w, h, e.sides, e.flat)
           .map((p) => `${cx + p.x},${cy + p.y}`)
           .join(' ')}
         fill={fill}
@@ -256,7 +256,7 @@ function ShapeOutlineHit({ e, sw, look }: { e: Deco; sw: number; look?: React.SV
   ) : isRounded(e) ? (
     <path d={roundedShapeD({ ...e, w, h }, cx, cy)} {...hit} />
   ) : isPolyShape(e.shape) ? (
-    <polygon points={shapeVertices(e.shape, w, h, e.sides).map((p) => `${cx + p.x},${cy + p.y}`).join(' ')} {...hit} />
+    <polygon points={shapeVertices(e.shape, w, h, e.sides, e.flat).map((p) => `${cx + p.x},${cy + p.y}`).join(' ')} {...hit} />
   ) : e.shape === 'ellipse' ? (
     <ellipse cx={cx} cy={cy} rx={w / 2} ry={h / 2} {...hit} />
   ) : (

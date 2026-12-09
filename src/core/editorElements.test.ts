@@ -76,3 +76,17 @@ describe('หัวใจเป็นเส้นโค้งเรียบ', (
     }
   })
 })
+
+describe('หลายเหลี่ยมในคลังองค์ประกอบ', () => {
+  it('flat = ด้านบนแบน และ parse เก็บ flat เฉพาะ polygon', async () => {
+    const { shapeVertices, parseDeco } = await import('./artwork')
+    const top = (v: { y: number }[]) => { const m = Math.min(...v.map((p) => p.y)); return v.filter((p) => Math.abs(p.y - m) < 1e-9).length }
+    expect(top(shapeVertices('polygon', 10, 10, 8))).toBe(1) // ยอดแหลมบน
+    expect(top(shapeVertices('polygon', 10, 10, 8, true))).toBe(2) // ด้านแบนบน
+    expect(top(shapeVertices('polygon', 10, 10, 6))).toBe(1) // หกเหลี่ยมเดิม ยอดแหลมบน
+    expect(top(shapeVertices('polygon', 10, 10, 6, true))).toBe(2) // หกเหลี่ยมแนวนอน ด้านแบนบน
+    const base = { id: 'p', type: 'shape', shape: 'polygon', x: 0, y: 0, w: 10, h: 10, rot: 0, fill: '#000000', stroke: 'none', strokeW: 0, sides: 8, flat: true }
+    expect(parseDeco(base)).toMatchObject({ sides: 8, flat: true })
+    expect(parseDeco({ ...base, shape: 'star' })).not.toHaveProperty('flat')
+  })
+})

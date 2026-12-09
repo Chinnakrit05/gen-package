@@ -59,7 +59,7 @@ function localRings(d: ShapeEl | PathEl): Pt[][] {
       traceRoundedShape(sink, d)
       return sink.done()
     }
-    if (isPolyShape(d.shape)) return [shapeVertices(d.shape, d.w, d.h, d.sides).map((p): Pt => [p.x, p.y])]
+    if (isPolyShape(d.shape)) return [shapeVertices(d.shape, d.w, d.h, d.sides, d.flat).map((p): Pt => [p.x, p.y])]
     const hw = d.w / 2, hh = d.h / 2
     if (d.shape === 'ellipse') {
       return [Array.from({ length: ELLIPSE_STEPS }, (_, i): Pt => {

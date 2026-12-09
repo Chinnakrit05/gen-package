@@ -151,6 +151,7 @@ const shapeSchema = z.object({
   strokeW: finite.min(0).max(1_000),
   grad: gradientSchema.optional(),
   sides: z.number().int().min(3).max(100).optional(),
+  flat: z.boolean().optional(),
   dash: z.union([z.boolean(), z.enum(['short', 'dot'])]).optional(),
   radius: finite.min(0).max(500).optional(),
   edge: z.object({

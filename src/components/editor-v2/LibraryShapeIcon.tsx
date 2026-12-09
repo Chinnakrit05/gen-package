@@ -14,8 +14,8 @@ const pts = (ps: [number, number][], box = { x: 0, y: 0, w: 1, h: 1 }) =>
   ps.map(([x, y]) => `${f(LO + (box.x + x * box.w) * S)},${f(LO + (box.y + y * box.h) * S)}`).join(' ')
 
 // จุดยอดของรูปหลายเหลี่ยม/ดาว ยืดให้กรอบจริงเต็มช่อง (shapeVertices วางจุดบนวงรี — ดาวปลายล่างไม่ถึงขอบ)
-function fitted(shape: 'star' | 'polygon' | 'triangle', sides?: number): [number, number][] {
-  const v = shapeVertices(shape, 1, 1, sides)
+function fitted(shape: 'star' | 'polygon' | 'triangle', sides?: number, flat?: boolean): [number, number][] {
+  const v = shapeVertices(shape, 1, 1, sides, flat)
   const xs = v.map((p) => p.x)
   const ys = v.map((p) => p.y)
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
@@ -36,7 +36,7 @@ function heartD() {
   return `${d} Z`
 }
 
-export function LibraryShapeIcon({ kind }: { kind: LibraryIconKind }) {
+export function LibraryShapeIcon({ kind, sides, flat }: { kind: LibraryIconKind; sides?: number; flat?: boolean }) {
   let body
   switch (kind) {
     case 'rect': body = <rect x={LO} y={LO} width={S} height={S} />; break
@@ -45,7 +45,7 @@ export function LibraryShapeIcon({ kind }: { kind: LibraryIconKind }) {
     // สามเหลี่ยมมุมมนเล็กน้อยแบบไอคอนเดิม: ร่นเข้า 1.5 แล้วเส้นขอบ 3 ปลายมน → ขอบนอกยังพอดีกรอบ
     case 'triangle': body = <polygon points={pts(fitted('triangle'), { x: 1.5 / S, y: 1.5 / S, w: 1 - 3 / S, h: 1 - 3 / S })} stroke="currentColor" strokeWidth={3} strokeLinejoin="round" />; break
     case 'star': body = <polygon points={pts(fitted('star', 5))} />; break
-    case 'polygon': body = <polygon points={pts(fitted('polygon', 6))} />; break
+    case 'polygon': body = <polygon points={pts(fitted('polygon', sides ?? 6, flat))} />; break
     case 'heart': body = <path d={heartD()} />; break
     case 'cross': case 'arrow': body = <polygon points={pts(LIBRARY_POLYGONS[kind])} />; break
     // ริบบิ้นจริงสัดส่วน 2.5:1 → กว้างเต็มช่อง สูงตามสัดส่วน กึ่งกลางแนวตั้ง

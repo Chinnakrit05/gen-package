@@ -344,6 +344,7 @@ export interface ShapeEl extends BaseEl {
   strokeW: number // ความหนาเส้น (มม.)
   grad?: GradientDef // ถ้ามี = ใช้ไล่สีแทนสีพื้นทึบ (เฉพาะรูปทรงมีพื้น)
   sides?: number // จำนวนด้าน/แฉก (polygon/star) — ไม่ใส่ = 6 (polygon) / 5 (star)
+  flat?: boolean // polygon หมุนจุดยอดครึ่งช่วง = ด้านแบนอยู่บน (หกเหลี่ยมแนวนอน/แปดเหลี่ยม/สิบเหลี่ยม) — PROJECT_FILE_VERSION 41
   dash?: StrokeDash // เส้นขอบแบบประ: true = ประยาว (เดิม), 'short' ประสั้น, 'dot' จุด — PROJECT_FILE_VERSION 37
   radius?: number // มุมมน (มม.) ของรูปทรงที่มีมุม rect/triangle/polygon/star — วาดจริงไม่เกินครึ่งด้านที่สั้นกว่า
   edge?: ShapeEdge // ขอบตรา ลอน/ฟันเลื่อย/คลื่น (ไม่ใช่ line) — shapeEdge.ts, PROJECT_FILE_VERSION 35
@@ -355,7 +356,7 @@ export interface ShapeEl extends BaseEl {
 
 // จุดยอดรูปทรงหลายเหลี่ยม/สามเหลี่ยม/ดาว ในกรอบ w×h กึ่งกลางที่ (0,0) — ใช้ร่วมทุก path
 // (canvas ใช้พิกัดกึ่งกลางตรง ๆ; SVG/จอ บวกจุดกึ่งกลางของชิ้นเข้าไป)
-export function shapeVertices(shape: ShapeKind, w: number, h: number, sides?: number): Vec2[] {
+export function shapeVertices(shape: ShapeKind, w: number, h: number, sides?: number, flat?: boolean): Vec2[] {
   const rx = w / 2
   const ry = h / 2
   if (shape === 'triangle') return [{ x: 0, y: -ry }, { x: rx, y: ry }, { x: -rx, y: ry }]
@@ -374,8 +375,10 @@ export function shapeVertices(shape: ShapeKind, w: number, h: number, sides?: nu
   // polygon (n เหลี่ยม)
   const n = Math.max(3, sides ?? 6)
   const pts: Vec2[] = []
+  // flat = เริ่มครึ่งช่วงถัดไป → ด้านบนเป็นด้านแบน (คลังองค์ประกอบ: หกเหลี่ยมแนวนอน/แปดเหลี่ยม/สิบเหลี่ยม)
+  const start = top + (flat ? Math.PI / n : 0)
   for (let i = 0; i < n; i++) {
-    const a = top + (i * 2 * Math.PI) / n
+    const a = start + (i * 2 * Math.PI) / n
     pts.push({ x: Math.cos(a) * rx, y: Math.sin(a) * ry })
   }
   return pts
@@ -397,12 +400,12 @@ interface PathSink {
 }
 // ไล่เส้นรอบรูปมุมมนรอบจุดกึ่งกลาง (0,0) สเกล s เลื่อน (ox, oy): แต่ละมุมตัดเข้าไปตามขอบ c = min(r, ครึ่งขอบสองข้าง)
 // แล้วต่อด้วยเบซิเยร์กำลังสามที่ประมาณส่วนโค้งวงกลมสัมผัสขอบทั้งสอง (ความยาวแขนตามมุมหักเลี้ยว)
-export function traceRoundedShape(sink: PathSink, e: Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | 'radius'>, s = 1, ox = 0, oy = 0) {
+export function traceRoundedShape(sink: PathSink, e: Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | 'flat' | 'radius'>, s = 1, ox = 0, oy = 0) {
   const hw = e.w / 2
   const hh = e.h / 2
   const v = e.shape === 'rect'
     ? [{ x: -hw, y: -hh }, { x: hw, y: -hh }, { x: hw, y: hh }, { x: -hw, y: hh }]
-    : shapeVertices(e.shape, e.w, e.h, e.sides)
+    : shapeVertices(e.shape, e.w, e.h, e.sides, e.flat)
   const r = Math.max(0, e.radius ?? 0)
   const n = v.length
   const X = (x: number) => ox + x * s
@@ -430,7 +433,7 @@ export function traceRoundedShape(sink: PathSink, e: Pick<ShapeEl, 'shape' | 'w'
   sink.closePath()
 }
 // สตริง path 'd' ของรูปทรงมุมมน กึ่งกลางที่ (cx, cy)
-export function roundedShapeD(e: Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | 'radius'>, cx: number, cy: number): string {
+export function roundedShapeD(e: Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | 'flat' | 'radius'>, cx: number, cy: number): string {
   const f = (n: number) => String(Math.round(n * 1000) / 1000)
   const out: string[] = []
   traceRoundedShape({
@@ -444,7 +447,7 @@ export function roundedShapeD(e: Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | '
 export const isRounded = (e: ShapeEl) => hasCorners(e.shape) && (e.radius ?? 0) > 0
 
 // --- ขอบตรา (ShapeEl.edge) — เส้นรอบรูปเป็นจุดชุดเดียว ใช้ทั้ง blueprint/ไฟล์ SVG (path) canvas และรวมรูปร่าง ---
-type ShapeGeom = Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | 'radius'>
+type ShapeGeom = Pick<ShapeEl, 'shape' | 'w' | 'h' | 'sides' | 'flat' | 'radius'>
 const BASE_ELLIPSE_STEPS = 96
 const BASE_CURVE_STEPS = 8
 /** เส้นรอบรูปฐาน (ไม่มีขอบตรา) เป็นจุด รอบกึ่งกลาง (0,0) — โค้ง/วงรีแบ่งเป็นช่วงตรง */
@@ -476,7 +479,7 @@ export function shapeBaseRing(e: ShapeGeom): Vec2[] {
     }, e)
     return out
   }
-  if (isPolyShape(e.shape)) return shapeVertices(e.shape, e.w, e.h, e.sides)
+  if (isPolyShape(e.shape)) return shapeVertices(e.shape, e.w, e.h, e.sides, e.flat)
   return [{ x: -hw, y: -hh }, { x: hw, y: -hh }, { x: hw, y: hh }, { x: -hw, y: hh }]
 }
 export const hasEdge = (e: ShapeEl): e is ShapeEl & { edge: ShapeEdge } => e.shape !== 'line' && !!e.edge
@@ -2150,7 +2153,7 @@ export function shapeSVG(e: ShapeEl, rot: string): string {
   } else if (isPolyShape(e.shape)) {
     const cx = e.x + e.w / 2
     const cy = e.y + e.h / 2
-    const pts = shapeVertices(e.shape, e.w, e.h, e.sides)
+    const pts = shapeVertices(e.shape, e.w, e.h, e.sides, e.flat)
       .map((p) => `${cx + p.x},${cy + p.y}`)
       .join(' ')
     body = `<polygon points="${pts}" fill="${fill}"${stroke} stroke-linejoin="round"${rot}/>`
@@ -2229,7 +2232,7 @@ function drawShapeBody(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number, pai
     traceRoundedShape(ctx, e, s)
     ctx.lineJoin = 'round'
   } else if (isPolyShape(e.shape)) {
-    const pts = shapeVertices(e.shape, e.w, e.h, e.sides)
+    const pts = shapeVertices(e.shape, e.w, e.h, e.sides, e.flat)
     pts.forEach((p, i) => (i ? ctx.lineTo(p.x * s, p.y * s) : ctx.moveTo(p.x * s, p.y * s)))
     ctx.closePath()
     ctx.lineJoin = 'round'
@@ -3053,6 +3056,7 @@ export function parseDeco(v: unknown): Deco | null {
       strokeW,
       ...(grad ? { grad } : {}),
       ...((shape === 'polygon' || shape === 'star') && sides ? { sides } : {}),
+      ...(shape === 'polygon' && o.flat === true ? { flat: true } : {}),
       ...(parseStrokeDash(o.dash) ? { dash: parseStrokeDash(o.dash) } : {}),
       ...(radius > 0 ? { radius } : {}),
       ...(edge ? { edge } : {}),

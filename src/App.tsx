@@ -3973,9 +3973,10 @@ export default function App({
   const patchFillImage = (patch: Partial<FillImage>) =>
     setFillImage((fi) => (fi ? { ...fi, ...patch } : fi))
 
-  const addShape = (shape: ShapeKind) => {
+  const addShape = (shape: ShapeKind, opts?: { sides?: number; flat?: boolean }) => {
     if (!dieline) return
-    const base = makeShapeEl(dieline, shape)
+    const made = makeShapeEl(dieline, shape)
+    const base = shape === 'polygon' && opts?.sides ? { ...made, sides: opts.sides, ...(opts.flat ? { flat: true } : {}) } : made
     const el = isV2 ? { ...base, ...(shape === 'line' ? { stroke: '#00a896' } : { fill: '#00a896' }) } : base
     setDecos((ds) => [...ds, el])
     setSelectedIds([el.id])

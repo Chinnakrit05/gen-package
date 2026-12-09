@@ -1,11 +1,13 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { LibraryShapeIcon } from './LibraryShapeIcon'
+import { LibraryShapeIcon, type LibraryIconKind } from './LibraryShapeIcon'
 import { useT } from '../../i18n'
 import { gradCss, gradKind, gradWithKind, type GradientDef, type ShapeKind } from '../../core/artwork'
 import * as assets from './assets'
 
 export type EditorTool = 'model' | 'elements' | 'text' | 'images' | 'templates' | 'layers' | 'background' | 'color' | 'account' | 'export' | 'style'
 export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon'
+// ตัวเลือกเพิ่มของรูปทรงเรขาคณิต: หลายเหลี่ยมจำนวนด้าน/ด้านแบนอยู่บน (ผู้ใช้ขอ 9 ธ.ค. 2026)
+export type ShapeOpts = { sides?: number; flat?: boolean }
 
 // ไอคอนแถบซ้ายระบายด้วย CSS (mask + currentColor) ไม่ใช่สีในไฟล์ — ไฟล์ Figma ของโมเดลเป็นเขียว/Copilot เป็นเทาอ่อน
 // จึงดูเหมือนถูกเลือกตลอด; สีตามสถานะปุ่มแทน: ปกติ = ink, เลือก/เปิดอยู่ = เขียว (ผู้ใช้ขอ 8 ธ.ค. 2026)
@@ -56,7 +58,7 @@ function ElementGroup({ title, children }: { title: string; children: ReactNode 
 }
 
 export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, onNext, backgroundColor, backgroundGrad, onBackground }: {
-  disabled: boolean; onShape: (kind: ShapeKind) => void; onFreeShape: (kind: FreeShape) => void; onNutrition: () => void; onNext: () => void
+  disabled: boolean; onShape: (kind: ShapeKind, opts?: ShapeOpts) => void; onFreeShape: (kind: FreeShape) => void; onNutrition: () => void; onNext: () => void
   backgroundColor: string | null
   backgroundGrad?: GradientDef | null
   onBackground(): void
@@ -68,10 +70,17 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
   const geometry = category === 'all' || category === 'geometry'
   const free = category === 'all' || category === 'free'
   const table = category === 'all' || category === 'table'
-  const shapes = [
-    ['rect', 'สี่เหลี่ยม', 'Rectangle'], ['triangle', 'สามเหลี่ยม', 'Triangle'], ['ellipse', 'วงกลม', 'Circle ellipse'], ['line', 'เส้น', 'Line'],
-    ['star', 'ดาว', 'Star'], ['polygon', 'หกเหลี่ยม หลายเหลี่ยม', 'Hexagon polygon'],
-  ] as const
+  // [key, ชื่อค้นหาไทย, อังกฤษ, ชนิด, จำนวนด้าน, ด้านแบนบน]
+  const shapes: [string, string, string, ShapeKind, number?, boolean?][] = [
+    ['rect', 'สี่เหลี่ยม', 'Rectangle', 'rect'], ['triangle', 'สามเหลี่ยม', 'Triangle', 'triangle'], ['ellipse', 'วงกลม', 'Circle ellipse', 'ellipse'], ['line', 'เส้น', 'Line', 'line'],
+    ['star', 'ดาว', 'Star', 'star'],
+    ['pentagon', 'ห้าเหลี่ยม หลายเหลี่ยม', 'Pentagon polygon', 'polygon', 5],
+    ['polygon', 'หกเหลี่ยม หลายเหลี่ยม', 'Hexagon polygon', 'polygon', 6],
+    ['hexagon-flat', 'หกเหลี่ยมแนวนอน หลายเหลี่ยม', 'Hexagon(flat) polygon', 'polygon', 6, true],
+    ['heptagon', 'เจ็ดเหลี่ยม หลายเหลี่ยม', 'Heptagon polygon', 'polygon', 7],
+    ['octagon', 'แปดเหลี่ยม หลายเหลี่ยม', 'Octagon polygon', 'polygon', 8, true],
+    ['decagon', 'สิบเหลี่ยม หลายเหลี่ยม', 'Decagon polygon', 'polygon', 10, true],
+  ]
   const freeShapes = [['heart', 'หัวใจ', 'Heart'], ['cross', 'กากบาท', 'Cross'], ['arrow', 'ลูกศร', 'Arrow']] as const
   // ชื่อปุ่ม: คำแรกของชื่อค้นหา (หกเหลี่ยม/Hexagon, วงกลม/Circle)
   const nameOf = (th: string, en: string) => t(th.split(' ')[0], en.split(' ')[0])
@@ -96,7 +105,7 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
       </div>
       <div className="v2-library-scroll">
         {hasGeometry && <ElementGroup title={t('รูปร่างเรขาคณิต', 'Geometric shapes')}>
-          <div className="v2-shape-grid">{shapes.filter(s => matches(s[1], s[2])).map(([id, th, en]) => <button key={id} type="button" className={`v2-shape ${id}`} title={nameOf(th, en)} aria-label={t(`เพิ่ม${nameOf(th, en)}`, `Add ${nameOf(th, en).toLowerCase()}`)} disabled={disabled} onClick={() => onShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div>
+          <div className="v2-shape-grid">{shapes.filter(s => matches(s[1], s[2])).map(([id, th, en, kind, sides, flat]) => <button key={id} type="button" className={`v2-shape ${id}`} title={nameOf(th, en)} aria-label={t(`เพิ่ม${nameOf(th, en)}`, `Add ${nameOf(th, en).toLowerCase()}`)} disabled={disabled} onClick={() => onShape(kind, sides ? { sides, flat } : undefined)}><LibraryShapeIcon kind={kind as LibraryIconKind} sides={sides} flat={flat} /></button>)}</div>
         </ElementGroup>}
         {hasFree && <ElementGroup title={t('รูปร่างอิสระ', 'Free shapes')}><div className="v2-shape-grid">{freeShapes.filter(s => matches(s[1], s[2])).map(([id, th, en]) => <button key={id} type="button" className="v2-shape" title={t(th, en)} aria-label={t(`เพิ่ม${th}`, `Add ${en.toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div></ElementGroup>}
         {hasTable && <ElementGroup title={t('ตาราง', 'Tables')}><div className="v2-shape-grid"><button type="button" className="v2-shape" title={t('ตารางโภชนาการ', 'Nutrition facts')} aria-label={t('เพิ่มตารางโภชนาการ', 'Add nutrition facts')} disabled={disabled} onClick={onNutrition}><LibraryShapeIcon kind="table" /></button></div></ElementGroup>}
