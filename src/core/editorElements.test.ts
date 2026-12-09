@@ -106,3 +106,17 @@ describe('กล่องคำพูดในรูปร่างอิสร�
     }
   })
 })
+
+describe('ริบบิ้น/ป้ายธง', () => {
+  it('ทุกแบบเป็น path ปิด สัดส่วนตามแบบ จุดอยู่ในกรอบหน่วย', async () => {
+    const { RIBBON_KINDS, ribbonShape } = await import('./editorElements')
+    const dieline = TEMPLATES[0].generate({ W: 80, D: 50, H: 120, handle: false }, getMaterial('carton-300'))
+    for (const k of RIBBON_KINDS) {
+      const { anchors, aspect } = ribbonShape(k)
+      for (const a of anchors) { expect(a.x).toBeGreaterThanOrEqual(-1e-9); expect(a.x).toBeLessThanOrEqual(1 + 1e-9); expect(a.y).toBeGreaterThanOrEqual(-1e-9); expect(a.y).toBeLessThanOrEqual(1 + 1e-9) }
+      const el = makeLibraryShape(dieline, k)!
+      expect(el.closed).toBe(true)
+      expect(el.w / el.h).toBeCloseTo(aspect, 5)
+    }
+  })
+})

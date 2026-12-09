@@ -2,20 +2,21 @@ import { makePathEl, makeShapeEl, type RawAnchor } from './artwork'
 import type { Dieline } from './types'
 
 // Native paths keep these library shapes editable and supported by every existing export.
-export function makeLibraryShape(dieline: Dieline, kind: 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind) {
+export function makeLibraryShape(dieline: Dieline, kind: 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind | RibbonKind) {
   // กรอบจัตุรัสจาก makeShapeEl (หัวใจ/กากบาท/ลูกศรสมส่วน 1:1); ริบบิ้นเป็นแถบกว้าง 2.5:1 กึ่งกลางเดิม
   const sq = makeShapeEl(dieline, 'rect')
   const box = kind === 'ribbon'
     ? { x: sq.x + sq.w / 2 - sq.w * 0.75, y: sq.y + sq.h / 2 - sq.w * 0.3, w: sq.w * 1.5, h: sq.w * 0.6 }
     : sq
-  if (isBubble(kind)) {
-    // กล่องคำพูดสัดส่วน BUBBLE_ASPECT:1 กว้างเท่ากรอบจัตุรัส กึ่งกลางเดิม — วงโค้งในแบบเป็นวงกลมจริง
-    const bw = sq.w
-    const bh = sq.w / BUBBLE_ASPECT
-    const bx = sq.x
+  if (isBubble(kind) || isRibbonKind(kind)) {
+    // กล่องคำพูด/ริบบิ้นตามสัดส่วนของแบบ: ด้านยาวเท่ากรอบจัตุรัส กึ่งกลางเดิม — วงโค้งในแบบเป็นวงกลมจริง
+    const { anchors, aspect } = isBubble(kind) ? { anchors: bubbleAnchors(kind), aspect: BUBBLE_ASPECT } : ribbonShape(kind)
+    const bw = aspect >= 1 ? sq.w : sq.w * aspect
+    const bh = aspect >= 1 ? sq.w / aspect : sq.w
+    const bx = sq.x + sq.w / 2 - bw / 2
     const by = sq.y + sq.h / 2 - bh / 2
     const P = (u: number, v: number) => ({ x: bx + u * bw, y: by + v * bh })
-    const path = makePathEl(bubbleAnchors(kind).map((a) => {
+    const path = makePathEl(anchors.map((a) => {
       const p = P(a.x, a.y)
       const i = a.ix != null && a.iy != null ? P(a.ix, a.iy) : null
       const q = a.ox != null && a.oy != null ? P(a.ox, a.oy) : null
@@ -178,4 +179,44 @@ export function bubbleAnchors(kind: BubbleKind): UnitAnchor[] {
     ...(p.ix != null && p.iy != null ? { ix: X(p.ix), iy: Y(p.iy) } : {}),
     ...(p.ox != null && p.oy != null ? { ox: X(p.ox), oy: Y(p.oy) } : {}),
   }))
+}
+
+// ---- ริบบิ้น/ป้ายธง (ผู้ใช้ขอ 9 ธ.ค. 2026): แถบปลายบาก · ธงปลายแหลม/ปลายหางนก มุมเหลี่ยมหรือมุมบนมน ----
+export type RibbonKind = 'ribbon-banner' | 'ribbon-point' | 'ribbon-tail' | 'ribbon-point-round' | 'ribbon-tail-round' | 'ribbon-tail-wide'
+export const RIBBON_KINDS: RibbonKind[] = ['ribbon-banner', 'ribbon-point', 'ribbon-tail', 'ribbon-point-round', 'ribbon-tail-round', 'ribbon-tail-wide']
+export const isRibbonKind = (k: string): k is RibbonKind => (RIBBON_KINDS as string[]).includes(k)
+
+// ธงตั้ง กว้าง W สูง 1: มุมบนมนรัศมี r (0 = เหลี่ยม), ปลายล่าง point = แหลมกลาง / tail = บากเป็นหางนก ลึก d
+function flag(W: number, r: number, end: 'point' | 'tail', d: number): UnitAnchor[] {
+  const k = r * KAPPA
+  const out: UnitAnchor[] = r > 0
+    ? [{ x: 0, y: r, ox: 0, oy: r - k }, { x: r, y: 0, ix: r - k, iy: 0 }, { x: W - r, y: 0, ox: W - r + k, oy: 0 }, { x: W, y: r, ix: W, iy: r - k }]
+    : [{ x: 0, y: 0 }, { x: W, y: 0 }]
+  if (end === 'point') out.push({ x: W, y: 1 - d }, { x: W / 2, y: 1 }, { x: 0, y: 1 - d })
+  else out.push({ x: W, y: 1 }, { x: W / 2, y: 1 - d }, { x: 0, y: 1 })
+  return out
+}
+
+/** จุดของริบบิ้นในกรอบหน่วย [0,1]² + สัดส่วนกว้าง:สูงของชิ้น (ใช้ทั้งชิ้นที่ได้และไอคอน) */
+export function ribbonShape(kind: RibbonKind): { anchors: UnitAnchor[]; aspect: number } {
+  let W = 1
+  let raw: UnitAnchor[]
+  switch (kind) {
+    // แถบนอนปลายบากสองข้าง ช่วงกลางคอดเล็กน้อยเหมือนผ้าที่พับปลาย
+    case 'ribbon-banner': W = 2.1; raw = [[0, 0], [0.5, 0.12], [W - 0.5, 0.12], [W, 0], [W - 0.24, 0.5], [W, 1], [W - 0.5, 0.88], [0.5, 0.88], [0, 1], [0.24, 0.5]].map(([x, y]) => ({ x, y })); break
+    case 'ribbon-point': W = 0.78; raw = flag(W, 0, 'point', 0.26); break
+    case 'ribbon-tail': W = 0.95; raw = flag(W, 0, 'tail', 0.24); break
+    case 'ribbon-point-round': W = 0.62; raw = flag(W, 0.1, 'point', 0.26); break
+    case 'ribbon-tail-round': W = 0.68; raw = flag(W, 0.1, 'tail', 0.24); break
+    case 'ribbon-tail-wide': W = 0.92; raw = flag(W, 0.12, 'tail', 0.3); break
+  }
+  const X = (v: number) => v / W
+  return {
+    aspect: W,
+    anchors: raw.map((p) => ({
+      x: X(p.x), y: p.y,
+      ...(p.ix != null && p.iy != null ? { ix: X(p.ix), iy: p.iy } : {}),
+      ...(p.ox != null && p.oy != null ? { ox: X(p.ox), oy: p.oy } : {}),
+    })),
+  }
 }

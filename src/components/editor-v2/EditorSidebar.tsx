@@ -3,10 +3,10 @@ import { LibraryShapeIcon, type LibraryIconKind } from './LibraryShapeIcon'
 import { useT } from '../../i18n'
 import { gradCss, gradKind, gradWithKind, type GradientDef, type ShapeKind } from '../../core/artwork'
 import * as assets from './assets'
-import type { BubbleKind } from '../../core/editorElements'
+import type { BubbleKind, RibbonKind } from '../../core/editorElements'
 
 export type EditorTool = 'model' | 'elements' | 'text' | 'images' | 'templates' | 'layers' | 'background' | 'color' | 'account' | 'export' | 'style'
-export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind
+export type FreeShape = 'heart' | 'cross' | 'arrow' | 'ribbon' | BubbleKind | RibbonKind
 // ตัวเลือกเพิ่มของรูปทรงเรขาคณิต: หลายเหลี่ยมจำนวนด้าน/ด้านแบนอยู่บน (ผู้ใช้ขอ 9 ธ.ค. 2026)
 export type ShapeOpts = { sides?: number; flat?: boolean }
 
@@ -94,7 +94,12 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
   const hasGeometry = geometry && shapes.some(s => matches(s[1], s[2]))
   const hasFree = free && freeShapes.some(s => matches(s[1], s[2]))
   const hasTable = table && matches('ตาราง โภชนาการ', 'Table nutrition')
-  const hasRibbon = category === 'all' && matches('ริบบิ้น', 'Ribbon banner')
+  // ริบบิ้น/ป้ายธง (ผู้ใช้เพิ่ม 6 แบบ 9 ธ.ค. 2026)
+  const ribbons = ([['ribbon', 'ริบบิ้น', 'Ribbon'], ['ribbon-banner', 'ริบบิ้นปลายบาก', 'Notched banner'], ['ribbon-point', 'ป้ายธงปลายแหลม', 'Pointed flag'],
+    ['ribbon-tail', 'ป้ายธงหางนก', 'Swallowtail flag'], ['ribbon-point-round', 'ป้ายธงปลายแหลมมุมมน', 'Rounded pointed flag'],
+    ['ribbon-tail-round', 'ป้ายธงหางนกมุมมน', 'Rounded swallowtail flag'], ['ribbon-tail-wide', 'ป้ายธงหางนกกว้าง', 'Wide swallowtail flag']] as const)
+    .filter(([, th, en]) => matches(`ริบบิ้น ธง ${th}`, `Ribbon banner flag bookmark ${en}`))
+  const hasRibbon = category === 'all' && ribbons.length > 0
   return (
     <div className="v2-library">
       <div className="v2-library-head">
@@ -116,7 +121,7 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
         </ElementGroup>}
         {hasFree && <ElementGroup title={t('รูปร่างอิสระ', 'Free shapes')}><div className="v2-shape-grid">{freeShapes.filter(s => matches(s[1], s[2])).map(([id, th, en]) => <button key={id} type="button" className={`v2-shape ${id}`} title={freeName(th, en)} aria-label={t(`เพิ่ม${freeName(th, en)}`, `Add ${freeName(th, en).toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div></ElementGroup>}
         {hasTable && <ElementGroup title={t('ตาราง', 'Tables')}><div className="v2-shape-grid"><button type="button" className="v2-shape" title={t('ตารางโภชนาการ', 'Nutrition facts')} aria-label={t('เพิ่มตารางโภชนาการ', 'Add nutrition facts')} disabled={disabled} onClick={onNutrition}><LibraryShapeIcon kind="table" /></button></div></ElementGroup>}
-        {hasRibbon && <ElementGroup title={t('ริบบิ้น', 'Ribbons')}><div className="v2-shape-grid"><button type="button" className="v2-shape" title={t('ริบบิ้น', 'Ribbon')} aria-label={t('เพิ่มริบบิ้น', 'Add ribbon')} disabled={disabled} onClick={() => onFreeShape('ribbon')}><LibraryShapeIcon kind="ribbon" /></button></div></ElementGroup>}
+        {hasRibbon && <ElementGroup title={t('ริบบิ้น', 'Ribbons')}><div className="v2-shape-grid">{ribbons.map(([id, th, en]) => <button key={id} type="button" className={`v2-shape ${id}`} title={t(th, en)} aria-label={t(`เพิ่ม${th}`, `Add ${en.toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div></ElementGroup>}
         {!hasGeometry && !hasFree && !hasTable && !hasRibbon && <p className="hint">{t('ไม่พบองค์ประกอบ ลองค้นหาคำอื่น', 'No elements found. Try another search.')}</p>}
       </div>
       <button type="button" className="v2-next" onClick={onNext}>{t('ต่อไป', 'Next')}</button>
