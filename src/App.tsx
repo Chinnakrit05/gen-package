@@ -8679,7 +8679,7 @@ export default function App({
             {/* host แถบเครื่องมือ (Canva) — ลอยทับบน dieline (portal มาลงที่นี่เมื่อเลือกชิ้น) */}
             {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar backgroundColor={fillColor} backgroundGrad={fillGrad} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }}
               onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' || (selectedIds.length > 0 && decos.every((d) => !selectedIds.includes(d.id) || d.type === 'shape' || d.type === 'path')) ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode('pick')} onMultiConfirm={confirmMultiMode} onMultiDone={finishMultiMode} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
-            {isV2 && sideTab === 'artwork' && softProof && <span className="v2-print-mode" role="status">{t('โหมดสีพิมพ์ CMYK', 'Print Mode · CMYK')}</span>}
+            {isV2 && sideTab === 'artwork' && softProof && <span className="v2-print-mode" role="status">{/* ป้ายเดียวกันทั้งสองภาษา (ผู้ใช้เลือก 9 ธ.ค. 2026) */}Print Mode · CMYK</span>}
             <div className="deco-topbar-host" ref={setDecoBar} />
             <div className="blueprint card">
               <DielineSVG
