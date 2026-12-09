@@ -126,12 +126,6 @@
 .v2-layer-dimensions > div {display: grid; flex: 1; gap: 12px; min-width: 0}
 .v2-layer-dimension {display: grid; grid-template-columns: minmax(66px, 1fr) minmax(30px, 73px) 42px; align-items: center; gap: 4px}
 .v2-layer-dimension input[type='number'] {width: 42px; height: 24px; padding: 3px 2px; font-size: 12px; border-radius: 4px}
-.v2-layer-dimension input[type='range'] {width: 100%; min-width: 0; height: 20px; margin: 0; padding: 0; accent-color: #005968; cursor: pointer; background: transparent; appearance: none}
-.v2-layer-dimension input[type='range']::-webkit-slider-runnable-track {height: 4px; background: #ddd; border-radius: 4px}
-.v2-layer-dimension input[type='range']::-webkit-slider-thumb {appearance: none; width: 10px; height: 10px; margin-top: -3px; border: 0; border-radius: 50%; background: #005968}
-.v2-layer-dimension input[type='range']::-moz-range-track {height: 4px; background: #ddd; border-radius: 4px}
-.v2-layer-dimension input[type='range']::-moz-range-thumb {width: 10px; height: 10px; border: 0; border-radius: 50%; background: #005968}
-.v2-layer-dimension input[type='range']:disabled {cursor: default}
 .v2-layers-panel .v2-layer-aspect {display: grid; place-items: center; width: 28px; min-height: 36px; padding: 2px; background: transparent; border: 0; border-radius: 5px}
 .v2-layer-aspect[aria-pressed='false'] {opacity: .5}
 .v2-layer-property {display: flex; align-items: center; justify-content: space-between; gap: 8px}

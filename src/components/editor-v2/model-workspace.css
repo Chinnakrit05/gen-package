@@ -316,12 +316,6 @@
   appearance: none;
 }
 
-.editor-v2 :is(.v2-dim-field input[type='range'], .v2-label-range) {
-  width: 100%;
-  min-width: 0;
-  accent-color: #075665;
-}
-
 .v2-label-position > div {
   display: flex;
   padding: 3px;
@@ -376,32 +370,6 @@
 
 .editor-v2 .v2-model-view-tools button {
   box-shadow: none;
-}
-
-.editor-v2 :is(.v2-dim-field input[type='range'], .v2-label-range) {
-  appearance: none;
-  height: 20px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: linear-gradient(#dedede, #dedede) center / 100% 4px no-repeat;
-  cursor: pointer;
-}
-
-.editor-v2 :is(.v2-dim-field input[type='range'], .v2-label-range)::-webkit-slider-thumb {
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #075665;
-}
-
-.editor-v2 :is(.v2-dim-field input[type='range'], .v2-label-range)::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border: 0;
-  border-radius: 50%;
-  background: #075665;
 }
 
 /* ไม่ตั้ง padding บนของ .body แยกให้หน้าโมเดล (เดิม 28 ≠ 24 ของเครื่องมืออื่น) — กดสลับไปโมเดลแล้วแถบซ้าย/แผง/พื้นที่หลักเลื่อนลง 4px (ผู้ใช้แจ้ง 8 ธ.ค. 2026) */

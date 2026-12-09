@@ -13,6 +13,7 @@ import { ShapeEdgeIcon } from './components/editor-v2/ShapeEdgeIcon'
 import { ShapeFxIcon } from './components/editor-v2/ShapeFxIcon'
 import { ShapeOutlineIcon } from './components/editor-v2/ShapeOutlineIcon'
 import { ShapePatternIcon } from './components/editor-v2/ShapePatternIcon'
+import { rangeFill } from './components/editor-v2/rangeFill'
 import { OUTLINE_WIDTH_RANGE, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
@@ -648,6 +649,7 @@ function DimField({ label, value, min, max, disabled, unit: unitProp, step = 0.5
       max={max}
       step={step}
       value={value}
+      style={rangeFill(value, min, max)}
       disabled={disabled}
       aria-label={label}
       onChange={(e) => commit(Number(e.target.value))}
@@ -5254,7 +5256,7 @@ export default function App({
               </div>
             </div>
             <input type="range" className="v2-label-range" aria-label={t('ตำแหน่งฉลาก', 'Label position')}
-              min={lower} max={upper} step={0.5} value={y} disabled={modelBusy || upper === lower}
+              min={lower} max={upper} step={0.5} value={y} style={rangeFill(y, lower, upper)} disabled={modelBusy || upper === lower}
               onChange={(event) => placeLabel(Number(event.target.value))}
               onPointerDown={sizeEditBoundary} onPointerUp={sizeEditBoundary}
               onPointerCancel={sizeEditBoundary} onLostPointerCapture={sizeEditBoundary}
@@ -6825,6 +6827,7 @@ export default function App({
                         step={1}
                         disabled={aiBusy || fillImage.fit === 'stretch'}
                         value={Math.round((fillImage.zoom ?? 1) * 100)}
+                        style={rangeFill(Math.round((fillImage.zoom ?? 1) * 100), 100, 300)}
                         onChange={(e) => patchFillImage({ zoom: Number(e.target.value) / 100 })}
                       />
                       <span className="crop-val">{Math.round((fillImage.zoom ?? 1) * 100)}%</span>
@@ -6838,6 +6841,7 @@ export default function App({
                         step={1}
                         disabled={aiBusy || fillImage.fit === 'stretch'}
                         value={Math.round((fillImage.ox ?? 0) * 100)}
+                        style={rangeFill(Math.round((fillImage.ox ?? 0) * 100), -100, 100)}
                         onChange={(e) => patchFillImage({ ox: Number(e.target.value) / 100 })}
                       />
                     </label>
@@ -6850,6 +6854,7 @@ export default function App({
                         step={1}
                         disabled={aiBusy || fillImage.fit === 'stretch'}
                         value={Math.round((fillImage.oy ?? 0) * 100)}
+                        style={rangeFill(Math.round((fillImage.oy ?? 0) * 100), -100, 100)}
                         onChange={(e) => patchFillImage({ oy: Number(e.target.value) / 100 })}
                       />
                     </label>
@@ -6862,6 +6867,7 @@ export default function App({
                         step={1}
                         disabled={aiBusy}
                         value={Math.round(fillImage.rot ?? 0)}
+                        style={rangeFill(Math.round(fillImage.rot ?? 0), -180, 180)}
                         onChange={(e) => patchFillImage({ rot: Number(e.target.value) })}
                       />
                       <span className="crop-val">{Math.round(fillImage.rot ?? 0)}°</span>
@@ -6875,6 +6881,7 @@ export default function App({
                         step={1}
                         disabled={aiBusy}
                         value={Math.round((fillImage.opacity ?? 1) * 100)}
+                        style={rangeFill(Math.round((fillImage.opacity ?? 1) * 100), 0, 100)}
                         onChange={(e) => patchFillImage({ opacity: Number(e.target.value) / 100 })}
                       />
                       <span className="crop-val">{Math.round((fillImage.opacity ?? 1) * 100)}%</span>

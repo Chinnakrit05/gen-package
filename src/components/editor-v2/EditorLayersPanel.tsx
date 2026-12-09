@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { rangeFill } from './rangeFill'
 import { flushSync } from 'react-dom'
 import { EyeOff, LockKeyhole, Ungroup, X } from 'lucide-react'
 import {
@@ -337,7 +338,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
               const value = bounds ? axis === 'w' ? bounds.x1 - bounds.x0 : bounds.y1 - bounds.y0 : 0
               const label = axis === 'w' ? t('ความกว้าง', 'Width') : t('ความยาว', 'Height')
               return <div className="v2-layer-dimension" key={axis}><span>{label}</span>
-                <input type="range" min={1} max={Math.max(500, value * 1.5)} step={0.5} value={value} disabled={blocked}
+                <input type="range" min={1} max={Math.max(500, value * 1.5)} step={0.5} value={value} style={rangeFill(value, 1, Math.max(500, value * 1.5))} disabled={blocked}
                   aria-label={`${label} ${t('(เลื่อน)', '(slider)')}`} onChange={(event) => resize(axis, Number(event.target.value))} />
                 <LayerNumber label={`${label} ${t('(มม.)', '(mm)')}`} value={value} min={1} disabled={blocked} onCommit={(next) => resize(axis, next)} />
               </div>

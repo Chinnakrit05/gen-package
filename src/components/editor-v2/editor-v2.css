@@ -237,17 +237,6 @@
 .v2-slider-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .v2-slider-head span { font-size: 13px; font-weight: 500; }
 .v2-slider-head output { font-size: 11px; color: var(--muted); }
-.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range'] { display: block; width: 100%; height: 16px; min-height: 16px; margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
-.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']:disabled { opacity: .45; cursor: default; }
-.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #154049 var(--fill, 0%), #e4eaec var(--fill, 0%)); }
-.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: #e4eaec; }
-.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-moz-range-progress { height: 4px; border-radius: 2px; background: #154049; }
-.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #154049; -webkit-appearance: none; appearance: none; }
-.editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #154049; }
-[data-theme='dark'] .editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(90deg, #7fd3c7 var(--fill, 0%), #ffffff26 var(--fill, 0%)); }
-[data-theme='dark'] .editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-webkit-slider-thumb { background: #7fd3c7; }
-[data-theme='dark'] .editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-moz-range-thumb { background: #7fd3c7; }
-[data-theme='dark'] .editor-v2 :is(.v2-slider-pop, .v2-color-panel .v2-cp-opacity) input[type='range']::-moz-range-progress { background: #7fd3c7; }
 /* แถบข้อความ V2 (ดีไซน์ผู้ใช้ 3–4 ธ.ค. 2026): A สีตัวอักษร · B → การ์ดตัวหนา/เอียง/ขีดเส้นใต้ · AA → แถบปรับแต่งเดิม
    · จัดชิด → การ์ดจัดชิด/ย่อหน้า/รายการ · T↔ → การ์ดระยะห่าง+ตำแหน่งกล่อง — ทุกการ์ดกึ่งกลางตรงปุ่มที่กด (left จาก JS) */
 .editor-v2 .v2-toolbar .v2-text-color, .editor-v2 .v2-toolbar .v2-spacing-btn { color: var(--v2-ink); }
@@ -260,28 +249,15 @@
 .v2-toolbar-popover.v2-spacing-pop { box-sizing: border-box; width: 286px; padding: 14px 14px 10px; }
 .v2-spacing-pop .v2-slider-head { margin-bottom: 6px; }
 .v2-spacing-pop .v2-slider-head span { font-size: 14px; font-weight: 600; }
-.v2-spacing-pop input[type='range'] { margin-bottom: 10px; }
+.editor-v2 .v2-toolbar-popover.v2-spacing-pop input[type='range'] { margin-bottom: 10px; }
 .editor-v2 .v2-spacing-pop .v2-slider-box { width: 26px; height: 24px; min-height: 24px; padding: 0 2px; border: 1px solid var(--border); border-radius: 4px; background: var(--v2-paper); color: var(--v2-ink); text-align: center; font-size: 11px; box-shadow: none; }
 .v2-spacing-pop h4 { margin: 8px 0 6px; font-size: 14px; font-weight: 600; }
 .v2-spacing-pop .v2-spacing-pos { display: flex; justify-content: space-around; }
 .editor-v2 .v2-spacing-pop .v2-spacing-pos button { display: inline-flex; justify-content: center; align-items: center; width: 40px; min-width: 40px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--v2-ink); }
 .editor-v2 .v2-spacing-pop .v2-spacing-pos button:hover { background: #e7f4f7; }
-/* แถบเลื่อนของการ์ดระยะห่างใช้หน้าตาเดียวกับการ์ดความทึบแสง */
-.editor-v2 .v2-spacing-pop input[type='range'] { display: block; width: 100%; height: 16px; min-height: 16px; padding: 0; border: 0; box-shadow: none; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
-.editor-v2 .v2-spacing-pop input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #154049 var(--fill, 0%), #e4eaec var(--fill, 0%)); }
-.editor-v2 .v2-spacing-pop input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: #e4eaec; }
-.editor-v2 .v2-spacing-pop input[type='range']::-moz-range-progress { height: 4px; border-radius: 2px; background: #154049; }
-.editor-v2 .v2-spacing-pop input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #154049; -webkit-appearance: none; appearance: none; }
-.editor-v2 .v2-spacing-pop input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #154049; }
-[data-theme='dark'] .editor-v2 .v2-spacing-pop input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(90deg, #7fd3c7 var(--fill, 0%), #ffffff26 var(--fill, 0%)); }
-/* แยกสองกฎ: selector ::-moz-* ที่ Chrome ไม่รู้จักทำให้ทั้งกฎถูกทิ้ง (ปุ่มเลื่อนโหมดมืดเคยมืดจนมองไม่เห็น) */
-[data-theme='dark'] .editor-v2 .v2-spacing-pop input[type='range']::-webkit-slider-thumb { background: #7fd3c7; }
-[data-theme='dark'] .editor-v2 .v2-spacing-pop input[type='range']::-moz-range-thumb { background: #7fd3c7; }
 /* แถบคร่อม 0 (ระยะห่างตัวอักษร −20..100): เติมสีจาก 0 ถึงค่า + ขีด 0 ใต้ราง ตรงกึ่งกลางปุ่มเลื่อนที่ค่า 0 */
-.editor-v2 .v2-spacing-pop input[type='range'].v2-range-zero::-webkit-slider-runnable-track { background: linear-gradient(90deg, #e4eaec var(--fill-a), #154049 var(--fill-a), #154049 var(--fill-b), #e4eaec var(--fill-b)); }
-[data-theme='dark'] .editor-v2 .v2-spacing-pop input[type='range'].v2-range-zero::-webkit-slider-runnable-track { background: linear-gradient(90deg, #ffffff26 var(--fill-a), #7fd3c7 var(--fill-a), #7fd3c7 var(--fill-b), #ffffff26 var(--fill-b)); }
 .v2-spacing-pop .v2-range-zero-wrap { position: relative; margin-bottom: 10px; }
-.editor-v2 .v2-spacing-pop .v2-range-zero-wrap input[type='range'] { margin-bottom: 0; }
+.editor-v2 .v2-toolbar-popover.v2-spacing-pop .v2-range-zero-wrap input[type='range'] { margin-bottom: 0; }
 .v2-range-zero-tick { position: absolute; top: 12px; left: calc(6px + (100% - 12px) * var(--zero)); width: 2px; height: 6px; border-radius: 1px; background: #154049; opacity: .6; transform: translateX(-50%); pointer-events: none; }
 [data-theme='dark'] .v2-range-zero-tick { background: #e7f4f7; }
 [data-theme='dark'] .editor-v2 .v2-toolbar-popover.v2-icon-pop button:hover, [data-theme='dark'] .editor-v2 .v2-spacing-pop .v2-spacing-pos button:hover { background: #ffffff14; }
@@ -697,17 +673,6 @@
 .v2-ts-zero i { display: block; width: 2px; height: 18px; margin-bottom: 2px; border-radius: 1px; background: #154049; opacity: .85; }
 [data-theme='dark'] .v2-ts-zero i { background: #e7f4f7; }
 [data-theme='dark'] .v2-ts-zero { color: #9fb8bd; }
-/* แถบเลื่อนแผงสไตล์ (V2Slider) ขนาดเดียวกับแถบความทึบแสงของแผงสี: ราง 4 ปุ่ม 12 (ผู้ใช้ขอ 9 ธ.ค. 2026); เติมสีช่วง --from..--to */
-.editor-v2 .v2-text-style input[type='range'] { display: block; width: 100%; height: 16px; min-height: 16px; margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
-.editor-v2 .v2-text-style input[type='range']:disabled { opacity: .45; cursor: default; }
-.editor-v2 .v2-text-style input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #e4eaec var(--from, 0%), #154049 var(--from, 0%), #154049 var(--to, 0%), #e4eaec var(--to, 0%)); }
-.editor-v2 .v2-text-style input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #e4eaec var(--from, 0%), #154049 var(--from, 0%), #154049 var(--to, 0%), #e4eaec var(--to, 0%)); }
-.editor-v2 .v2-text-style input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #154049; -webkit-appearance: none; appearance: none; }
-.editor-v2 .v2-text-style input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #154049; }
-[data-theme='dark'] .editor-v2 .v2-text-style input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(90deg, #ffffff26 var(--from, 0%), #7fd3c7 var(--from, 0%), #7fd3c7 var(--to, 0%), #ffffff26 var(--to, 0%)); }
-[data-theme='dark'] .editor-v2 .v2-text-style input[type='range']::-moz-range-track { background: linear-gradient(90deg, #ffffff26 var(--from, 0%), #7fd3c7 var(--from, 0%), #7fd3c7 var(--to, 0%), #ffffff26 var(--to, 0%)); }
-[data-theme='dark'] .editor-v2 .v2-text-style input[type='range']::-webkit-slider-thumb { background: #7fd3c7; }
-[data-theme='dark'] .editor-v2 .v2-text-style input[type='range']::-moz-range-thumb { background: #7fd3c7; }
 .v2-ts-xy { display: grid; grid-template-columns: 14px 1fr 52px; align-items: center; gap: 8px; font-size: 13px; color: var(--v2-ink); }
 .editor-v2 .v2-ts-xy input[type='number'] { width: 52px; min-height: 26px; padding: 2px 6px; border: 1px solid #d5e0e2; border-radius: 6px; background: var(--v2-paper); color: var(--v2-ink); font-size: 12px; text-align: right; }
 .v2-ts-dot { display: block; width: 40px; height: 40px; border-radius: 50%; border: 1px solid #e1e7e8; }
@@ -723,3 +688,21 @@
 /* แถบเครื่องมือรูปทรงที่มีมุม: สวอทช์แรกเป็นสี่เหลี่ยม + ปุ่มขอบมน */
 .editor-v2 .v2-toolbar .v2-package-color.is-square { border-radius: 4px; }
 .editor-v2 .v2-toolbar .v2-radius-btn { color: var(--v2-ink); }
+
+/* แถบเลื่อนทุกแผง V2 ชุดเดียว (ผู้ใช้กำหนด 9 ธ.ค. 2026): ราง 4px ปุ่มกลม 12×12 #004D5C, รางส่วนที่ผ่านแล้ว #02C39A ส่วนที่ยังไม่ถึง #DEDEDE
+   — เติมสีช่วง --from..--to (V2Slider คร่อม 0) / --fill-a..--fill-b (การ์ดระยะห่างคร่อม 0) / 0..--fill (rangeFill) */
+.editor-v2 :is(aside.v2-panel, .v2-slider-pop, .v2-cp-opacity, .v2-spacing-pop, .v2-text-style, .v2-dim-field, .v2-layer-dimension, .crop-slider) input[type='range'], .editor-v2 input.v2-label-range {
+  --v2-range-a: var(--from, var(--fill-a, 0%));
+  --v2-range-b: var(--to, var(--fill-b, var(--fill, 0%)));
+  display: block; width: 100%; min-width: 0; height: 16px; min-height: 16px; margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; accent-color: auto; appearance: none; -webkit-appearance: none; cursor: pointer;
+}
+.editor-v2 :is(aside.v2-panel, .v2-slider-pop, .v2-cp-opacity, .v2-spacing-pop, .v2-text-style, .v2-dim-field, .v2-layer-dimension, .crop-slider) input[type='range']:disabled, .editor-v2 input.v2-label-range:disabled { opacity: .45; cursor: default; }
+.editor-v2 :is(aside.v2-panel, .v2-slider-pop, .v2-cp-opacity, .v2-spacing-pop, .v2-text-style, .v2-dim-field, .v2-layer-dimension, .crop-slider) input[type='range']::-webkit-slider-runnable-track, .editor-v2 input.v2-label-range::-webkit-slider-runnable-track { height: 4px; border: 0; border-radius: 2px; background: linear-gradient(90deg, #dedede var(--v2-range-a), #02c39a var(--v2-range-a), #02c39a var(--v2-range-b), #dedede var(--v2-range-b)); }
+.editor-v2 :is(aside.v2-panel, .v2-slider-pop, .v2-cp-opacity, .v2-spacing-pop, .v2-text-style, .v2-dim-field, .v2-layer-dimension, .crop-slider) input[type='range']::-moz-range-track, .editor-v2 input.v2-label-range::-moz-range-track { height: 4px; border: 0; border-radius: 2px; background: linear-gradient(90deg, #dedede var(--v2-range-a), #02c39a var(--v2-range-a), #02c39a var(--v2-range-b), #dedede var(--v2-range-b)); }
+.editor-v2 :is(aside.v2-panel, .v2-slider-pop, .v2-cp-opacity, .v2-spacing-pop, .v2-text-style, .v2-dim-field, .v2-layer-dimension, .crop-slider) input[type='range']::-webkit-slider-thumb, .editor-v2 input.v2-label-range::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #004d5c; -webkit-appearance: none; appearance: none; }
+.editor-v2 :is(aside.v2-panel, .v2-slider-pop, .v2-cp-opacity, .v2-spacing-pop, .v2-text-style, .v2-dim-field, .v2-layer-dimension, .crop-slider) input[type='range']::-moz-range-thumb, .editor-v2 input.v2-label-range::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #004d5c; }
+/* โหมดมืด: รางที่ยังไม่ถึงจางบนการ์ดมืด ปุ่มสว่าง (ปุ่ม #004D5C กลืนพื้นมืด) — แยกกฎ webkit/moz เพราะ selector ที่ไม่รู้จักทำให้ทิ้งทั้งกฎ */
+[data-theme='dark'] .editor-v2 :is(aside.v2-panel, .v2-slider-pop, .v2-cp-opacity, .v2-spacing-pop, .v2-text-style, .v2-dim-field, .v2-layer-dimension, .crop-slider) input[type='range']::-webkit-slider-runnable-track, [data-theme='dark'] .editor-v2 input.v2-label-range::-webkit-slider-runnable-track { background: linear-gradient(90deg, #ffffff26 var(--v2-range-a), #02c39a var(--v2-range-a), #02c39a var(--v2-range-b), #ffffff26 var(--v2-range-b)); }
+[data-theme='dark'] .editor-v2 :is(aside.v2-panel, .v2-slider-pop, .v2-cp-opacity, .v2-spacing-pop, .v2-text-style, .v2-dim-field, .v2-layer-dimension, .crop-slider) input[type='range']::-moz-range-track, [data-theme='dark'] .editor-v2 input.v2-label-range::-moz-range-track { background: linear-gradient(90deg, #ffffff26 var(--v2-range-a), #02c39a var(--v2-range-a), #02c39a var(--v2-range-b), #ffffff26 var(--v2-range-b)); }
+[data-theme='dark'] .editor-v2 :is(aside.v2-panel, .v2-slider-pop, .v2-cp-opacity, .v2-spacing-pop, .v2-text-style, .v2-dim-field, .v2-layer-dimension, .crop-slider) input[type='range']::-webkit-slider-thumb, [data-theme='dark'] .editor-v2 input.v2-label-range::-webkit-slider-thumb { background: #e7f4f7; }
+[data-theme='dark'] .editor-v2 :is(aside.v2-panel, .v2-slider-pop, .v2-cp-opacity, .v2-spacing-pop, .v2-text-style, .v2-dim-field, .v2-layer-dimension, .crop-slider) input[type='range']::-moz-range-thumb, [data-theme='dark'] .editor-v2 input.v2-label-range::-moz-range-thumb { background: #e7f4f7; }
