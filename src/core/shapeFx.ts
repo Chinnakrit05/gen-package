@@ -97,3 +97,44 @@ export function shapeFxOffset(fx: ResolvedShapeFx): { dx: number; dy: number } {
 export function shapeFxReach(fx: ResolvedShapeFx): number {
   return fx.dist + 3 * fx.blur + 1
 }
+
+// ---- ขอบนอกแบบสติกเกอร์ (ผู้ใช้ขอ 9 ธ.ค. 2026; ข้อ 3 ของตารางสไตล์รูปทรง) ----
+// วงรอบตัวชิ้นทึบหนา `width` มม. (นับจากขอบนอกของชิ้นรวมเส้นขอบ) + วงชั้นนอกอีกชั้น `width2` (สองชั้น)
+// วาดเป็น silhouette ของชิ้นที่เส้นหนาขึ้น 2×ระยะ ข้อต่อมน → ระยะออกจากรูปเท่ากันทุกจุดเหมือนขอบขาวสติกเกอร์ไดคัท
+export interface ShapeOutline {
+  width: number
+  color: string
+  width2?: number // มี (> 0) = สองชั้น: ชั้นนอกสุดหนาเท่านี้ ถัดออกจากชั้นแรก
+  color2?: string
+}
+export const OUTLINE_WIDTH_RANGE = [0.5, 10] as const
+
+export function parseShapeOutline(raw: unknown): ShapeOutline | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const o = raw as Record<string, unknown>
+  const w = (v: unknown) => {
+    const n = Number(v)
+    return Number.isFinite(n) && n > 0 ? Math.min(OUTLINE_WIDTH_RANGE[1], Math.max(OUTLINE_WIDTH_RANGE[0], Math.round(n * 10) / 10)) : 0
+  }
+  const width = w(o.width)
+  if (!width || typeof o.color !== 'string' || !HEX.test(o.color)) return undefined
+  const width2 = w(o.width2)
+  const out: ShapeOutline = { width, color: o.color }
+  if (width2 && typeof o.color2 === 'string' && HEX.test(o.color2)) Object.assign(out, { width2, color2: o.color2 })
+  return out
+}
+
+export interface OutlineRing { extent: number; color: string }
+
+// วงที่วาดจริง เรียงนอกสุดก่อน (วาดก่อน = อยู่ใต้); ชิ้นงานพิมพ์พิเศษไม่วาด (เหตุผลเดียวกับเงา)
+export function outlineRings(e: { outline?: ShapeOutline; finish?: string }): OutlineRing[] {
+  const o = e.outline
+  if (!o || e.finish) return []
+  const rings: OutlineRing[] = []
+  if (o.width2 && o.color2) rings.push({ extent: o.width + o.width2, color: o.color2 })
+  rings.push({ extent: o.width, color: o.color })
+  return rings
+}
+
+// ระยะที่ขอบนอกยื่นพ้นตัวชิ้น (มม.) — เงาคิดจากขอบนอกสุด
+export const outlineExtent = (e: { outline?: ShapeOutline; finish?: string }): number => outlineRings(e)[0]?.extent ?? 0

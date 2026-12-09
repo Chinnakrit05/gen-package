@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { MATERIALS } from '../../../src/core/materials'
-import { SHAPE_FX_RANGE } from '../../../src/core/shapeFx'
+import { OUTLINE_WIDTH_RANGE, SHAPE_FX_RANGE } from '../../../src/core/shapeFx'
 import { D_MAX_ANY, H_MAX_ANY, TEMPLATES, W_MAX_ANY, templateSizeRange } from '../../../src/core/templates'
 import { FINISHES, type FinishKind } from '../../../src/core/finish'
 import { LETTER_SPACING_RANGE, TEXT_FX_KINDS, TEXT_FX_RANGE, TEXT_STRETCH_RANGE, type TextFxKind } from '../../../src/core/textFx'
@@ -124,6 +124,14 @@ const shapeFxSchema = z.object({
   alpha: finite.min(SHAPE_FX_RANGE.alpha[0]).max(SHAPE_FX_RANGE.alpha[1]).optional(),
 }).strict()
 
+// ขอบนอกแบบสติกเกอร์ (src/core/shapeFx.ts) — width2/color2 คู่กัน = สองชั้น
+const shapeOutlineSchema = z.object({
+  width: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]),
+  color,
+  width2: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]).optional(),
+  color2: color.optional(),
+}).strict()
+
 const shapeSchema = z.object({
   ...baseFields,
   type: z.literal('shape'),
@@ -144,6 +152,7 @@ const shapeSchema = z.object({
   }).strict().optional(),
   cutout: z.boolean().optional(),
   fx: shapeFxSchema.optional(),
+  outline: shapeOutlineSchema.optional(),
 }).strict()
 
 const nutritionRowSchema = z.object({
@@ -202,6 +211,7 @@ const pathSchema = z.object({
   dash: z.union([z.boolean(), z.enum(['short', 'dot'])]).optional(),
   cutout: z.boolean().optional(),
   fx: shapeFxSchema.optional(),
+  outline: shapeOutlineSchema.optional(),
 }).strict()
 
 const decoSchema = z.discriminatedUnion('type', [

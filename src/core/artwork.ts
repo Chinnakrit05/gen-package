@@ -2,7 +2,7 @@ import type { Dieline, Vec2 } from './types'
 import { LETTER_SPACING_RANGE, TEXT_STRETCH_RANGE, TEXT_GRAD_PAINT, parseTextFx, textFxPlan, type TextFx, type TextPaint } from './textFx'
 export { TEXT_STROKE_MUL } from './textFx'
 import { finishDef, isFinishKind, printsCmyk, type FinishKind } from './finish'
-import { parseShapeFx, resolveShapeFx, shapeFxOffset, shapeFxReach, type ResolvedShapeFx, type ShapeFx } from './shapeFx'
+import { outlineExtent, outlineRings, parseShapeFx, parseShapeOutline, resolveShapeFx, shapeFxOffset, shapeFxReach, type ResolvedShapeFx, type ShapeFx, type ShapeOutline } from './shapeFx'
 import { EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, edgeDepthMm, edgeRing, ringPerimeter, type ShapeEdge, type ShapeEdgeKind } from './shapeEdge'
 
 export interface ArtworkPanelAnchor {
@@ -349,6 +349,7 @@ export interface ShapeEl extends BaseEl {
   edge?: ShapeEdge // ขอบตรา ลอน/ฟันเลื่อย/คลื่น (ไม่ใช่ line) — shapeEdge.ts, PROJECT_FILE_VERSION 35
   cutout?: boolean // เจาะทะลุเป็นหน้าต่าง/รู (ไม่ใช่ line) — ไม่พิมพ์หมึก, cutouts.ts, PROJECT_FILE_VERSION 36
   fx?: ShapeFx // เงา/เรืองแสง (shapeFx.ts) — PROJECT_FILE_VERSION 38
+  outline?: ShapeOutline // ขอบนอกแบบสติกเกอร์ หนึ่ง/สองชั้น (shapeFx.ts) — PROJECT_FILE_VERSION 39
 }
 
 // จุดยอดรูปทรงหลายเหลี่ยม/สามเหลี่ยม/ดาว ในกรอบ w×h กึ่งกลางที่ (0,0) — ใช้ร่วมทุก path
@@ -547,6 +548,7 @@ export interface PathEl extends BaseEl {
   dash?: StrokeDash
   cutout?: boolean // เจาะทะลุ (เฉพาะ path ปิด) — ดู ShapeEl.cutout
   fx?: ShapeFx // เงา/เรืองแสง — ดู ShapeEl.fx
+  outline?: ShapeOutline // ขอบนอกแบบสติกเกอร์ — ดู ShapeEl.outline
 }
 
 /** ชิ้นที่ตั้งเป็นรูเจาะ/หน้าต่าง (รูปทรงที่ไม่ใช่เส้น หรือ path ปิด) — เป็นเส้นตัด ไม่พิมพ์หมึก (cutouts.ts) */
@@ -2022,13 +2024,32 @@ function setCanvasDash(ctx: CanvasRenderingContext2D, e: { dash?: StrokeDash; st
   if (e.dash === 'dot') ctx.lineCap = 'round'
 }
 
-// ---- เงา/เรืองแสงของรูปทรง/เส้นวาดเอง (shapeFx.ts) ----
-// เงาทึบสีเดียวของชิ้น: พื้น (ถ้ามี) และเส้น (ถ้ามี) เป็นสีเงา ไม่มีไล่สี/เอฟเฟกต์ซ้อน
-function fxSilhouette<T extends ShapeEl | PathEl>(e: T, color: string): T {
+// ---- เงา/เรืองแสง + ขอบนอกแบบสติกเกอร์ของรูปทรง/เส้นวาดเอง (shapeFx.ts) ----
+// เงาทึบสีเดียวของชิ้น: พื้น (ถ้ามี) และเส้น (ถ้ามี) เป็นสีเดียว ไม่มีไล่สี/เอฟเฟกต์ซ้อน; extent > 0 = ขยายออกทุกทิศเท่านั้น มม.
+// (เส้นหนาขึ้น 2×extent ข้อต่อมน — ผู้เรียกตั้ง linejoin round ให้สี่เหลี่ยมที่ไม่ได้ตั้งเอง) ใช้ทั้งชั้นเงาและวงขอบนอก
+function silhouette<T extends ShapeEl | PathEl>(e: T, color: string, extent = 0): T {
   const filled = e.type === 'shape' ? e.shape !== 'line' && (!!e.grad || e.fill !== 'none') : e.closed && (!!e.grad || e.fill !== 'none')
   const stroked = e.stroke !== 'none' && e.strokeW > 0
-  return { ...e, fill: filled ? color : 'none', grad: undefined, stroke: stroked ? color : 'none', fx: undefined }
+  const base = stroked ? e.strokeW : 0
+  return {
+    ...e, fill: filled ? color : 'none', grad: undefined, fx: undefined, outline: undefined,
+    stroke: stroked || extent > 0 ? color : 'none', strokeW: base + 2 * extent, ...(extent > 0 ? { dash: undefined } : {}),
+  }
 }
+// เงาครอบขอบนอกด้วย (สติกเกอร์ทั้งดวงลอย ไม่ใช่แค่ตัวรูป)
+const fxSilhouette = <T extends ShapeEl | PathEl>(e: T, color: string): T => silhouette(e, color, outlineExtent(e))
+// วงขอบนอก (นอกสุดก่อน) — ใช้ร่วม blueprint และไฟล์ SVG
+export function shapeOutlineSVG(e: ShapeEl | PathEl): string {
+  const rings = outlineRings(e)
+  if (!rings.length) return ''
+  return `<g stroke-linejoin="round">${rings.map((r) => {
+    const sil = silhouette(e, r.color, r.extent)
+    return sil.type === 'shape' ? shapeSVG(sil, '') : pathSVG(sil, '')
+  }).join('')}</g>`
+}
+/** ชั้นใต้ตัวชิ้น: เงา/เรืองแสง แล้วขอบนอก — blueprint วางสตริงนี้ใต้ตัวชิ้นที่วาดเอง */
+export const shapeUnderSVG = (e: ShapeEl | PathEl): string => shapeFxSVG(e) + shapeOutlineSVG(e)
+const hasUnder = (e: ShapeEl | PathEl) => !!resolveShapeFx(e) || outlineRings(e).length > 0
 export const shapeFxFilterId = (id: string) => `sfx-${id}`
 // ชั้นเงาใต้ชิ้น (พิกัดแผ่น ไม่รวมการหมุน — ผู้เรียกครอบ rotate ไว้) — ใช้ร่วม blueprint และไฟล์ SVG
 export function shapeFxSVG(e: ShapeEl | PathEl, fx: ResolvedShapeFx | null = resolveShapeFx(e)): string {
@@ -2041,7 +2062,7 @@ export function shapeFxSVG(e: ShapeEl | PathEl, fx: ResolvedShapeFx | null = res
   let defs = ''
   if (fx.blur > 0) {
     // พื้นที่ filter เป็นพิกัดของชั้นเอง (ก่อนเยื้อง) — เผื่อเส้นขอบ + 3σ ไม่งั้นเงาฟุ้งถูกตัดเป็นขอบเหลี่ยม
-    const m = e.strokeW / 2 + shapeFxReach(fx)
+    const m = e.strokeW / 2 + outlineExtent(e) + shapeFxReach(fx)
     const id = shapeFxFilterId(e.id)
     defs = `<defs><filter id="${id}" filterUnits="userSpaceOnUse" x="${fmt(e.x - m)}" y="${fmt(e.y - m)}" width="${fmt(e.w + 2 * m)}" height="${fmt(e.h + 2 * m)}">` +
       `<feGaussianBlur stdDeviation="${fmt(fx.blur)}"/></filter></defs>`
@@ -2051,8 +2072,7 @@ export function shapeFxSVG(e: ShapeEl | PathEl, fx: ResolvedShapeFx | null = res
 }
 
 export function shapeSVG(e: ShapeEl, rot: string): string {
-  const fxr = resolveShapeFx(e)
-  if (fxr) return `<g${rot}>${shapeFxSVG(e, fxr)}${shapeSVG({ ...e, fx: undefined }, '')}</g>`
+  if (hasUnder(e)) return `<g${rot}>${shapeUnderSVG(e)}${shapeSVG({ ...e, fx: undefined, outline: undefined }, '')}</g>`
   const dash = dashAttr(e)
   const stroke =
     e.stroke !== 'none' && e.strokeW > 0 ? ` stroke="${e.stroke}" stroke-width="${e.strokeW}"${dash}` : ''
@@ -2107,9 +2127,21 @@ function drawShapeFx2D<T extends ShapeEl | PathEl>(ctx: CanvasRenderingContext2D
   ctx.restore()
 }
 
+// วงขอบนอกลง canvas (นอกสุดก่อน) — ข้อต่อมน; ตัววาดสี่เหลี่ยมไม่ตั้ง lineJoin เองจึงได้ค่านี้
+function drawOutline2D<T extends ShapeEl | PathEl>(ctx: CanvasRenderingContext2D, e: T, paint: (el: T) => void) {
+  const rings = outlineRings(e)
+  if (!rings.length) return
+  ctx.save()
+  ctx.lineJoin = 'round'
+  for (const r of rings) paint(silhouette(e, r.color, r.extent))
+  ctx.restore()
+}
+
 // วาดรูปทรงลง canvas 2D — ctx ถูก translate ไปจุดกึ่งกลางและหมุนไว้แล้ว (เรียกจาก drawDeco2D/Viewer3D)
 export function drawShape2D(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number) {
-  drawShapeFx2D(ctx, e, s, (el) => drawShapeBody(ctx, el, s))
+  const paint = (el: ShapeEl) => drawShapeBody(ctx, el, s)
+  drawShapeFx2D(ctx, e, s, paint)
+  drawOutline2D(ctx, e, paint)
   drawShapeBody(ctx, e, s)
 }
 function drawShapeBody(ctx: CanvasRenderingContext2D, e: ShapeEl, s: number) {
@@ -2256,8 +2288,7 @@ export function pathDataString(e: PathEl, map: (nx: number, ny: number) => [numb
 export const pathAbsMap = (e: PathEl) => (nx: number, ny: number): [number, number] => [e.x + nx * e.w, e.y + ny * e.h]
 
 export function pathSVG(e: PathEl, rot: string): string {
-  const fxr = resolveShapeFx(e)
-  if (fxr) return `<g${rot}>${shapeFxSVG(e, fxr)}${pathSVG({ ...e, fx: undefined }, '')}</g>`
+  if (hasUnder(e)) return `<g${rot}>${shapeUnderSVG(e)}${pathSVG({ ...e, fx: undefined, outline: undefined }, '')}</g>`
   const d = pathDataString(e, pathAbsMap(e))
   if (!d) return ''
   const defs = e.grad && e.closed ? `<defs>${gradientSVGString(e)}</defs>` : ''
@@ -2273,7 +2304,9 @@ export function pathSVG(e: PathEl, rot: string): string {
 // วาด path ลง canvas 2D — ctx ถูก translate ไปกึ่งกลาง+หมุนไว้แล้ว (พิกัดท้องถิ่นกึ่งกลาง=origin)
 export function drawPath2D(ctx: CanvasRenderingContext2D, e: PathEl, s: number) {
   if (e.anchors.length < 2) return
-  drawShapeFx2D(ctx, e, s, (el) => drawPathBody(ctx, el, s))
+  const paint = (el: PathEl) => drawPathBody(ctx, el, s)
+  drawShapeFx2D(ctx, e, s, paint)
+  drawOutline2D(ctx, e, paint)
   drawPathBody(ctx, e, s)
 }
 function drawPathBody(ctx: CanvasRenderingContext2D, e: PathEl, s: number) {
@@ -2944,6 +2977,7 @@ export function parseDeco(v: unknown): Deco | null {
     const edge = shape !== 'line' ? parseShapeEdge(o.edge) : undefined
     const cutout = shape !== 'line' && o.cutout === true
     const fx = parseShapeFx(o.fx)
+    const outline = parseShapeOutline(o.outline)
     return {
       id,
       type: 'shape',
@@ -2960,6 +2994,7 @@ export function parseDeco(v: unknown): Deco | null {
       ...(edge ? { edge } : {}),
       ...(cutout ? { cutout: true } : {}),
       ...(fx ? { fx } : {}),
+      ...(outline ? { outline } : {}),
       ...base,
     }
   }
@@ -3012,6 +3047,7 @@ export function parseDeco(v: unknown): Deco | null {
       ...(parseStrokeDash(o.dash) ? { dash: parseStrokeDash(o.dash) } : {}),
       ...(o.closed === true && o.cutout === true ? { cutout: true } : {}),
       ...(parseShapeFx(o.fx) ? { fx: parseShapeFx(o.fx) } : {}),
+      ...(parseShapeOutline(o.outline) ? { outline: parseShapeOutline(o.outline) } : {}),
       ...base,
     }
   }

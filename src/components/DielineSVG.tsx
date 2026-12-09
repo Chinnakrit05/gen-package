@@ -3,7 +3,7 @@ import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
-import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeFxSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeUnderSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import { dimTextSize } from '../core/templates/shared'
@@ -170,12 +170,12 @@ function decoInner(e: Deco): ReactNode {
       e.stroke !== 'none' && e.strokeW > 0
         ? { stroke: e.stroke, strokeWidth: e.strokeW, ...dashProps }
         : {}
-    // เงา/เรืองแสง: สตริงเดียวกับไฟล์ SVG (shapeFxSVG) วางใต้ตัวชิ้น
-    const fxLayer = e.fx ? shapeFxSVG(e) : ''
+    // เงา/เรืองแสง + ขอบนอกแบบสติกเกอร์: สตริงเดียวกับไฟล์ SVG (shapeUnderSVG) วางใต้ตัวชิ้น
+    const fxLayer = e.fx || e.outline ? shapeUnderSVG(e) : ''
     const fxEl = fxLayer ? <g dangerouslySetInnerHTML={{ __html: fxLayer }} /> : null
     if (e.shape === 'line') {
       const cy = e.y + e.h / 2
-      return fxEl ? <>{fxEl}{decoInner({ ...e, fx: undefined })}</> : (
+      return fxEl ? <>{fxEl}{decoInner({ ...e, fx: undefined, outline: undefined })}</> : (
         <line
           x1={e.x}
           y1={cy}

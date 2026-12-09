@@ -11,7 +11,8 @@ import { EditorLayersPanel } from './components/editor-v2/EditorLayersPanel'
 import { ShapeBooleanIcon } from './components/editor-v2/ShapeBooleanIcon'
 import { ShapeEdgeIcon } from './components/editor-v2/ShapeEdgeIcon'
 import { ShapeFxIcon } from './components/editor-v2/ShapeFxIcon'
-import { SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind } from './core/shapeFx'
+import { ShapeOutlineIcon } from './components/editor-v2/ShapeOutlineIcon'
+import { OUTLINE_WIDTH_RANGE, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
 import { EditorColorPanel } from './components/editor-v2/EditorColorPanel'
@@ -1020,6 +1021,14 @@ function TextFxControls({
 
 // แผง "สไตล์ตัวอักษร / ปรับแต่งการพิมพ์" ในแถบซ้าย V2 (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) — ✕ กลับแถบตกแต่ง
 // แท็บสไตล์ = เอฟเฟกต์ข้อความ (TEXT_FX_KINDS ชุดเดียวกับ V1) + ตัวอักษรโค้ง; แท็บการพิมพ์ = BaseEl.finish (ปั๊มนูน/จม · ฟอยล์ · Spot UV)
+// ความสว่างสัมพัทธ์ของสี #rrggbb (0 ดำ – 1 ขาว)
+function hexLuma(hex: string): number {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex)
+  if (!m) return 1
+  const n = parseInt(m[1], 16)
+  return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255
+}
+
 function V2ColorDot({ value, label, disabled, onChange }: { value: string; label: string; disabled: boolean; onChange: (hex: string) => void }) {
   return (
     <label className={`v2-ts-color${disabled ? ' disabled' : ''}`} title={label}>
@@ -1132,7 +1141,9 @@ const BOOLEAN_LABELS: Record<ShapeBooleanOp, { th: string; en: string; tipTh: st
   exclude: { th: 'ตัดส่วนซ้อน', en: 'Exclude', tipTh: 'ตัดส่วนที่วัตถุซ้อนทับกันออก เก็บส่วนที่ไม่ซ้อน', tipEn: 'Remove where the shapes overlap, keep the rest' },
 }
 
-function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTab, booleanReady, onBoolean, cutoutAllowed, cutoutStatus }: {
+function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTab, booleanReady, onBoolean, cutoutAllowed, cutoutStatus, paperColor }: {
+  /** สีพื้นแพ็กเกจ — ขอบนอกเริ่มเป็นขาวแบบสติกเกอร์ ยกเว้นพื้นสว่าง/ไม่มีสี (ขาวบนขาวมองไม่เห็น) */
+  paperColor: string | null
   /** งานนี้เจาะรูได้ไหม (กล่อง/นามบัตร) + ผลตรวจของชิ้นที่เลือก (ไม่มี = ไม่ได้ตั้งเจาะ) */
   cutoutAllowed: boolean
   cutoutStatus?: CutoutStatus
@@ -1230,6 +1241,19 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
     })
   const setShapeFx = (v: Partial<ShapeFx>) =>
     patch((d) => ((d.type === 'shape' || d.type === 'path') && d.fx ? { ...d, fx: { ...d.fx, ...v } } : d))
+  // ขอบนอกแบบสติกเกอร์ — รูปทรง (รวมเส้นตรง) หรือเส้นวาดเองชิ้นเดียวที่ไม่ใช่รูเจาะ (ผู้ใช้ขอ 9 ธ.ค. 2026; ข้อ 3)
+  const outlineKind = fxShape?.outline ? (fxShape.outline.width2 ? 'double' : 'single') : null
+  const lightPaper = !paperColor || hexLuma(paperColor) > 0.82
+  const chooseOutline = (k: 'single' | 'double' | null) =>
+    patch((d) => {
+      if (d.type !== 'shape' && d.type !== 'path') return d
+      if (!k) { const { outline: _o, ...rest } = d; return rest as Deco }
+      const cur = d.outline
+      const base = { width: cur?.width ?? 2, color: cur?.color ?? (k === 'single' && lightPaper ? '#222222' : '#ffffff') }
+      return { ...d, outline: k === 'double' ? { ...base, width2: cur?.width2 ?? 1, color2: cur?.color2 ?? '#154049' } : base }
+    })
+  const setOutline = (v: Partial<ShapeOutline>) =>
+    patch((d) => ((d.type === 'shape' || d.type === 'path') && d.outline ? { ...d, outline: { ...d.outline, ...v } } : d))
   const setEdge = (v: Partial<ShapeEdge>) =>
     patch((d) => (d.type === 'shape' && d.edge ? { ...d, edge: { ...d.edge, ...v } } : d))
   const pickFinish = (id: FinishKind) => patch((d) => ({ ...d, finish: d.finish === id ? undefined : id }))
@@ -1337,6 +1361,40 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
               {fxShape.finish && <p className="hint v2-ts-note v2-ts-warn">{t('ชิ้นนี้ตั้งงานพิมพ์พิเศษไว้ — เงา/แสงจะไม่แสดงจนกว่าจะเอางานพิมพ์พิเศษออก', 'This item has a print finish — the shadow/glow is hidden until the finish is removed')}</p>}
             </>
           })()}
+        </>}
+        {fxShape && <>
+          <h4>{t('ขอบนอก', 'Outline')}</h4>
+          <div className="v2-ts-grid" role="radiogroup" aria-label={t('ขอบนอกแบบสติกเกอร์', 'Sticker outline')}>
+            {([null, 'single', 'double'] as const).map((k) => {
+              const l = k === 'single' ? { th: 'ขอบเดียว', en: 'Single' } : k === 'double' ? { th: 'สองชั้น', en: 'Double' } : { th: 'ไม่มี', en: 'None' }
+              return (
+                <button key={k ?? 'none'} type="button" role="radio" aria-checked={outlineKind === k} disabled={disabled}
+                  title={t(l.th, l.en)} aria-label={t(l.th, l.en)} onClick={() => chooseOutline(k)}>
+                  <ShapeOutlineIcon kind={k} />
+                  <span aria-hidden="true">{t(l.th, l.en)}</span>
+                </button>
+              )
+            })}
+          </div>
+          {fxShape.outline && <>
+            <div className="v2-ts-row">
+              <span>{fxShape.outline.width2 ? t('สีขอบชั้นใน', 'Inner color') : t('สีขอบ', 'Outline color')}</span>
+              <V2ColorDot label={t('สีขอบนอก', 'Outline color')} disabled={disabled} value={fxShape.outline.color} onChange={(hex) => setOutline({ color: hex })} />
+            </div>
+            <V2Slider label={fxShape.outline.width2 ? t('ความหนาชั้นใน', 'Inner width') : t('ความหนา', 'Width')} value={fxShape.outline.width}
+              min={OUTLINE_WIDTH_RANGE[0]} max={OUTLINE_WIDTH_RANGE[1]} step={0.5} unit={t(' มม.', ' mm')} disabled={disabled}
+              onChange={(v) => setOutline({ width: Math.round(v * 10) / 10 })} />
+            {fxShape.outline.width2 !== undefined && <>
+              <div className="v2-ts-row">
+                <span>{t('สีขอบชั้นนอก', 'Outer color')}</span>
+                <V2ColorDot label={t('สีขอบชั้นนอก', 'Outer color')} disabled={disabled} value={fxShape.outline.color2 ?? '#154049'} onChange={(hex) => setOutline({ color2: hex })} />
+              </div>
+              <V2Slider label={t('ความหนาชั้นนอก', 'Outer width')} value={fxShape.outline.width2}
+                min={OUTLINE_WIDTH_RANGE[0]} max={OUTLINE_WIDTH_RANGE[1]} step={0.5} unit={t(' มม.', ' mm')} disabled={disabled}
+                onChange={(v) => setOutline({ width2: Math.round(v * 10) / 10 })} />
+            </>}
+            {fxShape.finish && <p className="hint v2-ts-note v2-ts-warn">{t('ชิ้นนี้ตั้งงานพิมพ์พิเศษไว้ — ขอบนอกจะไม่แสดงจนกว่าจะเอางานพิมพ์พิเศษออก', 'This item has a print finish — the outline is hidden until the finish is removed')}</p>}
+          </>}
         </>}
         {cutShape && <>
           <h4>{t('ไดคัท', 'Die cut')}</h4>
@@ -5668,7 +5726,7 @@ export default function App({
             {v2Tool === 'style' && <V2StylePanel selected={selected ?? null} selection={decos.filter((d) => selectedIds.includes(d.id))} disabled={aiBusy || projectBusy}
               tab={v2StyleTab} onTab={setV2StyleTab} onClose={() => chooseV2Tool('elements')} patch={patchSelected}
               booleanReady={canShapeBoolean(decos, selectedIds)} onBoolean={booleanSelected}
-              cutoutAllowed={cutoutAllowed} cutoutStatus={selected ? cutoutStatus.get(selected.id) : undefined} />}
+              cutoutAllowed={cutoutAllowed} cutoutStatus={selected ? cutoutStatus.get(selected.id) : undefined} paperColor={fillColor} />}
             {v2Tool === 'layers' && <EditorLayersPanel decos={decos} selectedIds={selectedIds} disabled={aiBusy || projectBusy}
               lockAspect={lockAspect} onLockAspect={setLockAspect} onSelect={selectDeco}
               onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}

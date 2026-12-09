@@ -57,3 +57,35 @@ describe('เงา/เรืองแสงของรูปทรง', () => 
     expect((proofDeco(rect({ fx: { kind: 'glow' } })) as ShapeEl).fx?.color).toBeFalsy() // '' = ตามสีชิ้น (ซึ่งแปลงแล้ว)
   })
 })
+
+describe('ขอบนอกแบบสติกเกอร์', () => {
+  it('parse + วงที่วาด (นอกสุดก่อน) และงานพิมพ์พิเศษไม่วาด', async () => {
+    const { parseShapeOutline, outlineRings, outlineExtent } = await import('./shapeFx')
+    expect(parseShapeOutline({ width: 50, color: '#ffffff' })).toEqual({ width: 10, color: '#ffffff' })
+    expect(parseShapeOutline({ width: 2, color: 'white' })).toBeUndefined()
+    expect(parseShapeOutline({ width: 2, color: '#ffffff', width2: 1 })).toEqual({ width: 2, color: '#ffffff' }) // ไม่มี color2 = ชั้นเดียว
+    const dbl = rect({ outline: { width: 2, color: '#ffffff', width2: 1, color2: '#000000' } })
+    expect(outlineRings(dbl)).toEqual([{ extent: 3, color: '#000000' }, { extent: 2, color: '#ffffff' }])
+    expect(outlineExtent(dbl)).toBe(3)
+    expect(outlineRings({ ...dbl, finish: 'spot-uv' })).toEqual([])
+    expect((parseDeco({ ...dbl }) as ShapeEl).outline).toEqual(dbl.outline)
+  })
+
+  it('SVG: วงขอบนอกเป็นเส้นหนา 2×ระยะ (+เส้นขอบเดิม) ใต้ตัวชิ้น ข้อต่อมน; เงาครอบขอบนอก', () => {
+    const svg = shapeSVG(rect({ stroke: '#0000ff', strokeW: 1, dash: true, outline: { width: 2, color: '#ffffff', width2: 1, color2: '#000000' } }), '')
+    const outer = svg.indexOf('stroke="#000000" stroke-width="7"')
+    const inner = svg.indexOf('stroke="#ffffff" stroke-width="5"')
+    const body = svg.indexOf('fill="#ff0000"')
+    expect(outer).toBeGreaterThan(0)
+    expect(inner).toBeGreaterThan(outer)
+    expect(body).toBeGreaterThan(inner)
+    expect(svg).toContain('stroke-linejoin="round"')
+    // วงขอบนอกทึบ ไม่ประตามเส้นขอบเดิม (ตัวชิ้นยังประ)
+    expect(svg.slice(0, body).includes('stroke-dasharray')).toBe(false)
+    const withShadow = shapeSVG(rect({ outline: { width: 2, color: '#ffffff' }, fx: { kind: 'drop', color: '#123456', blur: 0 } }), '')
+    expect(withShadow).toContain('stroke="#123456" stroke-width="4"')
+    // ชุดสีใบสเปกมีสีขอบนอก
+    const pal = designPalette({ decos: [rect({ outline: { width: 2, color: '#abcdef' } })], fillColor: null })
+    expect(pal.colors.map((c) => c.hex.toLowerCase())).toContain('#abcdef')
+  })
+})
