@@ -108,4 +108,21 @@ describe('ตารางแบบปกติ (tableOps)', () => {
     expect(g2.rect(2, 0)!.y).toBeCloseTo(g2.rect(1, 0)!.y + g2.rect(1, 0)!.h, 6)
     for (let c = 0; c < 2; c++) expect(elCenter(g2.text(1, c)!).y).toBeCloseTo(elCenter(g2.rect(1, c)!).y, 6)
   })
+
+  it('ตัดบรรทัดในช่อง: กล่องข้อความกว้างเท่าช่อง (หักขอบ) ข้อความยาวทำให้แถวสูงขึ้นเอง และยังกึ่งกลาง', () => {
+    const ds = make(2, 2)
+    const g = grid(ds)
+    const t0 = g.text(1, 0)!
+    expect(t0.boxW).toBeGreaterThan(0)
+    expect(t0.boxW!).toBeLessThan(g.rect(1, 0)!.w)
+    const h0 = g.rect(1, 0)!.h
+    const g2 = grid(setTableText(ds, g, 1, 0, 'ข้อความยาวมาก ๆ ที่ต้องตัดบรรทัดหลายบรรทัดในช่องแคบ ๆ ของตาราง'))
+    expect(g2.rect(1, 0)!.h).toBeGreaterThan(h0)
+    expect(g2.rect(1, 1)!.h).toBeCloseTo(g2.rect(1, 0)!.h, 6) // ทั้งแถวสูงเท่ากัน
+    for (let c = 0; c < 2; c++) {
+      const rc = elCenter(g2.rect(1, c)!), tc = elCenter(g2.text(1, c)!)
+      expect(tc.x).toBeCloseTo(rc.x, 6)
+      expect(tc.y).toBeCloseTo(rc.y, 6)
+    }
+  })
 })

@@ -1,3 +1,4 @@
+import { refitTable } from './tableOps'
 import { faceBounds, makePathEl, makeShapeEl, measureText, newId, type Deco, type RawAnchor, type ShapeEl, type TextEl } from './artwork'
 import type { Dieline } from './types'
 
@@ -404,5 +405,5 @@ export function makeTableGroup(dieline: Dieline, cols: number, rows: number, lab
       texts.push({ id: newId(), type: 'text', text, color: TABLE_INK, size, w: tw, x: x + cw / 2 - tw / 2, y: y + rh / 2 - (size * 1.25) / 2, rot: 0, align: 'center', groupId, cell: { r, c }, ...(weight ? { weight } : {}) })
     }
   }
-  return [...cells, ...texts] // ข้อความอยู่เหนือช่อง
+  return refitTable([...cells, ...texts], groupId) // ข้อความอยู่เหนือช่อง; ตัดบรรทัดในช่อง (tableOps)
 }

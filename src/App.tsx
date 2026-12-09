@@ -16,7 +16,7 @@ import { ShapePatternIcon } from './components/editor-v2/ShapePatternIcon'
 import { rangeFill } from './components/editor-v2/rangeFill'
 import { NutritionEditor } from './components/editor-v2/NutritionEditor'
 import { TableEditor } from './components/editor-v2/TableEditor'
-import { addTableCol, addTableRow, removeTableCol, removeTableRow, selectedTable, setTableColWidth, setTableRowHeight, setTableText, type TableGrid } from './core/tableOps'
+import { addTableCol, addTableRow, removeTableCol, removeTableRow, refitTable, selectedTable, setTableColWidth, setTableRowHeight, setTableText, type TableGrid } from './core/tableOps'
 import { OUTLINE_WIDTH_RANGE, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
@@ -7306,7 +7306,7 @@ export default function App({
                       onRemoveRow={(r) => tableEdit((ds, g) => removeTableRow(ds, g, r))}
                       onRemoveCol={(c) => tableEdit((ds, g) => removeTableCol(ds, g, c))}
                       onColWidth={(c, w) => tableEdit((ds, g) => setTableColWidth(ds, g, c, w))}
-                      onRowHeight={(r, h) => tableEdit((ds, g) => setTableRowHeight(ds, g, r, h))} />
+                      onRowHeight={(r, h) => tableEdit((ds, g) => refitTable(setTableRowHeight(ds, g, r, h), g.groupId))} />
                   </div>
                 ) : multi && (
                   <div className="deco-edit">
@@ -8748,15 +8748,18 @@ export default function App({
                   onCrop: cropDeco,
                   onRemove: removeDeco,
                   onText: (id: string, text: string) =>
-                    setDecos((ds) =>
-                      ds.map((d) => {
+                    setDecos((ds) => {
+                      const cellOf = ds.find((d) => d.id === id && d.cell && d.groupId)
+                      // ข้อความในช่องตาราง: ตัดบรรทัดในช่อง + กึ่งกลาง + แถวสูงขึ้นเองถ้าล้น (tableOps)
+                      if (cellOf) return refitTable(ds.map((d) => (d.id === id && d.type === 'text' ? { ...d, text } : d)), cellOf.groupId!)
+                      return ds.map((d) => {
                         if (d.id !== id || d.type !== 'text') return d
                         // พิมพ์แก้แล้วความกว้างเปลี่ยน: จัดกลาง = คงกึ่งกลาง, ชิดขวา = คงขอบขวา (ช่องตารางไม่เลื่อนหลุดกลาง)
                         const next = withTextW({ ...d, text })
                         const dx = d.align === 'center' ? (d.w - next.w) / 2 : d.align === 'right' ? d.w - next.w : 0
                         return dx ? { ...next, x: d.x + dx } : next
-                      }),
-                    ),
+                      })
+                    }),
                   onUndo: undo,
                   onRedo: redo,
                   canUndo: !aiBusy && undoStack.length > 0,

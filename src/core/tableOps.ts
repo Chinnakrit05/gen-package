@@ -1,7 +1,7 @@
 // ตารางแบบปกติ = กลุ่มของช่อง (ShapeEl rect) + ข้อความ (TextEl) ที่จำตำแหน่ง `cell` {r, c} ของตัวเอง (editorElements.makeTableGroup)
 // ฟังก์ชันที่นี่เพิ่ม/ลบแถว-คอลัมน์และแก้ข้อความในช่อง โดยเลื่อนชิ้นตามแกนของตาราง (หมุนแล้วก็ถูก — ใช้มุม rot ของช่อง)
 // ผู้ใช้ขอ 9 ธ.ค. 2026 — pure ไม่มี DOM (วัดความกว้างข้อความผ่าน withTextW ซึ่ง fallback เมื่อไม่มี DOM)
-import { newId, withTextW, type Deco, type ShapeEl, type TextEl } from './artwork'
+import { elCenter, elH, newId, withTextW, type Deco, type ShapeEl, type TextEl } from './artwork'
 
 export interface TableGrid {
   groupId: string
@@ -64,7 +64,7 @@ export function addTableRow(decos: Deco[], g: TableGrid, labels: TableLabels): D
       add.push(withCell({ ...shift({ ...base, x: cx - base.w / 2 }, v.x, v.y), id: newId() }, g.rows, c))
     }
   }
-  return [...decos, ...add]
+  return refitTable([...decos, ...add], g.groupId)
 }
 
 /** เพิ่มคอลัมน์ทางขวา (สไตล์ตามคอลัมน์สุดท้ายแต่ละแถว; หัวตาราง = "หัวข้อ N") */
@@ -82,7 +82,7 @@ export function addTableCol(decos: Deco[], g: TableGrid, labels: TableLabels): D
       add.push(withCell({ ...shift({ ...base, x: cx - base.w / 2 }, v.x, v.y), id: newId() }, r, g.cols))
     }
   }
-  return [...decos, ...add]
+  return refitTable([...decos, ...add], g.groupId)
 }
 
 /** ลบแถว r แล้วเลื่อนแถวล่างขึ้นปิดช่อง (เหลืออย่างน้อย 1 แถว) */
@@ -113,9 +113,7 @@ export function removeTableCol(decos: Deco[], g: TableGrid, col: number): Deco[]
 export function setTableText(decos: Deco[], g: TableGrid, r: number, c: number, text: string): Deco[] {
   const tx = g.text(r, c)
   if (!tx) return decos
-  const next = withTextW({ ...tx, text })
-  const moved = { ...next, x: tx.x + (tx.w - next.w) / 2 }
-  return decos.map((d) => (d.id === tx.id ? moved : d))
+  return refitTable(decos.map((d) => (d.id === tx.id ? { ...tx, text } : d)), g.groupId)
 }
 
 export const TABLE_COL_MIN = 3 // มม.
@@ -130,13 +128,14 @@ export function setTableColWidth(decos: Deco[], g: TableGrid, col: number, width
   if (Math.abs(delta) < 1e-9) return decos
   const half = along(g.rot, delta / 2, 0) // กึ่งกลางช่องในคอลัมน์นี้เลื่อนครึ่งหนึ่ง
   const full = along(g.rot, delta, 0) // คอลัมน์ทางขวาเลื่อนเต็ม
-  return decos.map((d) => {
+  const out = decos.map((d) => {
     if (d.groupId !== g.groupId || !d.cell) return d
     if (d.cell.c > col) return shift(d, full.x, full.y)
     if (d.cell.c < col) return d
     if (d.type === 'shape') return { ...d, w, x: d.x + half.x - delta / 2, y: d.y + half.y } // x,y = มุมก่อนหมุน: กึ่งกลางใหม่ − w/2
     return shift(d, half.x, half.y)
   })
+  return refitTable(out, g.groupId) // คอลัมน์แคบลง = ข้อความตัดบรรทัดเพิ่ม แถวอาจสูงขึ้น
 }
 
 export const TABLE_ROW_MIN = 2 // มม.
@@ -158,4 +157,33 @@ export function setTableRowHeight(decos: Deco[], g: TableGrid, row: number, heig
     if (d.type === 'shape') return { ...d, h, x: d.x + half.x, y: d.y + half.y - delta / 2 }
     return shift(d, half.x, half.y)
   })
+}
+
+// ---- ตัดบรรทัดอัตโนมัติ (ผู้ใช้ขอ 9 ธ.ค. 2026): ข้อความทุกช่องเป็นกล่องกว้างคงที่ (TextEl.boxW) = กว้างช่อง − ขอบใน
+// จัดกึ่งกลางทั้งสองแกน; ข้อความสูงเกินแถว → แถวสูงขึ้นเอง (ไม่ลดเอง — ปรับเองได้ถึงความสูงของข้อความ)
+export const TABLE_CELL_PAD_X = 1.2 // มม. ต่อข้าง
+export const TABLE_CELL_PAD_Y = 0.8
+
+/** ข้อความในช่อง: กว้างเท่าช่อง (หักขอบใน) ตัดบรรทัดเอง กึ่งกลางช่อง */
+export function fitCellText(tx: TextEl, rect: ShapeEl): TextEl {
+  const pad = Math.min(TABLE_CELL_PAD_X, rect.w * 0.12)
+  const t = withTextW({ ...tx, boxW: Math.max(1, Math.round((rect.w - 2 * pad) * 100) / 100) })
+  const c = elCenter(rect)
+  return { ...t, x: c.x - t.w / 2, y: c.y - elH(t) / 2 }
+}
+
+/** จัดข้อความทุกช่องของตารางใหม่ + ขยายแถวที่ข้อความสูงเกิน */
+export function refitTable(decos: Deco[], groupId: string): Deco[] {
+  let g = tableGrid(decos, groupId)
+  if (!g) return decos
+  const grid0 = g
+  let out = decos.map((d) => (d.type === 'text' && d.groupId === groupId && d.cell && grid0.rect(d.cell.r, d.cell.c) ? fitCellText(d, grid0.rect(d.cell.r, d.cell.c)!) : d))
+  for (let r = 0; r < grid0.rows; r++) {
+    g = tableGrid(out, groupId)!
+    let need = 0
+    for (let c = 0; c < g.cols; c++) { const tx = g.text(r, c); if (tx) need = Math.max(need, elH(tx) + 2 * TABLE_CELL_PAD_Y) }
+    const h = g.rect(r, 0)!.h
+    if (need > h + 1e-6) out = setTableRowHeight(out, g, r, Math.ceil(need * 10) / 10)
+  }
+  return out
 }
