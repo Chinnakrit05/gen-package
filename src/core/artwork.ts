@@ -1098,7 +1098,7 @@ function drawText2DNatural(ctx: CanvasRenderingContext2D, e: TextEl, s: number) 
 // ใช้ฟอนต์/น้ำหนักเดียวกับที่ render จริง ไม่งั้น bbox/จุดกึ่งกลาง/snap ของข้อความจะเพี้ยน
 let measureCtx: CanvasRenderingContext2D | null = null
 export function measureText(text: string, size: number, font?: string, weight?: number, italic?: boolean): number {
-  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d')
+  if (!measureCtx && typeof document !== 'undefined') measureCtx = document.createElement('canvas').getContext('2d') // ไม่มี DOM (Node/เทสต์) = ประมาณความกว้าง
   if (!measureCtx) return Math.max(1, (text.length || 1) * size * 0.6)
   measureCtx.font = textFont({ size, font, weight, italic })
   return Math.max(1, measureCtx.measureText(text || ' ').width)
@@ -1106,7 +1106,7 @@ export function measureText(text: string, size: number, font?: string, weight?: 
 // ความกว้างจริงไม่ปัดขั้นต่ำ — ใช้วัดทีละกลุ่มอักษร (อักษรแคบ/ช่องว่างกว้างไม่ถึง 1 มม. ได้)
 function measureRaw(text: string, size: number, font?: string, weight?: number, italic?: boolean): number {
   if (!text) return 0
-  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d')
+  if (!measureCtx && typeof document !== 'undefined') measureCtx = document.createElement('canvas').getContext('2d') // ไม่มี DOM (Node/เทสต์) = ประมาณความกว้าง
   if (!measureCtx) return text.length * size * 0.6
   measureCtx.font = textFont({ size, font, weight, italic })
   return measureCtx.measureText(text).width
