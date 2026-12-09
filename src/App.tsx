@@ -14,6 +14,7 @@ import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBoolea
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
 import { EditorColorPanel } from './components/editor-v2/EditorColorPanel'
 import { StrokeStyleRow, type StrokeStyleId } from './components/editor-v2/StrokeStyleRow'
+import { DEFAULT_EXPORT_DPI, EXPORT_DPI_KEY, EXPORT_DPI_OPTIONS, effectiveExportDpi, exportPixels, parseExportDpi } from './core/exportDpi'
 import { ModelPanel, ModelTile, type ModelOption, type ModelTab } from './components/editor-v2/ModelPanel'
 import { modelMaterialAssets, modelPreviewAssets, modelSizeAssets, modelTypeAssets, modelViewerAssets } from './components/editor-v2/modelAssets'
 import * as studioAssets from './components/editor-v2/assets'
@@ -2344,6 +2345,22 @@ export default function App({
       // storage ถูกปิด — ใช้ค่าในหน่วยความจำต่อ
     }
   }, [showGuides])
+  // ความละเอียดลายใน PDF/AI — เลือกตอนส่งออก จำในเบราว์เซอร์ ไม่ใช่ค่าของงาน (exportDpi.ts)
+  const [exportDpiPref, setExportDpiPref] = useState(() => {
+    try {
+      return parseExportDpi(localStorage.getItem(EXPORT_DPI_KEY))
+    } catch {
+      return DEFAULT_EXPORT_DPI
+    }
+  })
+  const chooseExportDpi = (dpi: number) => {
+    setExportDpiPref(dpi)
+    try {
+      localStorage.setItem(EXPORT_DPI_KEY, String(dpi))
+    } catch {
+      // storage ถูกปิด — ใช้ค่าในหน่วยความจำต่อ
+    }
+  }
   const [nameModal, setNameModal] = useState<{ title: string; value: string; onOk: (n: string) => void } | null>(null)
   const [editorVersion, setEditorVersion] = useState(loadEditorVersion)
   const isV2 = editorVersion === 'v2'
@@ -3453,9 +3470,15 @@ export default function App({
   }
 
   // PDF สเกล 1:1 สำหรับพิมพ์ตรวจ/ส่งโรงงาน — เลเยอร์ปิด-เปิดได้ใน Acrobat
-  // ลายฝังเป็นภาพ 300 dpi (ไทยได้ ไม่ต้องฝังฟอนต์) ใต้เส้น cut/crease
+  // ลายฝังเป็นภาพตาม dpi ที่เลือกในแผงส่งออก (ค่าเริ่มต้น 300; ไทยได้ ไม่ต้องฝังฟอนต์) ใต้เส้น cut/crease
   // ext 'ai' = ไฟล์ Illustrator: เนื้อหาเป็น PDF ชุดเดียวกัน (Illustrator เปิด .ai แบบ PDF-compatible ได้ตรง ๆ)
   // เลเยอร์ artwork/cut/crease/dims ยังแยกให้แก้ต่อ
+  // ขนาดแผ่นที่ฝังภาพลาย (มม.) = แผ่นสติกเกอร์ทั้งแผ่น หรือแผ่นคลี่
+  const exportSheetMm = () => (sheetOut ? { w: sheetOut.layout.sheet.w, h: sheetOut.layout.sheet.h } : dieline ? { w: dieline.width, h: dieline.height } : null)
+  const exportArtDpi = () => {
+    const mm = exportSheetMm()
+    return mm ? effectiveExportDpi(exportDpiPref, mm.w, mm.h) : exportDpiPref
+  }
   const downloadPDF = async (ext: 'pdf' | 'ai' = 'pdf') => {
     if (!dieline) return
     let art
@@ -3463,10 +3486,12 @@ export default function App({
     // พื้นขาวของภาพจะทับเลเยอร์สีพื้นเวกเตอร์ข้างใต้จนสีพื้นหายจาก PDF
     const base = fillImage ? { dieline, fillImage } : fillColor || fillGrad ? { dieline, fillColor, fillGrad } : null
     // 'print' = เพลต CMYK: ชิ้นฟอยล์ไม่อยู่ในภาพลาย (ไปอยู่เพลต spot ของตัวเอง)
-    let canvas = await renderArtworkCanvas(decos, dieline.width, dieline.height, 300, base, 'print')
+    // ความละเอียดที่ผู้ใช้เลือก ลดลงเองถ้าแผ่น (ทั้งแผ่นสติกเกอร์) ใหญ่เกินเพดาน canvas
+    const dpi = exportArtDpi()
+    let canvas = await renderArtworkCanvas(decos, dieline.width, dieline.height, dpi, base, 'print')
     if (canvas && sheetOut) {
       // แผ่นหลายดวง: วางภาพลายดวงเดียวซ้ำตามตำแหน่ง (หมุนตามแผน) คลิปกรอบเส้นตัด + เผื่อสี
-      const sc = 300 / 25.4
+      const sc = dpi / 25.4
       const { layout, piece } = sheetOut
       const sheetC = document.createElement('canvas')
       sheetC.width = Math.round(layout.sheet.w * sc)
@@ -7996,6 +8021,26 @@ export default function App({
                 {exportOffline && (
                   <p className="hint export-offline" role="status">{exportOfflineMessage}</p>
                 )}
+                {(() => {
+                  // ความละเอียดลายใน PDF/AI (ผู้ใช้ขอ 9 ธ.ค. 2026) — SVG/DXF/ใบสเปกไม่ใช้ค่านี้
+                  const mm = exportSheetMm()
+                  const dpi = exportArtDpi()
+                  const px = mm ? exportPixels(dpi, mm.w, mm.h) : null
+                  return <div className="export-dpi">
+                    <div className="export-dpi-head">
+                      <span>{t('ความละเอียดลาย (PDF / AI)', 'Artwork resolution (PDF / AI)')}</span>
+                      <span className="export-dpi-opts" role="radiogroup" aria-label={t('ความละเอียดลาย', 'Artwork resolution')}>
+                        {EXPORT_DPI_OPTIONS.map((d) => <button key={d} type="button" role="radio" aria-checked={exportDpiPref === d} onClick={() => chooseExportDpi(d)}>{d}</button>)}
+                        <span className="export-dpi-unit">dpi</span>
+                      </span>
+                    </div>
+                    {px && <p className="hint">
+                      {t(`ภาพลาย ≈ ${px.w.toLocaleString()} × ${px.h.toLocaleString()} px`, `Artwork ≈ ${px.w.toLocaleString()} × ${px.h.toLocaleString()} px`)}
+                      {dpi < exportDpiPref && <> · <b>{t(`แผ่นนี้ส่งออกได้สูงสุด ${dpi} dpi`, `This sheet exports at most ${dpi} dpi`)}</b></>}
+                      {exportDpiPref >= 600 && dpi >= 600 && <> · {t('ไฟล์ใหญ่และสร้างช้ากว่า 300 dpi', 'Larger file, slower to build than 300 dpi')}</>}
+                    </p>}
+                  </div>
+                })()}
                 <div className="export-list">
                   {/* ไฟล์ผลิตทั้งหมดผ่าน gatedDownload (cloud: server ตัดสินสิทธิ์ก่อนสร้างไฟล์) — ป้ายราคาเมื่อยังไม่มีสิทธิ์;
                       ออฟไลน์ขอสิทธิ์ไม่ได้จึงกดไม่ได้ (.genpkg.json สำรองงานยังส่งออกได้) */}
@@ -8019,7 +8064,7 @@ export default function App({
                     <span className="export-badge">PDF</span>
                     <span className="export-body">
                       <span className="export-name">{t('แบบพิมพ์ 1:1', 'Print-ready 1:1')}</span>
-                      <span className="export-desc">{t('ลายพิมพ์ฝัง 300 dpi · เลเยอร์ artwork/cut/crease/dims ปิด-เปิดได้ใน Acrobat', 'Artwork embedded at 300 dpi · artwork/cut/crease/dims layers toggle in Acrobat')}</span>
+                      <span className="export-desc">{t(`ลายพิมพ์ฝัง ${exportArtDpi()} dpi · เลเยอร์ artwork/cut/crease/dims ปิด-เปิดได้ใน Acrobat`, `Artwork embedded at ${exportArtDpi()} dpi · artwork/cut/crease/dims layers toggle in Acrobat`)}</span>
                     </span>
                     {exportLock}
                   </button>

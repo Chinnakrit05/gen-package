@@ -788,6 +788,58 @@ aside h2 {
   color: var(--text-3);
   line-height: 1.4;
 }
+/* ความละเอียดลายใน PDF/AI — ปุ่มแบ่งส่วน 150/300/600 (ผู้ใช้ขอ 9 ธ.ค. 2026) */
+.export-dpi {
+  margin-bottom: 10px;
+}
+.export-dpi-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.export-dpi-opts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.export-dpi-opts button {
+  min-width: 42px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-2, var(--text));
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.export-dpi-opts button:hover {
+  background: var(--accent-weak);
+}
+.export-dpi-opts button[aria-checked='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.export-dpi-unit {
+  padding: 0 4px 0 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.export-dpi .hint {
+  margin: 6px 0 0;
+}
 /* ใบสเปกขอราคา = ปุ่มหลัก เน้น accent */
 .export-item.primary {
   border-color: var(--accent-border);
