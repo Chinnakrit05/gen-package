@@ -4478,3 +4478,48 @@ aside .art-actions .file-pick:only-child {
 /* ระยะตัดตก (Bleed) ท้ายโมดูลพื้นหลังแพ็กเกจ */
 .bleed-field { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .bleed-field .hint { margin-top: 6px; }
+
+/* แบนเนอร์/โปสเตอร์: ขนาดสำเร็จรูป (กลุ่มขนาด — V1 และแผงขนาด V2 ใช้ชุดเดียว; ผู้ใช้ขอ 9 ธ.ค. 2026) */
+.media-sizes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.media-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.media-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.media-preset:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.media-preset.active {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+}
+.media-preset-name {
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.media-preset-size {
+  font-size: 11px;
+  color: var(--text-3);
+}

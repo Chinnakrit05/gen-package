@@ -193,8 +193,11 @@ function FitCamera({ dieline }: { dieline: Dieline }) {
     const persp = camera as THREE.PerspectiveCamera
     const tanV = Math.tan((persp.fov * Math.PI) / 360)
     const aspect = size.width / Math.max(1, size.height)
-    const distV = (exY * 1.25) / tanV
-    const distH = (exX * 1.25) / (tanV * aspect)
+    // แผ่นแบนแผงเดียว (สติกเกอร์/แบนเนอร์/โปสเตอร์) มองเฉียงทั้งแผ่น มุมใกล้กล้องขยายตามมุมมองภาพ → เผื่อขอบมากกว่ากล่อง
+    // (แบนเนอร์/โปสเตอร์ใหญ่กว่าระยะขั้นต่ำ 320 จึงล้นจอถ้าใช้ 1.25 เท่ากล่อง)
+    const margin = dieline.panels.length === 1 ? 1.75 : 1.25
+    const distV = (exY * margin) / tanV
+    const distH = (exX * margin) / (tanV * aspect)
     const dist = Math.max(distV, distH, 320)
     camera.position.set(0.5, 0.42, 1).normalize().multiplyScalar(dist)
     camera.lookAt(0, 0, 0)

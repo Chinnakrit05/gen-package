@@ -8,6 +8,7 @@ import { generateTrayBox } from './tray'
 import { generateGableBox } from './gable'
 import { generateRSCBox } from './rsc'
 import { generateCard } from './card'
+import { BANNER_PRESETS, MEDIA_SIZE, POSTER_PRESETS, bannerMm, generateBanner, generatePoster, isPrintMedia } from './printMedia'
 import { generateSticker } from './sticker'
 import { generateLidBox } from './lidBox'
 import { generateSlideBox } from './slideBox'
@@ -288,6 +289,30 @@ export const TEMPLATES: BoxTemplate[] = [
     generate: generateCard,
   },
   {
+    id: 'banner',
+    nameTh: 'แบนเนอร์ (banner)',
+    nameEn: 'Banner',
+    detail: 'โพสต์โซเชียลมีเดีย · สตอรี่ · ภาพปก — ส่งออก PNG/JPG',
+    detailEn: 'Social media posts · stories · covers — exports PNG/JPG',
+    defaults: { W: bannerMm(BANNER_PRESETS[0].w), D: 55, H: bannerMm(BANNER_PRESETS[0].h) },
+    tilt: 0,
+    supportsHandle: false,
+    foldDepth: () => 0,
+    generate: generateBanner,
+  },
+  {
+    id: 'poster',
+    nameTh: 'โปสเตอร์ (poster)',
+    nameEn: 'Poster',
+    detail: 'งานพิมพ์ A4–A1 · ใบปลิว · ป้ายประกาศ',
+    detailEn: 'Print A4–A1 · flyers · notices',
+    defaults: { W: POSTER_PRESETS[1].w, D: 55, H: POSTER_PRESETS[1].h },
+    tilt: 0,
+    supportsHandle: false,
+    foldDepth: () => 0,
+    generate: generatePoster,
+  },
+  {
     id: 'sticker',
     nameTh: 'สติกเกอร์ไดคัท (die-cut sticker)',
     nameEn: 'Die-cut sticker',
@@ -307,6 +332,14 @@ export const D_MAX_ANY = 200 // เพดานรวมทุก template — s
 export function templateMaxD(templateId: string, foldable: boolean): number {
   if (!foldable) return D_MAX
   return TEMPLATES.find((t) => t.id === templateId)?.maxD ?? D_MAX
+}
+
+// ช่วงขนาด W/H (มม.) ต่อ template — สติกเกอร์เล็กได้ถึง 10, แบนเนอร์/โปสเตอร์ใหญ่กว่ากล่อง (printMedia.ts), อื่น ๆ 30..250 × 30..300
+export const W_MAX_ANY = 900 // เพดานรวมทุก template (schema cloud) — ตัวแปลงฝั่ง client ตัดตาม template อีกชั้น
+export const H_MAX_ANY = 900
+export function templateSizeRange(templateId: string): { min: number; maxW: number; maxH: number } {
+  if (isPrintMedia(templateId)) { const r = MEDIA_SIZE[templateId]; return { min: r.min, maxW: r.max, maxH: r.max } }
+  return { min: templateId === 'sticker' ? 10 : 30, maxW: 250, maxH: 300 }
 }
 
 export function getTemplate(id: string): BoxTemplate {

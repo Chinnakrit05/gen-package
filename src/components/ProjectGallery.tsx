@@ -68,14 +68,19 @@ interface ProjectGalleryProps {
 
 export function projectKind(project?: Project): 'box' | 'vessel' | 'pouch' | 'card' | 'unknown' {
   if (!project) return 'unknown'
-  if (project.live.template === 'card') return 'card'
+  // แบนเนอร์/โปสเตอร์ = แผ่นพิมพ์แบนกลุ่มเดียวกับนามบัตร (ภาพย่อ/ไอคอนชนิด card)
+  if (project.live.template === 'card' || project.live.template === 'banner' || project.live.template === 'poster') return 'card'
   return packKind(getMaterial(project.live.materialId))
 }
 
 export function projectTypeLabel(project: Project, lang: 'th' | 'en' = 'th'): string {
   const en = lang === 'en'
   const kind = projectKind(project)
-  if (kind === 'card') return en ? 'Business card' : 'นามบัตร'
+  if (kind === 'card') {
+    if (project.live.template === 'banner') return en ? 'Banner' : 'แบนเนอร์'
+    if (project.live.template === 'poster') return en ? 'Poster' : 'โปสเตอร์'
+    return en ? 'Business card' : 'นามบัตร'
+  }
   if (kind === 'vessel' || kind === 'pouch') {
     const mat = getMaterial(project.live.materialId)
     return en ? mat.nameEn : mat.nameTh

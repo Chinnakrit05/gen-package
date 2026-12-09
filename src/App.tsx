@@ -3,7 +3,7 @@ import './app.css'
 import './editorFonts'
 import { Suspense, createContext, lazy, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { ImagePlus, Link2, LogOut, Minus, Plus, Share, X } from 'lucide-react'
+import { FileImage, Image as ImageIcon, ImagePlus, Link2, LogOut, Minus, Plus, Share, X } from 'lucide-react'
 import { EditorVersionSwitch, EDITOR_VERSION_KEY, loadEditorVersion, type EditorVersion } from './components/editor-v2/EditorVersionSwitch'
 import { EditorRail, ElementLibrary, type EditorTool } from './components/editor-v2/EditorSidebar'
 import { EditorToolbar } from './components/editor-v2/EditorToolbar'
@@ -26,7 +26,8 @@ import './components/editor-v2/model-workspace.css'
 const TopBarCtx = createContext(false)
 import { LangCtx, loadLang, LANG_KEY, useT, type Lang } from './i18n'
 import { CARD_STOCK_IDS, DEFAULT_CARD_MAT, MATERIALS, getMaterial, isCardMat, isTubeMat, packKind } from './core/materials'
-import { TEMPLATES, getTemplate, templateMaxD } from './core/templates'
+import { TEMPLATES, getTemplate, templateMaxD, templateSizeRange } from './core/templates'
+import { BANNER_DPI, BANNER_PRESETS, POSTER_PRESETS, bannerMm, bannerPx, isPrintMedia, matchPreset } from './core/templates/printMedia'
 import { TAPERED_LID_BOX_ID, taperedLidWidth } from './core/templates/taperedLidBox'
 import type { BoxParams, Dieline, Vec2 } from './core/types'
 import { ART_SAFE_MM, panelBoxes } from './core/aiArtwork'
@@ -2471,10 +2472,16 @@ export default function App({
     if (D > dMax) setD(dMax)
   }, [D, dMax])
   const kind = packKind(mat) // 'box' | 'vessel' | 'pouch' — เลือก path dieline/3D
-  // นามบัตรใช้กลไก box (การ์ดแบน) แต่นำเสนอเป็น "ประเภทงาน" แยกใน UI
-  const isCard = kind === 'box' && templateId === 'card'
+  // นามบัตร/แบนเนอร์/โปสเตอร์ = box แผ่นแบนบนกระดาษการ์ด นำเสนอเป็น "ประเภทงาน" แยกใน UI (หมวดนามบัตร)
+  // isCard = แผ่นพิมพ์แบนทั้งสามแบบ (ไม่มีพับ/ความจุ/ช่อง D, ใช้กระดาษ card-*); isBusinessCard = นามบัตรเท่านั้น
+  const mediaId = kind === 'box' && isPrintMedia(templateId) ? templateId : null
+  const isBanner = mediaId === 'banner'
+  const isBusinessCard = kind === 'box' && templateId === 'card'
+  const isCard = isBusinessCard || !!mediaId
   // สติกเกอร์ไดคัท = box (แผ่นแบนชิ้นเดียว) นำเสนอเป็นประเภทงานแยก
   const isSticker = kind === 'box' && templateId === 'sticker'
+  // ช่วงกว้าง/สูง (มม.) ตาม template — ภาชนะ/ถุงใช้ช่วงทั่วไป 30..250 × 30..300
+  const sizeRange = kind === 'box' ? templateSizeRange(templateId) : templateSizeRange('')
   // สี/ผิวกระดาษใต้แผงของงานพิมพ์แบน (blueprint) — object คงที่ต่อวัสดุ ให้ DielineSVG (memo) ไม่วาดใหม่ทุกครั้ง
   const stockLook = useMemo(() => ({ color: mat.color, surface: mat.surface }), [mat])
   // หลอดครีม = vessel (revolve) วัสดุ tube นำเสนอเป็นประเภทงานแยก
@@ -2860,10 +2867,10 @@ export default function App({
   const setSpec = (spec: CurrentSpec) => {
     setTemplateId(spec.template)
     setMaterialId(spec.materialId)
-    const minWH = spec.template === 'sticker' ? STICKER_MIN_SIZE : 30
-    setW(clamp(spec.W, minWH, 250))
+    const range = templateSizeRange(spec.template)
+    setW(clamp(spec.W, range.min, range.maxW))
     setD(clamp(spec.D, 20, templateMaxD(spec.template, getMaterial(spec.materialId).foldable)))
-    setH(clamp(spec.H, minWH, 300))
+    setH(clamp(spec.H, range.min, range.maxH))
     setHandle(spec.handle && getTemplate(spec.template).supportsHandle)
   }
 
@@ -2955,6 +2962,16 @@ export default function App({
     if (axis === 'W') setW(value)
     else if (axis === 'D') setD(value)
     else setH(value)
+  }
+  // แบนเนอร์/โปสเตอร์: ตั้งกว้าง+สูงพร้อมกัน (ขนาดสำเร็จรูป/สลับแนว) — ลายที่ยึดแผงย่อ/ขยายตามแบบเดียวกับ changeDimension
+  const changeSize = (nextW: number, nextH: number) => {
+    if (nextW === W && nextH === H) return
+    if (hasAnchoredArtwork) {
+      recordArtworkSizeEdit()
+      resizeArtworkForBox({ W: nextW, D, H: nextH, handle })
+    }
+    setW(nextW)
+    setH(nextH)
   }
   // ปรับสูงตัวโดยตรึงคอ หรือปรับสูงคอโดยตรึงตัว
   const changeVesselHeight = (height: number, neck: number) => {
@@ -3072,9 +3089,9 @@ export default function App({
     const applied: CurrentSpec = {
       template: spec.template,
       materialId: spec.materialId,
-      W: clamp(spec.W, spec.template === 'sticker' ? STICKER_MIN_SIZE : 30, 250),
+      W: clamp(spec.W, templateSizeRange(spec.template).min, templateSizeRange(spec.template).maxW),
       D: clamp(spec.D, 20, templateMaxD(spec.template, getMaterial(spec.materialId).foldable)),
-      H: clamp(spec.H, spec.template === 'sticker' ? STICKER_MIN_SIZE : 30, 300),
+      H: clamp(spec.H, templateSizeRange(spec.template).min, templateSizeRange(spec.template).maxH),
       handle: spec.handle && getTemplate(spec.template).supportsHandle,
     }
     // เก็บเวอร์ชัน: ตัด redo tail, เก็บสถานะก่อนหน้า (ตั้งต้น/ปรับเอง) ถ้ายังไม่ถูกเก็บ
@@ -3471,12 +3488,12 @@ export default function App({
     setUndoStack([...undoStack.slice(-49), previousEdit])
   }
 
-  const saveFile = (data: BlobPart, mime: string, ext: string) => {
+  const saveFile = (data: BlobPart, mime: string, ext: string, name = `${templateId}_${W}x${D}x${H}_${mat.id}`) => {
     const blob = new Blob([data], { type: mime })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `${templateId}_${W}x${D}x${H}_${mat.id}.${ext}`
+    a.download = `${name}.${ext}`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -3490,6 +3507,23 @@ export default function App({
       'image/svg+xml',
       'svg',
     )
+  }
+
+  // แบนเนอร์โซเชียลมีเดีย: ภาพ PNG/JPG พิกเซลตรงขนาดแบนเนอร์ (1 px = 0.25 มม.) — ลายแบบที่เห็นบนจอ (รวมชิ้นฟอยล์เป็นสีโลหะ)
+  const downloadBannerImage = async (format: 'png' | 'jpeg') => {
+    if (!dieline) return
+    const base = fillImage ? { dieline, fillImage } : fillColor || fillGrad ? { dieline, fillColor, fillGrad } : null
+    const art = await renderArtworkCanvas(decos, dieline.width, dieline.height, BANNER_DPI, base, 'preview')
+    const out = document.createElement('canvas')
+    out.width = bannerPx(dieline.width)
+    out.height = bannerPx(dieline.height)
+    const ctx = out.getContext('2d')
+    if (!ctx) return
+    ctx.fillStyle = fillColor ?? '#ffffff'
+    ctx.fillRect(0, 0, out.width, out.height)
+    if (art) ctx.drawImage(art, 0, 0, out.width, out.height)
+    const blob = await new Promise<Blob | null>((res) => out.toBlob(res, `image/${format}`, 0.92))
+    if (blob) saveFile(blob, `image/${format}`, format === 'png' ? 'png' : 'jpg', `banner_${out.width}x${out.height}`)
   }
 
   // DXF คือไฟล์ที่โรงทำมีดไดคัทใช้จริง — มีแต่เลเยอร์ CUT/CREASE ไม่มีเส้นบอกขนาด
@@ -4547,7 +4581,7 @@ export default function App({
     guardedSwitch(target, () => {
       const nextKind = packKind(getMaterial(target.materialId))
       if (nextKind === 'box') {
-        if (kind !== 'box' || isCard || isSticker || target.template === 'card' || target.template === 'sticker') {
+        if (kind !== 'box' || isCard || isSticker || target.template === 'card' || target.template === 'sticker' || isPrintMedia(target.template)) {
           changeMaterial(target.materialId)
         }
         changeTemplate(target.template)
@@ -4566,6 +4600,7 @@ export default function App({
     const selected = kind === 'box' && templateId === tp.id
     const image = tp.id === 'tuck-end' ? modelTypeAssets.foldingBox : tp.id === 'mailer' ? modelTypeAssets.mailer : modelPreviewAssets[tp.id]
     const icon = tp.id === 'card' ? <img src={modelTypeAssets.card} alt="" />
+      : tp.id === 'banner' ? <ImageIcon size={40} strokeWidth={1.5} /> : tp.id === 'poster' ? <FileImage size={40} strokeWidth={1.5} />
       : tp.id === 'sticker' ? <img src={modelTypeAssets.sticker} alt="" /> : <IconBox size={40} />
     const title = tp.id === 'tuck-end' ? t('กล่องพับ', 'Folding box')
       : tp.id === 'mailer' ? t('กล่องไปรษณีย์', 'Mailer box') : t(tp.nameTh, tp.nameEn)
@@ -4573,10 +4608,10 @@ export default function App({
       : tp.id === 'mailer' ? t('ส่งของและชุดของฝาก', 'Shipping and gift sets') : t(tp.detail, tp.detailEn)
     return {
       id: tp.id, title, detail, searchText: `${t(tp.nameTh, tp.nameEn)} ${t(tp.detail, tp.detailEn)}`, selected, image, icon,
-      category: tp.id === 'card' ? 'card' : tp.id === 'sticker' ? 'sticker' : 'box',
+      category: tp.id === 'card' || isPrintMedia(tp.id) ? 'card' : tp.id === 'sticker' ? 'sticker' : 'box',
       onSelect: () => selectModelOption({
         template: tp.id,
-        materialId: tp.id === 'card' ? DEFAULT_CARD_MAT : tp.id === 'sticker' ? 'sticker-vinyl' : 'carton-300',
+        materialId: tp.id === 'card' || isPrintMedia(tp.id) ? DEFAULT_CARD_MAT : tp.id === 'sticker' ? 'sticker-vinyl' : 'carton-300',
       }, selected),
     }
   }
@@ -4613,7 +4648,15 @@ export default function App({
     { id: 'flip', title: t('ฝาฟลิปท็อป', 'Flip-top cap'), image: modelMaterialAssets.flipTop },
     { id: 'pump', title: t('หัวปั๊ม', 'Pump'), image: modelMaterialAssets.pump },
   ] as const
-  const v2MaterialPanel = v2Model && (
+  const v2MaterialPanel = v2Model && (isBanner ? (
+    // แบนเนอร์เป็นภาพดิจิทัลสำหรับโซเชียลมีเดีย — ไม่มีวัสดุให้เลือก
+    <div className="v2-model-fields">
+      <section className="v2-model-section">
+        <h2>{t('วัสดุของบรรจุภัณฑ์', 'Packaging material')}</h2>
+        <p className="hint">{t('แบนเนอร์เป็นภาพสำหรับโพสต์บนโซเชียลมีเดีย ไม่ต้องเลือกวัสดุ — ส่งออกเป็นไฟล์ PNG/JPG ตามขนาดพิกเซล', 'Banners are images for social media posts, so there is no material to choose — export as PNG/JPG at the pixel size')}</p>
+      </section>
+    </div>
+  ) : (
     <div className="v2-model-fields">
       <section className="v2-model-section">
         <h2>{t('วัสดุของบรรจุภัณฑ์', 'Packaging material')}</h2>
@@ -4677,7 +4720,7 @@ export default function App({
         </section>
       )}
     </div>
-  )
+  ))
 
   const stickerSettings = !readOnly && isSticker && (
     <>
@@ -5220,11 +5263,11 @@ export default function App({
       return { kind: isTube ? 'tube' : 'vessel', name: isTube ? t('หลอดครีม', 'Cosmetic tube') : material, material,
         size: `⌀${n(W)} x ${t('สูง', 'H')} ${n(H)} ${mm}` }
     }
-    const jobKind = templateId === 'card' ? 'card' : templateId === 'sticker' ? 'sticker' : 'box'
+    const jobKind = templateId === 'card' ? 'card' : isBanner ? 'banner' : mediaId === 'poster' ? 'poster' : templateId === 'sticker' ? 'sticker' : 'box'
     // ชื่อเดียวกับการ์ดในแผงเลือกแบบ (boxOption)
     const name = templateId === 'tuck-end' ? t('กล่องพับ', 'Folding box') : templateId === 'mailer' ? t('กล่องไปรษณีย์', 'Mailer box') : t(template.nameTh, template.nameEn)
     return { kind: jobKind, name, material,
-      size: jobKind === 'box' ? `${n(W)} x ${n(D)} x ${n(H)} ${mm}` : `${n(W)} x ${n(H)} ${mm}` }
+      size: jobKind === 'box' ? `${n(W)} x ${n(D)} x ${n(H)} ${mm}` : isBanner ? `${bannerPx(W)} x ${bannerPx(H)} px` : `${n(W)} x ${n(H)} ${mm}` }
   })()
 
   // แผง Copilot: V1 = ด้านขวา (drawer), V2 = แทนเนื้อหาแผงซ้ายเมื่อกดปุ่ม Copilot ในแถบซ้าย (panel)
@@ -5588,7 +5631,7 @@ export default function App({
                   if (kind === 'box' && !isCard && !isSticker) return
                   guardedSwitch({ template: 'tuck-end', materialId: 'carton-300' }, () => {
                     if (kind !== 'box' || isSticker || materialId.startsWith('card-')) changeMaterial('carton-300')
-                    if (templateId === 'card' || templateId === 'sticker') changeTemplate('tuck-end')
+                    if (templateId === 'card' || templateId === 'sticker' || isPrintMedia(templateId)) changeTemplate('tuck-end')
                     else if (kind !== 'box') resetKindSize('box')
                   })
                 }}
@@ -5666,11 +5709,11 @@ export default function App({
                 </span>
               </button>
               <button
-                className={`pick-item mode${isCard ? ' active' : ''}`}
+                className={`pick-item mode${isBusinessCard ? ' active' : ''}`}
                 disabled={aiBusy}
-                aria-pressed={isCard}
+                aria-pressed={isBusinessCard}
                 onClick={() => {
-                  if (isCard) return
+                  if (isBusinessCard) return
                   guardedSwitch({ template: 'card', materialId: DEFAULT_CARD_MAT }, () => {
                     // กระดาษนามบัตรโดยเฉพาะ (card-*) เป็นค่าเริ่มต้น — ไม่ใช้กระดาษกล่องที่ค้างจากงานก่อน
                     if (!materialId.startsWith('card-')) changeMaterial(DEFAULT_CARD_MAT)
@@ -5684,6 +5727,46 @@ export default function App({
                 <span className="pick-body">
                   <span className="pick-name">{t('นามบัตร', 'Business card')}</span>
                   <span className="pick-detail">{t('นามบัตร · การ์ดสะสม · คูปอง/การ์ดเชิญ', 'Business cards · collectible cards · coupons/invites')}</span>
+                </span>
+              </button>
+              <button
+                className={`pick-item mode${templateId === 'banner' && kind === 'box' ? ' active' : ''}`}
+                disabled={aiBusy}
+                aria-pressed={templateId === 'banner' && kind === 'box'}
+                onClick={() => {
+                  if (templateId === 'banner' && kind === 'box') return
+                  guardedSwitch({ template: 'banner', materialId: DEFAULT_CARD_MAT }, () => {
+                    if (!materialId.startsWith('card-')) changeMaterial(DEFAULT_CARD_MAT)
+                    changeTemplate('banner')
+                  })
+                }}
+              >
+                <span className="mode-ic">
+                  <ImageIcon size={20} />
+                </span>
+                <span className="pick-body">
+                  <span className="pick-name">{t('แบนเนอร์', 'Banner')}</span>
+                  <span className="pick-detail">{t(getTemplate('banner').detail, getTemplate('banner').detailEn)}</span>
+                </span>
+              </button>
+              <button
+                className={`pick-item mode${templateId === 'poster' && kind === 'box' ? ' active' : ''}`}
+                disabled={aiBusy}
+                aria-pressed={templateId === 'poster' && kind === 'box'}
+                onClick={() => {
+                  if (templateId === 'poster' && kind === 'box') return
+                  guardedSwitch({ template: 'poster', materialId: DEFAULT_CARD_MAT }, () => {
+                    if (!materialId.startsWith('card-')) changeMaterial(DEFAULT_CARD_MAT)
+                    changeTemplate('poster')
+                  })
+                }}
+              >
+                <span className="mode-ic">
+                  <FileImage size={20} />
+                </span>
+                <span className="pick-body">
+                  <span className="pick-name">{t('โปสเตอร์', 'Poster')}</span>
+                  <span className="pick-detail">{t(getTemplate('poster').detail, getTemplate('poster').detailEn)}</span>
                 </span>
               </button>
               <button
@@ -5712,7 +5795,7 @@ export default function App({
           {mat.foldable && !isCard && !isSticker && (
             <Group title={t('รูปแบบบรรจุภัณฑ์', 'Package style')} open={groups.tpl} onToggle={() => toggleGroup('tpl')}>
               <div className="pick-list">
-                {TEMPLATES.filter((tp) => tp.id !== 'card' && tp.id !== 'sticker').map((tp) => (
+                {TEMPLATES.filter((tp) => tp.id !== 'card' && tp.id !== 'sticker' && !isPrintMedia(tp.id)).map((tp) => (
                   <button
                     key={tp.id}
                     className={`pick-item${templateId === tp.id ? ' active' : ''}`}
@@ -5768,10 +5851,11 @@ export default function App({
             </Group>
           )}
 
+          {!isBanner && (
           <Group
             title={
               isCard
-                ? t('กระดาษนามบัตร', 'Card stock')
+                ? isBusinessCard ? t('กระดาษนามบัตร', 'Card stock') : t('กระดาษ', 'Paper stock')
                 : isSticker
                   ? t('วัสดุสติกเกอร์', 'Sticker material')
                   : isTube
@@ -5813,6 +5897,7 @@ export default function App({
               )}
             </div>
           </Group>
+          )}
 
           {kind === 'vessel' && (
             <Group title={t('รูปแบบฉลาก', 'Label style')} open={groups.label} onToggle={() => toggleGroup('label')}>
@@ -5987,6 +6072,10 @@ export default function App({
               kind === 'box'
                 ? templateId === 'card'
                   ? t('ขนาดนามบัตร', 'Card size')
+                  : isBanner
+                    ? t('ขนาดแบนเนอร์', 'Banner size')
+                    : mediaId === 'poster'
+                      ? t('ขนาดโปสเตอร์', 'Poster size')
                   : templateId === 'sticker'
                     ? t('ขนาดสติกเกอร์', 'Sticker size')
                     : t('ขนาดกล่อง (ด้านใน)', 'Box size (inside)')
@@ -5999,7 +6088,7 @@ export default function App({
             open={groups.size}
             onToggle={() => toggleGroup('size')}
           >
-            <div className="unit-toggle" role="group" aria-label={t('หน่วยวัด', 'Unit')}>
+            {!isBanner && <div className="unit-toggle" role="group" aria-label={t('หน่วยวัด', 'Unit')}>
               {LENGTH_UNITS.map((u) => (
                 <button
                   key={u}
@@ -6011,9 +6100,42 @@ export default function App({
                   {t(unitLabelOf(u), u === 'in' ? 'inch' : u)}
                 </button>
               ))}
-            </div>
+            </div>}
+            {/* แบนเนอร์ (px) / โปสเตอร์ (A4–A1): ขนาดสำเร็จรูป + สลับแนวตั้ง/นอน — ช่องกว้าง/สูงด้านล่างยังกำหนดเองได้ */}
+            {mediaId && (() => {
+              const presets = isBanner ? BANNER_PRESETS : POSTER_PRESETS
+              const current = matchPreset(mediaId, W, H) ?? matchPreset(mediaId, H, W)
+              const toMm = (v: number) => (isBanner ? bannerMm(v) : v)
+              const landscape = W > H
+              return (
+                <div className="media-sizes">
+                  <div className="media-preset-grid" role="group" aria-label={t('ขนาดสำเร็จรูป', 'Preset sizes')}>
+                    {presets.map((ps) => {
+                      const on = current?.id === ps.id
+                      // โปสเตอร์คงแนวที่เลือกไว้ (แนวนอน = สลับกว้าง/สูง); แบนเนอร์แต่ละแพลตฟอร์มมีแนวของตัวเอง
+                      const [pw, ph] = !isBanner && landscape ? [ps.h, ps.w] : [ps.w, ps.h]
+                      return (
+                        <button key={ps.id} type="button" className={`media-preset${on ? ' active' : ''}`} aria-pressed={on} disabled={aiBusy}
+                          onClick={() => changeSize(toMm(pw), toMm(ph))}>
+                          <span className="media-preset-name">{t(ps.nameTh, ps.nameEn)}</span>
+                          <span className="media-preset-size">{pw} × {ph} {isBanner ? 'px' : t('มม.', 'mm')}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {!isBanner && (
+                    <div className="unit-toggle" role="group" aria-label={t('แนวกระดาษ', 'Orientation')}>
+                      <button type="button" className={!landscape ? 'active' : ''} aria-pressed={!landscape} disabled={aiBusy}
+                        onClick={() => landscape && changeSize(H, W)}>{t('แนวตั้ง', 'Portrait')}</button>
+                      <button type="button" className={landscape ? 'active' : ''} aria-pressed={landscape} disabled={aiBusy}
+                        onClick={() => !landscape && changeSize(H, W)}>{t('แนวนอน', 'Landscape')}</button>
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
             <DimField
-              lengthUnit={unit}
+              lengthUnit={isBanner ? 'mm' : unit}
               label={
                 kind === 'box'
                   ? t('กว้าง W', 'Width W')
@@ -6029,11 +6151,11 @@ export default function App({
                       ? t('กว้างขวด W', 'Bottle width W')
                       : t('⌀ ตัว W', '⌀ body W')
               }
-              value={W}
-              min={isSticker ? STICKER_MIN_SIZE : 30}
-              max={250}
+              {...(isBanner
+                ? { unit: 'px', step: 1, value: bannerPx(W), min: bannerPx(sizeRange.min), max: bannerPx(sizeRange.maxW),
+                    onChange: (px: number) => changeDimension('W', bannerMm(px)) }
+                : { value: W, min: sizeRange.min, max: sizeRange.maxW, onChange: (value: number) => changeDimension('W', value) })}
               disabled={aiBusy || perSheetLocked}
-              onChange={(value) => changeDimension('W', value)}
               onEditBoundary={sizeEditBoundary}
             />
             {/* ขวดเหลี่ยม (แก้ว/PET): สลับทรงกลม/เหลี่ยม + ความลึกลำตัว (สี่เหลี่ยมผืนผ้า กว้าง W × ลึก) */}
@@ -6087,7 +6209,7 @@ export default function App({
             )}
             {/* ซองแบน/หลังกลางไม่มีก้น-จีบ, นามบัตร/สติกเกอร์เป็นแผ่นแบน → ซ่อนช่อง D */}
             {!(kind === 'pouch' && (pouchStyle === 'flat' || pouchStyle === 'pillow')) &&
-              !(kind === 'box' && (templateId === 'card' || templateId === 'sticker')) && (
+              !(kind === 'box' && (isCard || templateId === 'sticker')) && (
               <DimField
                 lengthUnit={unit}
                 label={
@@ -6155,13 +6277,13 @@ export default function App({
               </>
             ) : (
               <DimField
-                lengthUnit={unit}
+                lengthUnit={isBanner ? 'mm' : unit}
                 label={kind === 'pouch' ? t('สูงลำตัว H', 'Body height H') : t('สูง H', 'Height H')}
-                value={H}
-                min={isSticker ? STICKER_MIN_SIZE : 30}
-                max={300}
+                {...(isBanner
+                  ? { unit: 'px', step: 1, value: bannerPx(H), min: bannerPx(sizeRange.min), max: bannerPx(sizeRange.maxH),
+                      onChange: (px: number) => changeDimension('H', bannerMm(px)) }
+                  : { value: H, min: sizeRange.min, max: sizeRange.maxH, onChange: (value: number) => changeDimension('H', value) })}
                 disabled={aiBusy || perSheetLocked}
-                onChange={(value) => changeDimension('H', value)}
                 onEditBoundary={sizeEditBoundary}
               />
             )}
@@ -7967,6 +8089,34 @@ export default function App({
           {sideTab === 'export' && (
           <>
               <Group title={t('ดาวน์โหลดไฟล์', 'Download files')} open={groups.exp} onToggle={() => toggleGroup('exp')}>
+                {isBanner ? (
+                  // แบนเนอร์โซเชียลมีเดีย: ภาพตามพิกเซลเท่านั้น (ไม่มีเส้นตัด/เพลต/ใบสเปก)
+                  <>
+                    {exportOffline && <p className="hint export-offline" role="status">{exportOfflineMessage}</p>}
+                    <div className="export-list">
+                      <button className="export-item primary" disabled={exportOffline} onClick={() => void gatedDownload(() => downloadBannerImage('png'))}>
+                        <span className="export-badge">PNG</span>
+                        <span className="export-body">
+                          <span className="export-name">{t('ภาพสำหรับโพสต์ · คมชัด', 'Image for posting · sharp')}</span>
+                          <span className="export-desc">{t('ไม่บีบอัด ตัวอักษร/กราฟิกคม — เหมาะกับงานที่มีข้อความ', 'Lossless, crisp text and graphics — best for designs with text')}</span>
+                        </span>
+                        {exportLock}
+                      </button>
+                      <button className="export-item" disabled={exportOffline} onClick={() => void gatedDownload(() => downloadBannerImage('jpeg'))}>
+                        <span className="export-badge">JPG</span>
+                        <span className="export-body">
+                          <span className="export-name">{t('ภาพขนาดไฟล์เล็ก', 'Smaller image file')}</span>
+                          <span className="export-desc">{t('ไฟล์เล็ก อัปโหลดเร็ว — เหมาะกับภาพถ่าย', 'Small file, quick upload — best for photos')}</span>
+                        </span>
+                        {exportLock}
+                      </button>
+                    </div>
+                    <p className="hint">
+                      {t(`ขนาดภาพ ${bannerPx(dieline.width)} × ${bannerPx(dieline.height)} px พอดีกับขนาดแบนเนอร์`, `Image size ${bannerPx(dieline.width)} × ${bannerPx(dieline.height)} px, exactly the banner size`)}
+                    </p>
+                  </>
+                ) : (
+                <>
                 <div className="export-opts">
                   <span className="grp-sub">{t('ใส่ในแบบ', 'Include in file')}</span>
                   <label className="check">
@@ -8122,9 +8272,11 @@ export default function App({
                     `Sheet ${Math.ceil(dieline.width)} × ${Math.ceil(dieline.height)} mm · true 1:1 scale · numbers on the drawing include the ${mat.thickness} mm material allowance, so they are slightly larger than the inside size`,
                   )}
                 </p>
+                </>
+                )}
               </Group>
 
-              {!readOnly && <Group title={t('จำนวน & จำนวนต่อแผ่น', 'Quantity & yield')} open={groups.qty} onToggle={() => toggleGroup('qty')}>
+              {!readOnly && !isBanner && <Group title={t('จำนวน & จำนวนต่อแผ่น', 'Quantity & yield')} open={groups.qty} onToggle={() => toggleGroup('qty')}>
                 <div className="field">
                   <span className="field-head">
                     {t('จำนวนที่จะสั่ง', 'Order quantity')}
@@ -8406,7 +8558,7 @@ export default function App({
                 lowResDpi={lowResMap}
                 fillLowDpi={fillLowDpi}
                 clearFilm={isSticker && !!mat.clear}
-                stock={(isSticker || isCard) && !mat.clear ? stockLook : undefined}
+                stock={(isSticker || isCard) && !isBanner && !mat.clear ? stockLook : undefined}
                 watermark={watermark}
               />
               <span className="bp-legend">

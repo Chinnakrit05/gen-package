@@ -100,7 +100,7 @@ type Msg =
   | { id: string; role: 'ai'; kind: 'error'; text: string }
   | { id: string; role: 'ai'; kind: 'cancelled' }
 
-export type CopilotJobKind = 'box' | 'vessel' | 'tube' | 'pouch' | 'card' | 'sticker'
+export type CopilotJobKind = 'box' | 'vessel' | 'tube' | 'pouch' | 'card' | 'banner' | 'poster' | 'sticker'
 export interface CopilotJob { kind: CopilotJobKind; name: string; size: string; material: string }
 
 // ตัวอย่างคำสั่งในแผงทักทาย V2 — กดแล้วเติมลงช่องพิมพ์ (ตัวอย่างกล่องตามดีไซน์ผู้ใช้ 3 ธ.ค. 2026)
@@ -110,6 +110,8 @@ function copilotExample(kind: CopilotJobKind, t: (th: string, en: string) => str
     case 'tube': return t('แบรนด์ NARA ครีมบำรุงผิวหน้า สไตล์พรีเมียม โทนสีขาวทอง', 'NARA face cream — premium style in white and gold')
     case 'pouch': return t('แบรนด์ ดอยบน กาแฟคั่วบด สไตล์ธรรมชาติ โทนสีน้ำตาลคราฟท์', 'Doi Bon ground coffee — natural style in kraft brown tones')
     case 'card': return t('นามบัตรร้านกาแฟ Slow Bar สไตล์มินิมอล โทนสีครีม', 'Business card for Slow Bar café — minimal style in cream tones')
+    case 'banner': return t('แบนเนอร์โปรโมชันร้านกาแฟ Slow Bar ลด 20% สไตล์สดใส โทนสีส้มครีม', 'Promo banner for Slow Bar café, 20% off — bright style in orange and cream')
+    case 'poster': return t('โปสเตอร์งานคอนเสิร์ตดนตรีในสวน Garden Live สไตล์วินเทจ โทนสีเขียวเหลือง', 'Poster for the Garden Live outdoor concert — vintage style in green and yellow')
     case 'sticker': return t('สติกเกอร์โลโก้ร้านขนม Honey Crumb สไตล์น่ารัก โทนสีพาสเทล', 'Logo sticker for Honey Crumb bakery — cute style in pastel tones')
     default: return t('แบรนด์ HWH กล่องใส่เสื้อผ้า สไตล์อบอุ่นมินิมอล โทนสีน้ำเงินทะเล เหมาะกับทุกวัย', 'HWH clothing box — warm minimal style in sea-blue tones for all ages')
   }

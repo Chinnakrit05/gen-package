@@ -16,12 +16,14 @@ const core = await import(pathToFileURL(path.resolve('tmp/showcase/core.mjs')).h
 // id ต้องตรงกับ ModelOption.id ใน App (กล่อง = id template, หลอด = tube, ถุง = pouch-<รูปแบบ>)
 // กล่องพับ/กล่องไปรษณีย์/ขวด ใช้ภาพจาก Figma อยู่แล้ว
 // นามบัตร: แผ่นขาวบางหันหน้ากล้องตรง ๆ แทบมองไม่เห็นบนพื้นขาว → `orbit` ลากหมุนกล้อง (พิกเซลจอ dx, dy) ให้เห็นเฉียงเป็นแผ่นมีความหนา
+// แผ่นพิมพ์แบนบนกระดาษการ์ด (หมวดนามบัตร): นามบัตร/แบนเนอร์/โปสเตอร์
+const FLAT = ['card', 'banner', 'poster']
 const targets = [
   ...core.TEMPLATES.filter((tp) => !['tuck-end', 'mailer'].includes(tp.id)).map((tp) => ({
     id: tp.id,
-    target: { template: tp.id, materialId: tp.id === 'card' ? core.DEFAULT_CARD_MAT : tp.id === 'sticker' ? 'sticker-vinyl' : 'carton-300' },
-    orbit: tp.id === 'card' ? { dx: Number(process.env.CARD_DX ?? -35), dy: Number(process.env.CARD_DY ?? 5) } : undefined,
-    edge: tp.id === 'card', // แผ่นขาวเรียบไม่มีเส้นไดคัทแบบสติกเกอร์ → ใส่ขอบ ink บางรอบเงาชิ้นให้แยกจากพื้นขาว
+    target: { template: tp.id, materialId: FLAT.includes(tp.id) ? core.DEFAULT_CARD_MAT : tp.id === 'sticker' ? 'sticker-vinyl' : 'carton-300' },
+    orbit: FLAT.includes(tp.id) ? { dx: Number(process.env.CARD_DX ?? -35), dy: Number(process.env.CARD_DY ?? 5) } : undefined,
+    edge: FLAT.includes(tp.id), // แผ่นขาวเรียบไม่มีเส้นไดคัทแบบสติกเกอร์ → ใส่ขอบ ink บางรอบเงาชิ้นให้แยกจากพื้นขาว
   })),
   { id: 'tube', target: { template: 'tuck-end', materialId: 'tube-laminate' } },
   ...core.POUCH_STYLES.map((s) => ({ id: `pouch-${s.id}`, target: { template: 'tuck-end', materialId: 'pouch-foil', pouchStyle: s.id } })),

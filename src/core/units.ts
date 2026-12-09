@@ -42,6 +42,7 @@ export function fmtDim(mm: number, unit: LengthUnit, lang: 'th' | 'en' = 'th'): 
 
 // แปลงตัวเลข (มม.) ทุกตัวในป้ายข้อความ เช่น "W 80.8" → "W 8.08" (ซม.)
 export function convertLabelNumbers(label: string, unit: LengthUnit): string {
-  if (unit === 'mm') return label
+  // ป้ายพิกเซล (แบนเนอร์) ไม่ใช่ความยาว — ไม่แปลง
+  if (unit === 'mm' || / px$/.test(label)) return label
   return label.replace(/\d+(\.\d+)?/g, (m) => String(dimValue(Number(m), unit)))
 }

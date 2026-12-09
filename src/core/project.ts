@@ -1,5 +1,5 @@
 import { MATERIALS } from './materials'
-import { TEMPLATES, templateMaxD } from './templates'
+import { TEMPLATES, templateMaxD, templateSizeRange } from './templates'
 import { parseDecos, parseFillImage, parseGrad, type Deco, type FillImage, type GradientDef } from './artwork'
 import { CAP_STYLES, LABEL_STYLES, SHOULDER_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle } from './vessel'
 import { POUCH_STYLES, ZIP_AT_MAX, type PouchStyle, type PouchAddons } from './pouch'
@@ -88,13 +88,14 @@ export function parseSpec(s: unknown): CurrentSpec | null {
   if (!template || !materialId || !Number.isFinite(W) || !Number.isFinite(D) || !Number.isFinite(H)) {
     return null
   }
+  // ช่วงขนาดตาม template: สติกเกอร์เล็กได้ถึง 10 มม. (แผ่นหลายดวง), แบนเนอร์/โปสเตอร์ใหญ่ได้ถึง 640/900 — กล่อง/งานอื่น 30..250 × 30..300
+  const range = templateSizeRange(template)
   return {
     template,
     materialId,
-    // สติกเกอร์เล็กได้ถึง 10 มม. (แผ่นหลายดวง) — กล่อง/งานอื่นขั้นต่ำ 30
-    W: clamp(W, template === 'sticker' ? 10 : 30, 250),
+    W: clamp(W, range.min, range.maxW),
     D: clamp(D, 20, templateMaxD(template, MATERIALS.find((m) => m.id === materialId)!.foldable)),
-    H: clamp(H, template === 'sticker' ? 10 : 30, 300),
+    H: clamp(H, range.min, range.maxH),
     handle: o.handle === true,
   }
 }

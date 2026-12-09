@@ -27,6 +27,6 @@ export function faceLabel(id: string): { th: string; en: string } | null {
   if (id.startsWith('flap')) return { th: 'ลิ้น', en: 'Flap' }
   if (id.startsWith('gable')) return { th: 'หน้าจั่ว', en: 'Gable' }
   if (id === 'hanger') return { th: 'แผงแขวน', en: 'Hanger' }
-  if (id === 'label' || id === 'sticker') return FRONT
+  if (id === 'label' || id === 'sticker' || id === 'banner' || id === 'poster') return FRONT
   return null
 }

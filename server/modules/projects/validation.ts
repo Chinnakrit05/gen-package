@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { MATERIALS } from '../../../src/core/materials'
-import { D_MAX_ANY, TEMPLATES } from '../../../src/core/templates'
+import { D_MAX_ANY, H_MAX_ANY, TEMPLATES, W_MAX_ANY, templateSizeRange } from '../../../src/core/templates'
 import { FINISHES, type FinishKind } from '../../../src/core/finish'
 import { LETTER_SPACING_RANGE, TEXT_FX_KINDS, TEXT_FX_RANGE, TEXT_STRETCH_RANGE, type TextFxKind } from '../../../src/core/textFx'
 import {
@@ -202,15 +202,17 @@ const decoSchema = z.discriminatedUnion('type', [
 const currentSpecSchema = z.object({
   template: z.string().refine((value) => TEMPLATES.some((template) => template.id === value), 'unknown template'),
   materialId: z.string().refine((value) => MATERIALS.some((material) => material.id === value), 'unknown material'),
-  // สติกเกอร์เล็กได้ถึง 10 มม. (แผ่นหลายดวง) — งานอื่นขั้นต่ำ 30 (ตรงกับ parseSpec ฝั่ง client)
-  W: finite.min(10).max(250),
+  // ช่วงขนาดต่อ template ตาม templateSizeRange (ตรงกับ parseSpec ฝั่ง client): สติกเกอร์ ≥ 10, แบนเนอร์/โปสเตอร์ใหญ่ได้ถึง 900
+  W: finite.min(10).max(W_MAX_ANY),
   D: finite.min(20).max(D_MAX_ANY),
-  H: finite.min(10).max(300),
+  H: finite.min(10).max(H_MAX_ANY),
   handle: z.boolean(),
 }).strict().superRefine((spec, context) => {
-  if (spec.template === 'sticker') return
+  const range = templateSizeRange(spec.template)
   for (const key of ['W', 'H'] as const) {
-    if (spec[key] < 30) context.addIssue({ code: 'custom', path: [key], message: `${key} ต้องไม่น้อยกว่า 30` })
+    const max = key === 'W' ? range.maxW : range.maxH
+    if (spec[key] < range.min) context.addIssue({ code: 'custom', path: [key], message: `${key} ต้องไม่น้อยกว่า ${range.min}` })
+    else if (spec[key] > max) context.addIssue({ code: 'custom', path: [key], message: `${key} ต้องไม่เกิน ${max}` })
   }
 })
 

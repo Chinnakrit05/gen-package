@@ -10,7 +10,10 @@ import Anthropic from '@anthropic-ai/sdk'
 import { isLegacyAiRouteEnabled } from './http/legacyAiGuard'
 import { readRequestApiKey } from './modules/ai/requestApiKey'
 import { CARD_STOCK_IDS, DEFAULT_CARD_MAT, MATERIALS } from '../src/core/materials'
-import { TEMPLATES, templateMaxD } from '../src/core/templates'
+import { TEMPLATES as ALL_TEMPLATES, templateMaxD } from '../src/core/templates'
+import { isPrintMedia } from '../src/core/templates/printMedia'
+// AI สเปกบรรจุภัณฑ์ไม่เลือกแบนเนอร์/โปสเตอร์ (สื่อแผ่นเดียว ไม่ใช่บรรจุภัณฑ์ — schema/prompt เดิมไม่เปลี่ยน)
+const TEMPLATES = ALL_TEMPLATES.filter((t) => !isPrintMedia(t.id))
 import { DEFAULT_AI_MODEL } from './config'
 
 const execFileP = promisify(execFile)

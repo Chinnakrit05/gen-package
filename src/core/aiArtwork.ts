@@ -63,6 +63,8 @@ export function panelRole(id: string): { role: string; print: boolean } {
   if (k === 'top') return { role: 'ด้านบน', print: true }
   if (k === 'card') return { role: 'นามบัตรด้านหน้า', print: true }
   if (k === 'card-back') return { role: 'นามบัตรด้านหลัง', print: true }
+  if (k === 'banner') return { role: 'แบนเนอร์โซเชียลมีเดีย ทั้งภาพ (ดูบนจอ — ตัวอักษรใหญ่ อ่านง่ายบนมือถือ)', print: true }
+  if (k === 'poster') return { role: 'โปสเตอร์ทั้งแผ่น (งานพิมพ์ — หัวเรื่องใหญ่ อ่านได้จากระยะไกล)', print: true }
   if (k.startsWith('label')) return { role: 'ฉลาก (พันรอบภาชนะ: ซ้าย→ขวา = รอบตัว, ด้านหน้าอยู่กลาง)', print: true }
   if (k.startsWith('sticker')) return { role: 'หน้าสติกเกอร์', print: true }
   if (k === 'film') return { role: 'ฟิล์มทั้งผืน (ด้านหน้าอยู่กลาง ด้านหลังอยู่สองข้าง)', print: true }

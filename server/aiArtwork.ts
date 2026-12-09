@@ -410,7 +410,7 @@ export function cliAsk(model: string | undefined, oauthToken: string | undefined
 export function mockArtwork(req: ArtworkRequest): ArtworkPlan {
   const printable = req.panels.filter((p) => p.print)
   const byId = (id: string) => printable.find((p) => p.id === id)
-  const main = byId('front') ?? byId('label') ?? byId('film') ?? byId('card') ?? byId('sticker') ?? [...printable].sort((a, b) => b.w * b.h - a.w * a.h)[0]
+  const main = byId('front') ?? byId('label') ?? byId('film') ?? byId('card') ?? byId('banner') ?? byId('poster') ?? byId('sticker') ?? [...printable].sort((a, b) => b.w * b.h - a.w * a.h)[0]
   if (!main) return { name: 'จำลอง', fillColor: null, background: null, elements: [], explanation: '(จำลอง) ไม่พบแผงที่พิมพ์ได้' }
   const back = byId('back')
   // \p{M}: สระ/วรรณยุกต์ไทยเป็นเครื่องหมายกำกับ ไม่ใช่ \p{L} — ไม่ใส่จะได้ "คร" แทน "ครีม"
