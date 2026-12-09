@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
+import { LibraryShapeIcon } from './LibraryShapeIcon'
 import { useT } from '../../i18n'
 import { gradCss, gradKind, gradWithKind, type GradientDef, type ShapeKind } from '../../core/artwork'
 import * as assets from './assets'
@@ -68,11 +69,13 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
   const free = category === 'all' || category === 'free'
   const table = category === 'all' || category === 'table'
   const shapes = [
-    ['rect', 'สี่เหลี่ยม', 'Rectangle', null], ['triangle', 'สามเหลี่ยม', 'Triangle', assets.imgFrame58],
-    ['ellipse', 'วงกลม', 'Circle ellipse', assets.imgFrame59], ['line', 'เส้น', 'Line', null],
+    ['rect', 'สี่เหลี่ยม', 'Rectangle'], ['triangle', 'สามเหลี่ยม', 'Triangle'], ['ellipse', 'วงกลม', 'Circle ellipse'], ['line', 'เส้น', 'Line'],
+    ['star', 'ดาว', 'Star'], ['polygon', 'หกเหลี่ยม หลายเหลี่ยม', 'Hexagon polygon'],
   ] as const
-  const freeShapes = [['heart', 'หัวใจ', 'Heart', assets.imgLucideHeart], ['cross', 'กากบาท', 'Cross', assets.imgLucideCross], ['arrow', 'ลูกศร', 'Arrow', assets.imgLucideArrowBigUp]] as const
-  const hasGeometry = geometry && [...shapes.map(s => matches(s[1], s[2])), matches('ดาว', 'Star'), matches('หกเหลี่ยม หลายเหลี่ยม', 'Hexagon polygon')].some(Boolean)
+  const freeShapes = [['heart', 'หัวใจ', 'Heart'], ['cross', 'กากบาท', 'Cross'], ['arrow', 'ลูกศร', 'Arrow']] as const
+  // ชื่อปุ่ม: คำแรกของชื่อค้นหา (หกเหลี่ยม/Hexagon, วงกลม/Circle)
+  const nameOf = (th: string, en: string) => t(th.split(' ')[0], en.split(' ')[0])
+  const hasGeometry = geometry && shapes.some(s => matches(s[1], s[2]))
   const hasFree = free && freeShapes.some(s => matches(s[1], s[2]))
   const hasTable = table && matches('ตาราง โภชนาการ', 'Table nutrition')
   const hasRibbon = category === 'all' && matches('ริบบิ้น', 'Ribbon banner')
@@ -93,16 +96,11 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
       </div>
       <div className="v2-library-scroll">
         {hasGeometry && <ElementGroup title={t('รูปร่างเรขาคณิต', 'Geometric shapes')}>
-          <div className="v2-shape-grid">{shapes.filter(s => matches(s[1], s[2])).map(([id, th, en, src]) => <button key={id} type="button" className={`v2-shape ${id}`} title={t(th, en)} aria-label={t(`เพิ่ม${th}`, `Add ${en.toLowerCase()}`)} disabled={disabled} onClick={() => onShape(id)}>{src ? <img src={src} alt="" /> : <span />}</button>)}</div>
-          <div className="v2-polygon-row">
-            <img src={assets.imgFrame57} alt="" />
-            <button type="button" title={t('ดาว', 'Star')} aria-label={t('เพิ่มดาว', 'Add star')} className={!matches('ดาว', 'Star') ? 'filtered' : ''} disabled={disabled || !matches('ดาว', 'Star')} onClick={() => onShape('star')} />
-            <button type="button" title={t('หกเหลี่ยม', 'Hexagon')} aria-label={t('เพิ่มหกเหลี่ยม', 'Add hexagon')} className={!matches('หกเหลี่ยม หลายเหลี่ยม', 'Hexagon polygon') ? 'filtered' : ''} disabled={disabled || !matches('หกเหลี่ยม หลายเหลี่ยม', 'Hexagon polygon')} onClick={() => onShape('polygon')} />
-          </div>
+          <div className="v2-shape-grid">{shapes.filter(s => matches(s[1], s[2])).map(([id, th, en]) => <button key={id} type="button" className={`v2-shape ${id}`} title={nameOf(th, en)} aria-label={t(`เพิ่ม${nameOf(th, en)}`, `Add ${nameOf(th, en).toLowerCase()}`)} disabled={disabled} onClick={() => onShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div>
         </ElementGroup>}
-        {hasFree && <ElementGroup title={t('รูปร่างอิสระ', 'Free shapes')}><div className="v2-free-shapes">{freeShapes.filter(s => matches(s[1], s[2])).map(([id, th, en, src]) => <button key={id} type="button" title={t(th, en)} aria-label={t(`เพิ่ม${th}`, `Add ${en.toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><img src={src} alt="" /></button>)}</div></ElementGroup>}
-        {hasTable && <ElementGroup title={t('ตาราง', 'Tables')}><button type="button" className="v2-table-shape" title={t('ตารางโภชนาการ', 'Nutrition facts')} aria-label={t('เพิ่มตารางโภชนาการ', 'Add nutrition facts')} disabled={disabled} onClick={onNutrition}><img src={assets.imgIconButton16} alt="" /></button></ElementGroup>}
-        {hasRibbon && <ElementGroup title={t('ริบบิ้น', 'Ribbons')}><button type="button" className="v2-ribbon-shape" title={t('ริบบิ้น', 'Ribbon')} aria-label={t('เพิ่มริบบิ้น', 'Add ribbon')} disabled={disabled} onClick={() => onFreeShape('ribbon')}><img src={assets.imgRibbon} alt="" /></button></ElementGroup>}
+        {hasFree && <ElementGroup title={t('รูปร่างอิสระ', 'Free shapes')}><div className="v2-shape-grid">{freeShapes.filter(s => matches(s[1], s[2])).map(([id, th, en]) => <button key={id} type="button" className="v2-shape" title={t(th, en)} aria-label={t(`เพิ่ม${th}`, `Add ${en.toLowerCase()}`)} disabled={disabled} onClick={() => onFreeShape(id)}><LibraryShapeIcon kind={id} /></button>)}</div></ElementGroup>}
+        {hasTable && <ElementGroup title={t('ตาราง', 'Tables')}><div className="v2-shape-grid"><button type="button" className="v2-shape" title={t('ตารางโภชนาการ', 'Nutrition facts')} aria-label={t('เพิ่มตารางโภชนาการ', 'Add nutrition facts')} disabled={disabled} onClick={onNutrition}><LibraryShapeIcon kind="table" /></button></div></ElementGroup>}
+        {hasRibbon && <ElementGroup title={t('ริบบิ้น', 'Ribbons')}><div className="v2-shape-grid"><button type="button" className="v2-shape" title={t('ริบบิ้น', 'Ribbon')} aria-label={t('เพิ่มริบบิ้น', 'Add ribbon')} disabled={disabled} onClick={() => onFreeShape('ribbon')}><LibraryShapeIcon kind="ribbon" /></button></div></ElementGroup>}
         {!hasGeometry && !hasFree && !hasTable && !hasRibbon && <p className="hint">{t('ไม่พบองค์ประกอบ ลองค้นหาคำอื่น', 'No elements found. Try another search.')}</p>}
       </div>
       <button type="button" className="v2-next" onClick={onNext}>{t('ต่อไป', 'Next')}</button>

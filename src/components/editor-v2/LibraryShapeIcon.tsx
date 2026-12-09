@@ -1,0 +1,60 @@
+import { shapeVertices } from '../../core/artwork'
+import { heartAnchors, LIBRARY_POLYGONS } from '../../core/editorElements'
+
+// ไอคอนในคลังองค์ประกอบ V2 (ผู้ใช้แจ้ง 9 ธ.ค. 2026 — เดิมภาพ Figma คนละขนาด ขอบบน/ล่างและระยะห่างไม่ตรงกัน):
+// ทุกชิ้นวาดในช่อง 50 โดยรูปจริงเต็มกรอบเดียวกัน 3..47 (44) — ขอบบน/ล่าง/ซ้าย/ขวาของทุกรูปในแถวจึงตรงกัน;
+// ใช้จุดชุดเดียวกับชิ้นที่ได้จริง (shapeVertices / editorElements) หน้าตาไอคอนจึงตรงกับสิ่งที่ใส่ลงแบบ
+export type LibraryIconKind = 'rect' | 'triangle' | 'ellipse' | 'line' | 'star' | 'polygon' | 'heart' | 'cross' | 'arrow' | 'table' | 'ribbon'
+
+const LO = 3
+const S = 44
+const f = (n: number) => Math.round(n * 100) / 100
+// จุดในกรอบหน่วย → พิกัดไอคอน (box = กรอบย่อยในหน่วย 0..1 ของช่อง 44)
+const pts = (ps: [number, number][], box = { x: 0, y: 0, w: 1, h: 1 }) =>
+  ps.map(([x, y]) => `${f(LO + (box.x + x * box.w) * S)},${f(LO + (box.y + y * box.h) * S)}`).join(' ')
+
+// จุดยอดของรูปหลายเหลี่ยม/ดาว ยืดให้กรอบจริงเต็มช่อง (shapeVertices วางจุดบนวงรี — ดาวปลายล่างไม่ถึงขอบ)
+function fitted(shape: 'star' | 'polygon' | 'triangle', sides?: number): [number, number][] {
+  const v = shapeVertices(shape, 1, 1, sides)
+  const xs = v.map((p) => p.x)
+  const ys = v.map((p) => p.y)
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+  return v.map((p) => [(p.x - x0) / (x1 - x0), (p.y - y0) / (y1 - y0)])
+}
+
+function heartD() {
+  const a = heartAnchors()
+  // ยอดพูของเส้นโค้งหัวใจต่ำกว่าขอบบนกรอบหน่วยเล็กน้อย → ยืดแนวตั้งให้ยอดพูแตะขอบบนเหมือนรูปอื่น
+  const y0 = Math.min(...a.map((p) => p.y))
+  const P = (x: number, y: number) => `${f(LO + x * S)} ${f(LO + ((y - y0) / (1 - y0)) * S)}`
+  let d = `M ${P(a[0].x, a[0].y)}`
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i]
+    const q = a[(i + 1) % a.length]
+    d += ` C ${P(p.ox, p.oy)} ${P(q.ix, q.iy)} ${P(q.x, q.y)}`
+  }
+  return `${d} Z`
+}
+
+export function LibraryShapeIcon({ kind }: { kind: LibraryIconKind }) {
+  let body
+  switch (kind) {
+    case 'rect': body = <rect x={LO} y={LO} width={S} height={S} />; break
+    case 'ellipse': body = <circle cx={25} cy={25} r={S / 2} />; break
+    case 'line': body = <line x1={LO + 1} y1={25} x2={LO + S - 1} y2={25} stroke="currentColor" strokeWidth={2} strokeLinecap="round" />; break
+    // สามเหลี่ยมมุมมนเล็กน้อยแบบไอคอนเดิม: ร่นเข้า 1.5 แล้วเส้นขอบ 3 ปลายมน → ขอบนอกยังพอดีกรอบ
+    case 'triangle': body = <polygon points={pts(fitted('triangle'), { x: 1.5 / S, y: 1.5 / S, w: 1 - 3 / S, h: 1 - 3 / S })} stroke="currentColor" strokeWidth={3} strokeLinejoin="round" />; break
+    case 'star': body = <polygon points={pts(fitted('star', 5))} />; break
+    case 'polygon': body = <polygon points={pts(fitted('polygon', 6))} />; break
+    case 'heart': body = <path d={heartD()} />; break
+    case 'cross': case 'arrow': body = <polygon points={pts(LIBRARY_POLYGONS[kind])} />; break
+    // ริบบิ้นจริงสัดส่วน 2.5:1 → กว้างเต็มช่อง สูงตามสัดส่วน กึ่งกลางแนวตั้ง
+    case 'ribbon': body = <polygon points={pts(LIBRARY_POLYGONS.ribbon, { x: 0, y: 0.3, w: 1, h: 0.4 })} />; break
+    // ตารางโภชนาการ = ไอคอนเส้น (กรอบมน + เส้นแบ่ง) ขอบนอกของเส้นพอดีกรอบ
+    case 'table': body = <g fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <rect x={LO + 1} y={LO + 1} width={S - 2} height={S - 2} rx={5} />
+      <path d={`M25 ${LO + 1}V${LO + S - 1}M${LO + 1} ${f(LO + S / 3)}H${LO + S - 1}M${LO + 1} ${f(LO + (2 * S) / 3)}H${LO + S - 1}`} />
+    </g>; break
+  }
+  return <svg className="v2-lib-icon" width="50" height="50" viewBox="0 0 50 50" fill="currentColor" aria-hidden="true">{body}</svg>
+}

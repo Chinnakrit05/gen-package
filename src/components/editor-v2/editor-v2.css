@@ -119,18 +119,12 @@
 .v2-element-group summary { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; list-style: none; cursor: pointer; font-size: 13px; font-weight: 600; }
 .v2-element-group summary::-webkit-details-marker { display: none; }
 .v2-element-group:not([open]) summary img { transform: rotate(-90deg); }
-.v2-shape-grid { display: flex; align-items: center; justify-content: space-between; gap: 0; margin-bottom: 12px; }
-.editor-v2 .v2-shape, .editor-v2 .v2-free-shapes button, .editor-v2 .v2-table-shape { display: inline-flex; justify-content: center; align-items: center; width: 50px; height: 50px; flex: 0 0 50px; padding: 0; border: 0; background: transparent; border-radius: 6px; }
-.v2-shape img { flex: none; }
-.v2-shape.rect span { width: 50px; height: 50px; background: #00a896; }
-.v2-shape.line span { width: 50px; height: 1px; background: #00a896; }
-.v2-polygon-row { position: relative; height: 50px; width: 100%; max-width: 249px; overflow: hidden; } /* เดิมกว้างตายตัว 249 → ล้นเมื่อมีแถบเลื่อน (ภาพดาว+หกเหลี่ยมอยู่ซ้าย ตัดขวาได้) */
-.v2-polygon-row > img { display: block; }
-.editor-v2 .v2-polygon-row button { position: absolute; top: 0; left: 0; width: 50px; height: 50px; border: 0; padding: 0; background: transparent; border-radius: 6px; }
-.editor-v2 .v2-polygon-row button:last-child { left: 61px; }
-.editor-v2 .v2-polygon-row button.filtered { opacity: 1; background: var(--v2-paper); }
-.editor-v2 .v2-shape:hover, .editor-v2 .v2-free-shapes button:hover, .editor-v2 .v2-table-shape:hover, .editor-v2 .v2-polygon-row button:not(.filtered):hover { outline: 2px solid #00a89655; outline-offset: 3px; background: transparent; }
-.v2-free-shapes { display: flex; gap: 12px; }
+/* คลังองค์ประกอบ: ทุกหมวดใช้ตารางสี่คอลัมน์ชุดเดียว ช่อง 50 ไอคอนเต็มกรอบ 44 เท่ากัน (`LibraryShapeIcon`) — ขอบบน/ล่างของรูปในแถว
+   และคอลัมน์ข้ามหมวดตรงกัน ช่องห่างแนวนอนยืดตามความกว้างแผง (มี/ไม่มีแถบเลื่อน) ≈ แนวตั้ง 16 (ผู้ใช้แจ้ง 9 ธ.ค. 2026) */
+.v2-shape-grid { display: grid; grid-template-columns: repeat(4, 50px); justify-content: space-between; gap: 16px 0; }
+.editor-v2 .v2-shape { display: inline-flex; justify-content: center; align-items: center; width: 50px; height: 50px; min-height: 50px; padding: 0; border: 0; background: transparent; border-radius: 6px; color: #00a896; }
+.v2-lib-icon { display: block; flex: none; }
+.editor-v2 .v2-shape:hover { outline: 2px solid #00a89655; outline-offset: 3px; background: transparent; }
 .editor-v2 .v2-next { align-self: flex-end; width: auto; min-width: 72px; padding: 7px 18px; border: 0; border-radius: 24px; background: #02c39a; color: white; font-size: 14px; font-weight: 600; }
 .v2-insertion-panel { display: flex; flex-direction: column; gap: 14px; }
 .editor-v2 .v2-insertion-panel h2 { margin: 4px 0 0; text-transform: none; letter-spacing: 0; color: var(--v2-ink); font-size: 16px; }
@@ -527,7 +521,6 @@
   }
 }
 .editor-v2 .v2-toolbar.v2-shape-toolbar .v2-toolbar-secondary { display: inline-flex; }
-.editor-v2 .v2-ribbon-shape { width: auto; padding: 0; border: 0; background: transparent; }
 .editor-v2 .v2-credit-chip {
   display: inline-flex;
   align-items: center;

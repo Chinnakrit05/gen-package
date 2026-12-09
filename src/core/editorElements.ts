@@ -23,21 +23,24 @@ export function makeLibraryShape(dieline: Dieline, kind: 'heart' | 'cross' | 'ar
     }), true)
     return path ? { ...path, fill: '#00a896', stroke: 'none', strokeW: 0 } : null
   }
-  const points = kind === 'cross'
-      ? [[.35, 0], [.65, 0], [.65, .35], [1, .35], [1, .65], [.65, .65], [.65, 1], [.35, 1], [.35, .65], [0, .65], [0, .35], [.35, .35]]
-      : kind === 'arrow'
-        ? [[.5, 0], [1, .5], [.68, .5], [.68, 1], [.32, 1], [.32, .5], [0, .5]]
-        : [[0, .25], [.2, .25], [.2, .15], [.8, .15], [.8, .25], [1, .25], [.9, .5], [1, .75],
-          [.8, .75], [.8, .85], [.2, .85], [.2, .75], [0, .75], [.1, .5]]
+  const points = LIBRARY_POLYGONS[kind]
   const path = makePathEl(points.map(([x, y]) => ({ x: box.x + x * box.w, y: box.y + y * box.h })) as RawAnchor[], true)
   return path ? { ...path, fill: '#00a896', stroke: 'none', strokeW: 0 } : null
+}
+
+// จุดของรูปทรงในกรอบหน่วย [0,1]² — ใช้ทั้งตอนสร้างชิ้นและไอคอนในคลังองค์ประกอบ (หน้าตาตรงกับชิ้นที่ได้)
+export const LIBRARY_POLYGONS: Record<'cross' | 'arrow' | 'ribbon', [number, number][]> = {
+  cross: [[.35, 0], [.65, 0], [.65, .35], [1, .35], [1, .65], [.65, .65], [.65, 1], [.35, 1], [.35, .65], [0, .65], [0, .35], [.35, .35]],
+  arrow: [[.5, 0], [1, .5], [.68, .5], [.68, 1], [.32, 1], [.32, .5], [0, .5]],
+  ribbon: [[0, .25], [.2, .25], [.2, .15], [.8, .15], [.8, .25], [1, .25], [.9, .5], [1, .75],
+    [.8, .75], [.8, .85], [.2, .85], [.2, .75], [0, .75], [.1, .5]],
 }
 
 // หัวใจ = เส้นโค้งเบซิเยร์ 10 จุดบนเส้นโค้งหัวใจพาราเมตริก (x = 16 sin³a, y = 13cos a − 5cos 2a − 2cos 3a − cos 4a)
 // แขนจับ = อนุพันธ์ × ช่วงพารามิเตอร์/3 (Hermite → เบซิเยร์) — คลาดจากเส้นจริง ≤ 0.7% ของขนาด
 // เดิมเป็นเส้นตรง 64 ช่วง ขยายใหญ่แล้วเห็นเป็นเหลี่ยม (ผู้ใช้แจ้ง 7 ธ.ค. 2026); จุดที่ 52° = ยอดพู (บนสุด) ให้กรอบชิ้นพอดีเส้นโค้ง
 const HEART_PARAMS = [0, 25, 52, 90, 135, 180, 225, 270, 308, 335]
-function heartAnchors() {
+export function heartAnchors() {
   const X = (a: number) => (16 * Math.sin(a) ** 3 + 16) / 32
   const Y = (a: number) => (13 - (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))) / 30
   const dX = (a: number) => (48 * Math.sin(a) ** 2 * Math.cos(a)) / 32
