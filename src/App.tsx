@@ -8868,9 +8868,6 @@ export default function App({
             { id: 'svg', badge: 'SVG', name: t('ไฟล์ไดไลน์', 'Dieline file'), desc: t('ไฟล์เวกเตอร์ แก้เส้นตัดและเส้นพับได้ในโปรแกรมออกแบบ', 'Vector file — edit cut and crease lines in design apps'), lock: proLock, run: () => void gatedDownload(downloadSVG, 'svg') },
             { id: 'ai', badge: 'AI', name: t('ไฟล์ต้นฉบับ', 'Source file'), desc: t('ไฟล์ Illustrator แก้ Artwork และเลเยอร์การผลิตได้', 'Illustrator file — edit artwork and production layers'), lock: proLock, run: () => void gatedDownload(downloadAI, 'ai') },
           ]
-          const mm = exportSheetMm()
-          const artDpi = exportArtDpi()
-          const px = mm ? exportPixels(artDpi, mm.w, mm.h) : null
           return <ExportModal
             preview={viewer3D}
             name={activeName}
@@ -8887,17 +8884,7 @@ export default function App({
                   <span className="export-dpi-unit">DPI</span>
                 </span>
               </label>
-              {px && <p className="hint">
-                {t(`ลายใน PDF / AI ≈ ${px.w.toLocaleString()} × ${px.h.toLocaleString()} px`, `PDF / AI artwork ≈ ${px.w.toLocaleString()} × ${px.h.toLocaleString()} px`)}
-                {artDpi < exportDpiPref && <> · <b>{t(`แผ่นนี้ส่งออกได้สูงสุด ${artDpi} dpi`, `This sheet exports at most ${artDpi} dpi`)}</b></>}
-                {artDpi < 150 && <> · {t('ต่ำกว่า 150 dpi งานพิมพ์อาจไม่คม (แนะนำ 300)', 'Below 150 dpi print may look soft (300 recommended)')}</>}
-                {artDpi > 300 && <> · {t('ไฟล์ใหญ่และสร้างช้ากว่า 300 dpi', 'Larger file, slower to build than 300 dpi')}</>}
-              </p>}
-              <p className="hint">
-                {t(`ขนาดแผ่น ${Math.ceil(dieline.width)} × ${Math.ceil(dieline.height)} มม. · สเกลจริง 1:1 · ตัวเลขบนแบบรวมเผื่อความหนา ${mat.thickness} มม.แล้ว`, `Sheet ${Math.ceil(dieline.width)} × ${Math.ceil(dieline.height)} mm · true 1:1 scale · numbers include the ${mat.thickness} mm material allowance`)}
-              </p>
             </div>}
-            formatNote={isBanner ? <p className="hint">{t(`ขนาดภาพ ${bannerPx(dieline.width)} × ${bannerPx(dieline.height)} px พอดีกับขนาดแบนเนอร์`, `Image size ${bannerPx(dieline.width)} × ${bannerPx(dieline.height)} px, exactly the banner size`)}</p> : undefined}
             showDims={showDims}
             onShowDims={isBanner ? undefined : setShowDims}
             showBleed={showGuides}
@@ -8915,44 +8902,7 @@ export default function App({
               perSheet: imposition?.count ?? 0,
               sheetsNeeded: imposition && imposition.count > 0 ? sheetsNeeded(qty, imposition.count) : 0,
             }}
-            warnings={(() => {
-              // ข้อความเตือน/ข้อมูลเฉพาะงาน (ย้ายจากแผงส่งออกเดิม — ผู้ใช้ขอ 11 ธ.ค. 2026): ขึ้นเฉพาะงานที่เกี่ยวข้อง
-              const fins = finishGroups(decos)
-              const small = finishSmallText(decos)
-              const items = <>
-                {isSticker && <StickerIssues issues={stickerIssues} />}
-                {kind === 'pouch' && zipIssues.length > 0 && <StickerIssues issues={zipIssues} />}
-                {imgDpi.low.length > 0 && (
-                  <div className="lowres-warn" role="alert">
-                    <b>{t(`⚠ รูปความละเอียดต่ำ ${imgDpi.low.length} ชิ้น`, `⚠ ${imgDpi.low.length} low-resolution image(s)`)}</b> {t(`— พิมพ์ออกมาอาจแตก/เบลอ (แนะนำ ≥ ${GOOD_DPI} dpi)`, `— may print pixelated/blurry (≥ ${GOOD_DPI} dpi recommended)`)}
-                    <ul>{imgDpi.low.map((l) => <li key={l.id}>{l.label}: {l.dpi} dpi → {t(`ใช้รูปกว้าง ≥ ${l.wantPx} px หรือย่อรูปลง`, `use an image ≥ ${l.wantPx} px wide or make it smaller`)}</li>)}</ul>
-                  </div>
-                )}
-                {fins.length > 0 && (
-                  <div className="finish-summary">
-                    <b>{t('งานพิมพ์พิเศษในไฟล์ PDF / AI / SVG', 'Print finishes in the PDF / AI / SVG files')}</b>
-                    <ul>{fins.map((g) => <li key={g.def.id}><span className="finish-swatch" style={{ background: g.def.display }} aria-hidden="true" />{t(g.def.nameTh, g.def.nameEn)} · {g.items.length} {t('ชิ้น', 'item(s)')} → {t('เลเยอร์/สี spot', 'layer/spot')} <code>{g.def.spot}</code></li>)}</ul>
-                    <span className="hint">{t('เพลตทึบ 100% ตั้ง overprint · ฟอยล์ไม่อยู่ในภาพลาย CMYK · DXF มีแต่เส้นตัด/พับ', 'Plates are 100% solid, set to overprint · foil is left out of the CMYK artwork · DXF has cut/crease only')}</span>
-                    {small.length > 0 && <span className="finish-small">
-                      {t(`⚠ ข้อความเล็กเกินสำหรับงานพิเศษ ${small.length} ชิ้น: `, `⚠ ${small.length} text item(s) too small for their finish: `)}
-                      {small.map((d) => `${decoLabel(d, lang)} (${Math.round((d as TextEl).size * 10) / 10} / ≥${FINISH_MIN_TEXT_MM[d.finish as FinishKind]} ${t('มม.', 'mm')})`).join(', ')}
-                    </span>}
-                  </div>
-                )}
-                {isSticker && mat.underbase && <p className="hint">{t(
-                  `PDF/SVG มีเลเยอร์ "${WHITE_SPOT}" (หมึกขาวรอง) ให้อัตโนมัติ — ${fillColor || fillImage ? 'เต็มรูปทรงดวง เพราะมีสีพื้น' : 'ตามรูปทรงลาย เว้นรูในตัวอักษรให้ใส'}; PDF ใช้สี spot ชื่อ ${WHITE_SPOT}`,
-                  `PDF/SVG include a "${WHITE_SPOT}" layer (white underbase) automatically — ${fillColor || fillImage ? 'covering the whole sticker because of the background colour' : 'following the artwork, leaving letter counters clear'}; the PDF uses a spot colour named ${WHITE_SPOT}`)}</p>}
-                {isSticker && mat.clear && !mat.underbase && <p className="hint">{t('ฟิล์มใสไม่มีหมึกขาว — ส่วนที่เป็นสีขาวในงานจะใส และสีอ่อนจะจาง (ดูตัวอย่างได้ในมุมมอง 3D)', 'Clear film without white ink — white areas print transparent and light colours fade (see the 3D view)')}</p>}
-                {sheetOut && <p className="hint">{t(
-                  `ไฟล์ที่ดาวน์โหลดเป็นแผ่น ${sheetOut.layout.sheet.nameTh} (${sheetOut.layout.sheet.w}×${sheetOut.layout.sheet.h} มม.) เรียง ${sheetOut.layout.count} ดวง`,
-                  `Downloads contain the whole ${sheetOut.layout.sheet.nameTh} sheet (${sheetOut.layout.sheet.w}×${sheetOut.layout.sheet.h} mm) with ${sheetOut.layout.count} stickers`)}</p>}
-              </>
-              const any = (isSticker && (stickerIssues.length > 0 || !!mat.underbase || !!mat.clear)) || (kind === 'pouch' && zipIssues.length > 0) || imgDpi.low.length > 0 || fins.length > 0 || !!sheetOut
-              return <>
-                {exportOffline && <p className="hint export-offline" role="status">{exportOfflineMessage}</p>}
-                {any && <section className="v2x-notes" aria-label={t('ข้อควรทราบก่อนส่งออก', 'Before you export')}>{items}</section>}
-              </>
-            })()}
+            warnings={exportOffline ? <p className="hint export-offline" role="status">{exportOfflineMessage}</p> : undefined}
           />
         })()}
       </div>

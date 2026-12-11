@@ -37,7 +37,7 @@
 .v2x-overlay .v2x-close { display: grid; place-items: center; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: inherit; cursor: pointer; }
 .v2x-overlay .v2x-close:hover { background: #eef4f5; }
 .v2x-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 6px 24px 16px; }
-.v2x-body > * { flex-shrink: 0; } /* พื้นที่เลื่อน: ห้ามบีบแถวที่สูงตามเนื้อหา (แถว DPI ที่มีบรรทัดอธิบาย) */
+.v2x-body > * { flex-shrink: 0; } /* พื้นที่เลื่อน: ห้ามบีบแถวให้เตี้ยกว่าเนื้อหา (เนื้อหาล้นทับแถวอื่น) */
 .v2x-body h3 { margin: 0; font-size: 15px; font-weight: 700; }
 .v2x-sep { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid #e3eaec; }
 
@@ -60,7 +60,6 @@
 
 /* แถว DPI ใช้ตัวเดิมของ App (.export-dpi) */
 .v2x-row .export-dpi { width: 100%; margin: 0; }
-.v2x-row:has(.export-dpi) { align-items: flex-start; }
 
 /* ดรอปดาวน์ */
 .v2x-dd { position: relative; }
@@ -122,9 +121,3 @@
 .v2x-overlay .v2x-link { width: auto; min-height: 0; padding: 4px 10px; border: 1px solid #cfdcdf; border-radius: 99px; background: transparent; box-shadow: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .v2x-overlay .v2x-link:hover { background: #eef4f5; }
 
-/* ข้อควรทราบก่อนส่งออก (คำเตือน/ข้อมูลเฉพาะงาน — ขึ้นเฉพาะงานที่เกี่ยวข้อง) */
-.v2x-notes { display: flex; flex-direction: column; gap: 10px; font-size: 12px; line-height: 1.45; } /* กล่องย่อย (คำเตือน/สรุปงานพิเศษ) มีพื้นของตัวเองอยู่แล้ว */
-.v2x-notes :is(.lowres-warn, .finish-summary) { margin: 0; }
-.v2x-notes ul { margin: 4px 0 0; padding-left: 18px; }
-.v2x-notes .hint { margin: 0; }
-.v2x-field .hint, .v2x-row .export-dpi .hint { margin: 4px 0 0; font-size: 12px; }

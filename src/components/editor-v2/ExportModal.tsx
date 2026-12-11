@@ -20,14 +20,13 @@ type Unit = 'mm' | 'cm' | 'in'
 const UNIT_MM: Record<Unit, number> = { mm: 1, cm: 10, in: 25.4 }
 
 export function ExportModal({
-  preview, name, onRename, formats, defaultFormat, formatNote, dpi, showDims, onShowDims, showBleed, onShowBleed, production, warnings, backup, disabled, onClose,
+  preview, name, onRename, formats, defaultFormat, dpi, showDims, onShowDims, showBleed, onShowBleed, production, warnings, backup, disabled, onClose,
 }: {
   preview: ReactNode
   name: string
   onRename(name: string): void
   formats: ExportFormatOption[]
   defaultFormat: string
-  formatNote?: ReactNode // ข้อความใต้ประเภทไฟล์ (เช่น ขนาดภาพแบนเนอร์)
   dpi?: ReactNode // แถว DPI (ช่องกรอกของ App)
   showDims?: boolean
   onShowDims?(v: boolean): void
@@ -111,7 +110,6 @@ export function ExportModal({
                   node: <span className="v2x-fmt"><b className="v2x-badge">{f.badge}</b><span><strong>{f.name}</strong><small>{f.desc}</small></span>{f.recommended && <em className="v2x-pill">{t('แนะนำ', 'Recommended')}</em>}</span>,
                 }))}
                 onPick={setFormatId} />
-              {formatNote}
             </div>
 
             {dpi && <div className="v2x-row">{dpi}</div>}
