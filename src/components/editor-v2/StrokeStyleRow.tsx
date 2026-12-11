@@ -7,8 +7,8 @@ export type StrokeStyleId = 'none' | 'solid' | 'dash' | 'short' | 'dot'
 // ไอคอนเส้นตัวอย่าง (viewBox 24) — ช่วงประคำนวณให้จบพอดีปลายทั้งสองข้าง
 const LINE: Record<Exclude<StrokeStyleId, 'none'>, { dash?: string; cap: 'round' | 'butt'; x1: number; x2: number }> = {
   solid: { cap: 'round', x1: 3, x2: 21 },
-  dash: { dash: '5 2.5', cap: 'butt', x1: 2, x2: 22 },
-  short: { dash: '3.5 2', cap: 'butt', x1: 2, x2: 22 },
+  dash: { dash: '4.53 3.21', cap: 'butt', x1: 2, x2: 22 }, // 3 ขีด สัดส่วน 24:17 เท่าเส้นจริง (dashNums)
+  short: { dash: '2.06 0.93', cap: 'butt', x1: 2, x2: 22 }, // 7 ขีด สัดส่วน 11:5
   dot: { dash: '0 3.6', cap: 'round', x1: 3, x2: 21 },
 }
 

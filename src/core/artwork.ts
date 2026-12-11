@@ -2011,10 +2011,10 @@ export function dashNums(dash: StrokeDash | undefined, strokeW: number): number[
   if (!dash || !(strokeW > 0)) return null
   // จุด: ระยะศูนย์กลาง 1.5 เท่าของเส้นผ่านศูนย์กลางจุด (เดิม 2 เท่า — ถี่ขึ้นตามที่ผู้ใช้ขอ 8 ธ.ค. 2026)
   if (dash === 'dot') return [0, r3(Math.max(0.6, strokeW * 1.5))]
-  // ถี่ขึ้นตามที่ผู้ใช้ขอ 8 ธ.ค. 2026 (เดิม ประยาว 2.5w ช่อง 0.7 เท่า / ประสั้น 1.2w ช่อง 1.2w)
-  if (dash === 'short') return [r3(Math.max(0.6, strokeW)), r3(Math.max(0.4, strokeW * 0.8))]
-  const d = Math.max(1.2, strokeW * 2)
-  return [r3(d), r3(d * 0.5)]
+  // สัดส่วนตามภาพอ้างอิงของผู้ใช้ (11 ธ.ค. 2026; วัดจากภาพ เส้นหนา 4 px): ประยาว ขีด 6w ช่อง 4.25w (24:17) ·
+  // ประสั้น ขีด 2.75w ช่อง 1.25w (11:5) — w = ความหนาเส้น (เส้นบางมากมีขั้นต่ำกันประเล็กจนมองเป็นเส้นทึบ)
+  if (dash === 'short') return [r3(Math.max(0.55, strokeW * 2.75)), r3(Math.max(0.25, strokeW * 1.25))]
+  return [r3(Math.max(1.2, strokeW * 6)), r3(Math.max(0.85, strokeW * 4.25))]
 }
 export const dashArray = (dash: StrokeDash | undefined, strokeW: number) => dashNums(dash, strokeW)?.join(' ')
 // attribute SVG ของเส้นประ (+ ปลายมนเมื่อเป็นจุด) — ว่างเมื่อเส้นทึบ
