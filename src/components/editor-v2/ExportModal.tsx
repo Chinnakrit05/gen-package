@@ -80,12 +80,16 @@ export function ExportModal({
   const closeRef = useRef<HTMLButtonElement>(null)
   const format = formats.find((f) => f.id === formatId) ?? formats[0]
 
+  // onClose จาก App เป็นฟังก์ชันใหม่ทุก render — เก็บใน ref; โฟกัสปุ่มปิดครั้งเดียวตอนเปิด
+  // (เดิมผูก effect กับ onClose → ทุกครั้งที่พิมพ์ในช่อง โฟกัสเด้งไปปุ่ม ✕ ตัวถัดไปหาย และ Enter = กดปิด — ผู้ใช้แจ้ง 11 ธ.ค. 2026)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  useEffect(() => { closeRef.current?.focus() }, [])
   useEffect(() => {
-    closeRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onCloseRef.current() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [])
 
   const commitName = () => {
     if (draftName === null) return
@@ -95,8 +99,7 @@ export function ExportModal({
   }
   const num = (v: number, set: (n: number) => void, label: string, unitLabel: string, opts: { min: number; max: number; step?: number }) => (
     <span className="v2x-num">
-      <input type="number" min={opts.min} max={opts.max} step={opts.step ?? 1} value={v} aria-label={label} disabled={disabled}
-        onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) set(Math.min(opts.max, Math.max(opts.min, n))) }} />
+      <NumInput value={v} onCommit={set} label={label} disabled={disabled} {...opts} />
       <span>{unitLabel}</span>
     </span>
   )
@@ -203,6 +206,33 @@ export function ExportModal({
         </div>
       )}
     </div>
+  )
+}
+
+// ช่องตัวเลข: พิมพ์อิสระ (ลบจนว่าง/พิมพ์ค่าระหว่างทางได้) แล้วค่อยตรวจช่วงตอน Enter/ออกจากช่อง · Esc คืนค่าเดิม
+// · ลูกศรขึ้น-ลง ทีละ step (Shift ×10) — เดิมบีบค่าทุกตัวอักษร พิมพ์ 300 ในช่องต่ำสุด 50 ไม่ได้
+function NumInput({ value, onCommit, label, disabled, min, max, step = 1 }: { value: number; onCommit(n: number): void; label: string; disabled?: boolean; min: number; max: number; step?: number }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const clampN = (n: number) => Math.min(max, Math.max(min, n))
+  const commit = () => {
+    if (draft === null) return
+    const n = Number(draft.replace(',', '.'))
+    setDraft(null)
+    if (draft.trim() !== '' && Number.isFinite(n)) onCommit(clampN(n))
+  }
+  return (
+    <input type="text" inputMode="decimal" value={draft ?? String(value)} aria-label={label} disabled={disabled}
+      onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commit() }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(null) }
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault()
+          const base = draft !== null && Number.isFinite(Number(draft)) && draft.trim() !== '' ? Number(draft) : value
+          setDraft(null)
+          onCommit(clampN(Math.round((base + (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : 1)) * 100) / 100))
+        }
+      }} />
   )
 }
 
