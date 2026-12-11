@@ -479,7 +479,8 @@ export function CopilotDrawer({
               )}
             </div>
           )}
-          {artworkOn && (
+          {/* ชิปสไตล์โผล่เมื่อเริ่มพิมพ์คำสั่ง (เลื่อนขึ้นจากด้านล่าง+จาง) — ช่องว่างไม่มีชิป (ผู้ใช้ขอ 11 ธ.ค. 2026) */}
+          {artworkOn && text.trim() !== '' && (
             <div className="cpp-chips">
               {STYLE_CHIPS.map(([th, en]) => {
                 const label = t(th, en)
