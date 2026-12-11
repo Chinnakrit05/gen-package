@@ -430,13 +430,8 @@ export function CopilotDrawer({
               <p>{t('ต้องการให้ช่วยอย่างไรครับ ?', 'How can I help?')}</p>
             </div>
           )}
-          {jobReady && job ? (empty ? (
-            <button type="button" className="cpp-example" disabled={!!busy}
-              title={t('ใช้ตัวอย่างนี้เป็นคำสั่ง', 'Use this example as the prompt')}
-              onClick={() => { setText(copilotExample(job.kind, t)); textRef.current?.focus() }}>
-              {copilotExample(job.kind, t)}
-            </button>
-          ) : messageNodes) : empty ? (
+          {/* ตัวอย่างคำสั่งต่อชนิดงานย้ายไปเป็น placeholder ของช่องพิมพ์ "เช่น …" (ผู้ใช้ขอ 11 ธ.ค. 2026; เดิมเป็นการ์ดในบทสนทนา) */}
+          {jobReady && job ? (empty ? null : messageNodes) : empty ? (
             <div className="cpp-empty">
               <h2>{t('เริ่มออกแบบแพคเกจของคุณได้ง่าย ๆ ที่นี่', 'Start designing your package right here')}</h2>
               <div className="cpp-modes" role="radiogroup" aria-label={t('โหมด AI', 'AI mode')}>
@@ -528,9 +523,13 @@ export function CopilotDrawer({
           <div className="cpp-box">
             <label htmlFor="copilot-text" className="sr-only">{t('ข้อความถึง Copilot', 'Message to Copilot')}</label>
             <textarea id="copilot-text" ref={textRef} rows={3} value={text} disabled={!!busy}
-              placeholder={t('เช่น ขวดครีมสไตล์เรียบง่าย โทนสีน้ำตาล…', 'e.g. a simple cream bottle in brown tones…')}
+              placeholder={jobReady && job ? t(`เช่น ${copilotExample(job.kind, t)}`, `e.g. ${copilotExample(job.kind, t)}`) : t('เช่น ขวดครีมสไตล์เรียบง่าย โทนสีน้ำตาล…', 'e.g. a simple cream bottle in brown tones…')}
               onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) acceptJob() }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text) } }} />
+              onKeyDown={(e) => {
+                // Tab ตอนช่องว่าง = ใช้ตัวอย่างใน placeholder เป็นคำสั่ง
+                if (e.key === 'Tab' && !e.shiftKey && !text && jobReady && job) { e.preventDefault(); setText(copilotExample(job.kind, t)); acceptJob(); return }
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text) }
+              }} />
             <div className="cpp-box-tools">
               <input ref={refInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden aria-label={t('แนบรูปอ้างอิง', 'Attach reference images')} onChange={(e) => void pickRefs(e.target.files)} />
               <input ref={logoInput} type="file" accept={artwork?.prepareImages ? 'image/png,image/jpeg' : 'image/png,image/jpeg,image/svg+xml,.svg'} hidden aria-label={t('แนบโลโก้', 'Attach logo')} onChange={(e) => void pickLogo(e.target.files?.[0])} />

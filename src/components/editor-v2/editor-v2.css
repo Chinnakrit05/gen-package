@@ -644,9 +644,6 @@
 .copilot-panel .cpp-greet { padding: 4px 4px 0; color: var(--v2-ink); font-size: 14px; line-height: 1.6; }
 .copilot-panel .cpp-greet p { margin: 0; }
 .copilot-panel .cpp-greet strong { font-weight: 800; }
-.editor-v2 .copilot-panel .cpp-example { display: block; width: 100%; margin-top: 18px; padding: 12px 14px; border: 0; border-radius: 12px; background: #f0f3f4; box-shadow: none; color: #00a896; font-size: 14px; line-height: 1.55; text-align: left; cursor: pointer; }
-.editor-v2 .copilot-panel .cpp-example:hover:not(:disabled) { background: #e7f4f7; }
-[data-theme='dark'] .editor-v2 .copilot-panel .cpp-example { background: #29424a; color: #4fd6c3; }
 /* แผงสไตล์ตัวอักษร / ปรับแต่งการพิมพ์ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) */
 .v2-text-style { display: flex; flex-direction: column; gap: 12px; }
 .v2-text-style .v2-cp-head { margin: 2px 0 0; }
