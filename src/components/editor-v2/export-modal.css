@@ -54,8 +54,12 @@
 .v2x-num input::-webkit-inner-spin-button, .v2x-num input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .v2x-wh { justify-content: flex-start; }
 .v2x-wh > span:nth-child(3) { margin-left: auto; }
-.v2x-overlay .v2x-unit { flex: none; width: auto; height: 30px; min-height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: #f1f4f5; color: inherit; font: inherit; font-size: 13px; }
-.v2x-custom { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: #f7f9fa; }
+.v2x-custom { display: flex; flex-direction: column; gap: 8px; }
+.v2x-wh .v2x-num input { width: 84px; text-align: center; }
+/* ดรอปดาวน์หน่วย: ข้อความ+ลูกศร ไม่มีพื้น การ์ดรายการแคบชิดขวา */
+.v2x-overlay .v2x-dd.compact .v2x-dd-btn { width: auto; height: 30px; min-height: 30px; gap: 8px; padding: 0 4px; background: transparent; font-size: 14px; }
+.v2x-dd.compact .v2x-dd-list { left: auto; right: 0; width: 96px; padding: 4px 0; }
+.v2x-overlay .v2x-dd.compact .v2x-dd-list button { padding: 10px 0; text-align: center; font-size: 15px; }
 .v2x-mat > span:last-child { color: #6f8b90; text-align: end; }
 
 /* แถว DPI ใช้ตัวเดิมของ App (.export-dpi) */
@@ -112,11 +116,12 @@
 [data-theme='dark'] .v2x-modal { background: #203840; color: #e1f1f2; }
 [data-theme='dark'] .v2x-preview { background: #15282f; }
 [data-theme='dark'] .v2x-side { border-color: #ffffff1a; }
-[data-theme='dark'] .v2x-overlay :is(.v2x-in, .v2x-num input, .v2x-unit, .v2x-dd-btn) { background: #ffffff12; }
+[data-theme='dark'] .v2x-overlay :is(.v2x-in, .v2x-num input, .v2x-dd-btn) { background: #ffffff12; }
 [data-theme='dark'] .v2x-dd-list { background: #203840; box-shadow: 0 10px 30px #0008; }
 [data-theme='dark'] .v2x-overlay :is(.v2x-dd-list li[aria-selected='true'] button, .v2x-dd-list button:hover, .v2x-close:hover) { background: #ffffff14; }
 [data-theme='dark'] :is(.v2x-field > span:first-child, .v2x-row > span:first-child, .v2x-num > span, .v2x-fmt small, .v2x-sim dt, .v2x-mat > span:last-child) { color: #9fb8bd; }
-[data-theme='dark'] :is(.v2x-sim, .v2x-custom) { background: #ffffff0d; }
+[data-theme='dark'] .v2x-sim { background: #ffffff0d; }
+[data-theme='dark'] .v2x-overlay .v2x-dd.compact .v2x-dd-btn { background: transparent; }
 [data-theme='dark'] .v2x-sep { border-color: #ffffff1a; }
 .v2x-overlay .v2x-link { width: auto; min-height: 0; padding: 4px 10px; border: 1px solid #cfdcdf; border-radius: 99px; background: transparent; box-shadow: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .v2x-overlay .v2x-link:hover { background: #eef4f5; }

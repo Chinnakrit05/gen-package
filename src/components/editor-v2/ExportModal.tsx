@@ -133,7 +133,7 @@ export function ExportModal({
               <div className="v2x-field">
                 <span>{t('ขนาดแผ่นพิมพ์', 'Press sheet size')}</span>
                 <Dropdown label={t('ขนาดแผ่นพิมพ์', 'Press sheet size')} disabled={disabled}
-                  current={production.sheetId === 'custom' ? t('กำหนดขนาดเอง', 'Custom size') : production.sheets.find((s) => s.id === production.sheetId)?.label}
+                  current={production.sheetId === 'custom' ? `${toUnit(production.custom.w)} x ${toUnit(production.custom.h)} ${unitLabel(unit)}` : production.sheets.find((s) => s.id === production.sheetId)?.label}
                   options={[
                     ...production.sheets.map((s) => ({ id: s.id, selected: s.id === production.sheetId, node: <span className="v2x-sheet">{s.label}{s.recommended && <em className="v2x-pill">{t('แนะนำ', 'Recommended')}</em>}</span> })),
                     { id: 'custom', selected: production.sheetId === 'custom', node: <span className="v2x-sheet">{t('กำหนดขนาดเอง', 'Custom size')}<Plus size={18} aria-hidden="true" /></span> },
@@ -143,9 +143,9 @@ export function ExportModal({
               {production.sheetId === 'custom' && <div className="v2x-custom">
                 <div className="v2x-row">
                   <span>{t('กำหนดขนาดเอง', 'Custom size')}</span>
-                  <select className="v2x-unit" value={unit} aria-label={t('หน่วย', 'Unit')} onChange={(e) => setUnit(e.target.value as Unit)}>
-                    {(['mm', 'cm', 'in'] as Unit[]).map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
-                  </select>
+                  <Dropdown compact label={t('หน่วย', 'Unit')} disabled={disabled} current={unitLabel(unit)}
+                    options={(['mm', 'cm', 'in'] as Unit[]).map((u) => ({ id: u, selected: u === unit, node: unitLabel(u) }))}
+                    onPick={(u) => setUnit(u as Unit)} />
                 </div>
                 <div className="v2x-row v2x-wh">
                   <span>{t('กว้าง', 'Width')}</span>
@@ -188,7 +188,8 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
 }
 
 // ดรอปดาวน์แบบการ์ดลอย (ปุ่มเต็มกว้าง + รายการ) — ปิดเมื่อคลิกนอก/Esc
-function Dropdown({ label, current, options, onPick, disabled }: {
+function Dropdown({ label, current, options, onPick, disabled, compact }: {
+  compact?: boolean // แบบข้อความ+ลูกศร ไม่มีพื้น การ์ดรายการแคบชิดขวา (หน่วยขนาดแผ่น)
   label: string
   current: ReactNode
   options: { id: string; selected: boolean; node: ReactNode }[]
@@ -206,7 +207,7 @@ function Dropdown({ label, current, options, onPick, disabled }: {
     return () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('keydown', onKey, true) }
   }, [open])
   return (
-    <div className="v2x-dd" ref={wrap}>
+    <div className={`v2x-dd${compact ? ' compact' : ''}`} ref={wrap}>
       <button type="button" className="v2x-dd-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={label} disabled={disabled} onClick={() => setOpen((v) => !v)}>
         <span>{current}</span><ChevronDown size={18} aria-hidden="true" />
       </button>
