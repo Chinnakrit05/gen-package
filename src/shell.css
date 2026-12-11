@@ -122,8 +122,13 @@ h3,
   font-family: 'Prompt', 'Noto Sans Thai', sans-serif;
 }
 
+/* ไฮไลต์ข้อความที่เลือก — เดิมใช้ --accent-weak (ทึบ 10%) จางจนมองไม่เห็นบนช่องพื้นเทา ผู้ใช้นึกว่าลากเลือกไม่ได้ (11 ธ.ค. 2026) */
 ::selection {
-  background: var(--accent-weak);
+  background: rgba(2, 195, 154, 0.32);
+}
+
+[data-theme='dark'] ::selection {
+  background: rgba(92, 192, 207, 0.4);
 }
 
 * {
