@@ -202,7 +202,7 @@ import {
   type DesignVersion,
   type Project,
 } from './core/project'
-import { serializeProject, parseProjectFile, projectFileName } from './core/projectFile'
+import { serializeProject, parseProjectFile, projectFileName, safeFileBase } from './core/projectFile'
 import {
   THUMBNAIL_BATCH_MAX,
   type ProjectSummary,
@@ -3669,7 +3669,8 @@ export default function App({
     setUndoStack([...undoStack.slice(-49), previousEdit])
   }
 
-  const saveFile = (data: BlobPart, mime: string, ext: string, name = `${templateId}_${W}x${D}x${H}_${mat.id}`) => {
+  // ชื่อไฟล์ที่ดาวน์โหลด = ชื่องาน (แก้ได้ในหน้าส่งออก — ผู้ใช้แจ้ง 11 ธ.ค. 2026; เดิมใช้สเปก template_WxDxH_วัสดุ)
+  const saveFile = (data: BlobPart, mime: string, ext: string, name = safeFileBase(activeName, `${templateId}_${W}x${D}x${H}_${mat.id}`)) => {
     const blob = new Blob([data], { type: mime })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -3704,7 +3705,7 @@ export default function App({
     ctx.fillRect(0, 0, out.width, out.height)
     if (art) ctx.drawImage(art, 0, 0, out.width, out.height)
     const blob = await new Promise<Blob | null>((res) => out.toBlob(res, `image/${format}`, 0.92))
-    if (blob) saveFile(blob, `image/${format}`, format === 'png' ? 'png' : 'jpg', `banner_${out.width}x${out.height}`)
+    if (blob) saveFile(blob, `image/${format}`, format === 'png' ? 'png' : 'jpg', safeFileBase(activeName, `banner_${out.width}x${out.height}`))
   }
 
   // DXF คือไฟล์ที่โรงทำมีดไดคัทใช้จริง — มีแต่เลเยอร์ CUT/CREASE ไม่มีเส้นบอกขนาด

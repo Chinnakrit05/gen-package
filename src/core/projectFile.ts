@@ -41,9 +41,13 @@ interface ProjectFile {
 }
 
 // ชื่อไฟล์ปลอดภัยข้ามแพลตฟอร์ม — ตัดอักขระต้องห้ามของ Windows/POSIX ออก
+/** ชื่องานที่ปลอดภัยสำหรับเป็นชื่อไฟล์ (ตัดอักขระต้องห้ามของ Windows/macOS) — ไม่มีชื่อ = fallback */
+export function safeFileBase(name: string, fallback = 'งาน'): string {
+  return name.trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60) || fallback
+}
+
 export function projectFileName(name: string): string {
-  const safe = name.trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ').slice(0, 60) || 'งาน'
-  return `${safe}.genpkg.json`
+  return `${safeFileBase(name)}.genpkg.json`
 }
 
 export function serializeProject(p: Project): string {
