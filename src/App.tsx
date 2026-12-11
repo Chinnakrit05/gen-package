@@ -4310,6 +4310,11 @@ export default function App({
       const t = e.target as HTMLElement | null
       const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)
       const mod = e.ctrlKey || e.metaKey
+      // ช่องพิมพ์ข้อความ (ชื่องาน/ตัวเลข/textarea/แก้ข้อความบนแบบ) = undo/redo ของเบราว์เซอร์ในช่องนั้น ไม่ย้อนงานทั้งชิ้น
+      // (ผู้ใช้แจ้ง Ctrl+Z ในช่องชื่อชิ้นงานหน้าส่งออกไม่ทำงาน 11 ธ.ค. 2026); แถบเลื่อน/checkbox ยังใช้ undo ของงาน
+      const textEntry = !!t && (t.tagName === 'TEXTAREA' || t.isContentEditable
+        || (t.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes((t as HTMLInputElement).type)))
+      if (mod && textEntry && ['z', 'Z', 'y', 'Y'].includes(e.key)) return
       if (mod && (e.key === 'z' || e.key === 'Z')) {
         e.preventDefault()
         e.shiftKey ? redo() : undo()
