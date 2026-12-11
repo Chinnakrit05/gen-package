@@ -126,3 +126,22 @@
 .v2x-overlay .v2x-link { width: auto; min-height: 0; padding: 4px 10px; border: 1px solid #cfdcdf; border-radius: 99px; background: transparent; box-shadow: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .v2x-overlay .v2x-link:hover { background: #eef4f5; }
 
+
+/* toast ระหว่างส่งออก (ดีไซน์ผู้ใช้ 11 ธ.ค. 2026): กลางบน 213×45 พื้นเข้ม — กำลังโหลด + แถบเขียววิ่งซ้าย→ขวา วนซ้ำ (~1.5 วิ)
+   → สลับจางเป็น ✓ เสร็จสิ้น (วงกลมเขียว) ค้างแล้วจางหาย */
+.v2x-toast { position: fixed; top: 12px; left: 50%; z-index: 320; box-sizing: border-box; width: 213px; height: 45px; overflow: hidden; border-radius: 12px; background: #1f2224; color: #fff; box-shadow: 0 6px 20px #0003; transform: translateX(-50%); animation: v2x-toast-in .2s ease-out both; }
+.v2x-toast.out { animation: v2x-toast-out .25s ease-in both; }
+@keyframes v2x-toast-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+@keyframes v2x-toast-out { to { opacity: 0; transform: translate(-50%, -8px); } }
+.v2x-toast-label { position: absolute; inset: 0 14px; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; transition: opacity .18s ease; }
+.v2x-toast-label svg { color: #02c39a; flex: none; }
+.v2x-toast .v2x-toast-label.done, .v2x-toast:is(.done, .out) .v2x-toast-label.loading { opacity: 0; }
+.v2x-toast:is(.done, .out) .v2x-toast-label.done { opacity: 1; }
+.v2x-toast-bar { position: absolute; left: 14px; right: 14px; bottom: 7px; height: 2px; overflow: hidden; transition: opacity .18s ease; }
+.v2x-toast-bar::before { content: ''; position: absolute; top: 0; left: 0; width: 35%; height: 100%; border-radius: 2px; background: #02c39a; animation: v2x-toast-sweep 1.5s ease-in-out infinite; }
+.v2x-toast:is(.done, .out) .v2x-toast-bar { opacity: 0; }
+@keyframes v2x-toast-sweep { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) {
+  .v2x-toast, .v2x-toast.out { animation: none; }
+  .v2x-toast-bar::before { animation-duration: 3s; }
+}

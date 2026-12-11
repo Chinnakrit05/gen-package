@@ -3865,43 +3865,46 @@ export default function App({
   // ดาวน์โหลดไฟล์ผลิต (ใบสเปก/DXF/PDF/SVG) ผ่านด่านสิทธิ์: local → ทำทันที; cloud → authorizeExport ก่อนเสมอ
   // (server ตัดสิน; Pro ได้ license อัตโนมัติ) → ไม่มีสิทธิ์ (402 PAYMENT_REQUIRED) → เปิด paywall รายแบบ
   // แล้วทำต่อหลังชำระ/จำลองการชำระ; .genpkg.json (exportProject) ไม่ผ่านด่านนี้โดยเจตนา
-  const gatedDownload = async (run: () => void | Promise<void>, format?: ExportFormat) => {
+  // คืน true เมื่อสร้างไฟล์จริง (false = เปิด paywall/ไม่มีสิทธิ์/ออฟไลน์/ผิดพลาด) — toast ของหน้าส่งออกใช้บอกเสร็จสิ้น
+  const gatedDownload = async (run: () => void | Promise<void>, format?: ExportFormat): Promise<boolean> => {
     if (!cloud) {
       await run()
-      return
+      return true
     }
     // SVG/AI เฉพาะ Pro: รู้สิทธิ์แล้วว่าไม่ใช่ Pro → เปิดหน้าสมัคร Pro เลย (server ยังตรวจซ้ำด้านล่างเสมอ)
     if (isProOnlyExport(format) && entitlementsStatus === 'ready' && !isProPlan) {
       if (readOnly) window.alert(t('ไฟล์ SVG / AI ต้องใช้แพ็กเกจ Pro ของพื้นที่งาน', 'SVG / AI downloads require a Pro workspace'))
       else setPaywall({ kind: 'pro', after: run, proOnly: true })
-      return
+      return false
     }
     // ขอสิทธิ์จาก server ไม่ได้ขณะออฟไลน์ — ปุ่มถูก disable อยู่แล้ว กันกรณีหลุดออฟไลน์ระหว่างทาง (เช่น หลังชำระใน paywall)
     if (!cloud.online) {
       window.alert(exportOfflineMessage)
-      return
+      return false
     }
     try {
       await cloud.authorizeExport(activeId, format)
       await run()
+      return true
     } catch (e) {
       if (e instanceof ApiClientError && e.code === 'PRO_REQUIRED') {
         if (readOnly) window.alert(e.message)
         else setPaywall({ kind: 'pro', after: run, proOnly: true })
-        return
+        return false
       }
       if (e instanceof ApiClientError && e.code === 'PAYMENT_REQUIRED') {
         // สิทธิ์ฝั่ง client อาจค้าง (เช่น Pro หมดอายุระหว่างเปิดแท็บ) — เปิด paywall แล้ว effect โหลดสิทธิ์ใหม่
         // (ซิงก์ชิป/ลายน้ำ/ป้ายราคา/เปิดขายหรือยัง ข้างหลัง modal)
         if (readOnly) window.alert(t('พื้นที่งานนี้ยังไม่มีสิทธิ์ดาวน์โหลดไฟล์ผลิตของงานนี้', 'This workspace cannot download production files for this project yet'))
         else setPaywall({ kind: 'design', after: run })
-        return
+        return false
       }
       if (e instanceof ApiClientError && e.code === 'NETWORK_ERROR') {
         window.alert(t('เชื่อมต่อ server ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่', 'Cannot reach the server — check your connection and try again'))
-        return
+        return false
       }
       window.alert(e instanceof Error ? e.message : t('ขอสิทธิ์ดาวน์โหลดไม่สำเร็จ', 'Could not authorize the download'))
+      return false
     }
   }
 
@@ -8859,14 +8862,14 @@ export default function App({
         )}
         {isV2 && exportOpen && dieline && (() => {
           const formats: ExportFormatOption[] = isBanner ? [
-            { id: 'png', badge: 'PNG', name: t('ภาพสำหรับโพสต์', 'Image for posting'), desc: t('ไม่บีบอัด ตัวอักษร/กราฟิกคม', 'Lossless, crisp text and graphics'), recommended: true, lock: exportLock, run: () => void gatedDownload(() => downloadBannerImage('png')) },
-            { id: 'jpg', badge: 'JPG', name: t('ภาพขนาดไฟล์เล็ก', 'Smaller image file'), desc: t('ไฟล์เล็ก อัปโหลดเร็ว เหมาะกับภาพถ่าย', 'Small file, quick upload — best for photos'), lock: exportLock, run: () => void gatedDownload(() => downloadBannerImage('jpeg')) },
+            { id: 'png', badge: 'PNG', name: t('ภาพสำหรับโพสต์', 'Image for posting'), desc: t('ไม่บีบอัด ตัวอักษร/กราฟิกคม', 'Lossless, crisp text and graphics'), recommended: true, lock: exportLock, run: () => gatedDownload(() => downloadBannerImage('png')) },
+            { id: 'jpg', badge: 'JPG', name: t('ภาพขนาดไฟล์เล็ก', 'Smaller image file'), desc: t('ไฟล์เล็ก อัปโหลดเร็ว เหมาะกับภาพถ่าย', 'Small file, quick upload — best for photos'), lock: exportLock, run: () => gatedDownload(() => downloadBannerImage('jpeg')) },
           ] : [
-            { id: 'spec', badge: 'PDF', name: t('ใบสเปกขอราคา', 'Quote spec sheet'), desc: t('สรุปขนาด วัสดุ จำนวน และรายละเอียดงาน สำหรับประเมินราคา', 'Size, material, quantity and job details for a quote'), recommended: true, lock: exportLock, run: () => void gatedDownload(downloadSpecSheet) },
-            { id: 'pdf', badge: 'PDF', name: t('แบบพิมพ์ 1 : 1', 'Print-ready 1 : 1'), desc: t('แยกเลเยอร์เส้นตัดและเส้นพับ รองรับเครื่องตัดและไดคัท', 'Separate cut/crease layers, ready for cutters and die-cutting'), lock: exportLock, run: () => void gatedDownload(downloadPDF) },
-            { id: 'dxf', badge: 'DXF', name: t('ไฟล์ผลิต', 'Production file'), desc: t('แยกเลเยอร์เส้นตัดและเส้นพับ รองรับเครื่องตัดและไดคัท', 'Separate cut/crease layers, ready for cutters and die-cutting'), lock: exportLock, run: () => void gatedDownload(downloadDXF) },
-            { id: 'svg', badge: 'SVG', name: t('ไฟล์ไดไลน์', 'Dieline file'), desc: t('ไฟล์เวกเตอร์ แก้เส้นตัดและเส้นพับได้ในโปรแกรมออกแบบ', 'Vector file — edit cut and crease lines in design apps'), lock: proLock, run: () => void gatedDownload(downloadSVG, 'svg') },
-            { id: 'ai', badge: 'AI', name: t('ไฟล์ต้นฉบับ', 'Source file'), desc: t('ไฟล์ Illustrator แก้ Artwork และเลเยอร์การผลิตได้', 'Illustrator file — edit artwork and production layers'), lock: proLock, run: () => void gatedDownload(downloadAI, 'ai') },
+            { id: 'spec', badge: 'PDF', name: t('ใบสเปกขอราคา', 'Quote spec sheet'), desc: t('สรุปขนาด วัสดุ จำนวน และรายละเอียดงาน สำหรับประเมินราคา', 'Size, material, quantity and job details for a quote'), recommended: true, lock: exportLock, run: () => gatedDownload(downloadSpecSheet) },
+            { id: 'pdf', badge: 'PDF', name: t('แบบพิมพ์ 1 : 1', 'Print-ready 1 : 1'), desc: t('แยกเลเยอร์เส้นตัดและเส้นพับ รองรับเครื่องตัดและไดคัท', 'Separate cut/crease layers, ready for cutters and die-cutting'), lock: exportLock, run: () => gatedDownload(downloadPDF) },
+            { id: 'dxf', badge: 'DXF', name: t('ไฟล์ผลิต', 'Production file'), desc: t('แยกเลเยอร์เส้นตัดและเส้นพับ รองรับเครื่องตัดและไดคัท', 'Separate cut/crease layers, ready for cutters and die-cutting'), lock: exportLock, run: () => gatedDownload(downloadDXF) },
+            { id: 'svg', badge: 'SVG', name: t('ไฟล์ไดไลน์', 'Dieline file'), desc: t('ไฟล์เวกเตอร์ แก้เส้นตัดและเส้นพับได้ในโปรแกรมออกแบบ', 'Vector file — edit cut and crease lines in design apps'), lock: proLock, run: () => gatedDownload(downloadSVG, 'svg') },
+            { id: 'ai', badge: 'AI', name: t('ไฟล์ต้นฉบับ', 'Source file'), desc: t('ไฟล์ Illustrator แก้ Artwork และเลเยอร์การผลิตได้', 'Illustrator file — edit artwork and production layers'), lock: proLock, run: () => gatedDownload(downloadAI, 'ai') },
           ]
           return <ExportModal
             preview={viewer3D}

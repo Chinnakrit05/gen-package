@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Plus, Share, X } from 'lucide-react'
+import { ChevronDown, CircleCheck, Plus, Share, X } from 'lucide-react'
 import { useT } from '../../i18n'
 import './export-modal.css'
 
@@ -13,11 +13,12 @@ export interface ExportFormatOption {
   desc: string
   recommended?: boolean
   lock?: ReactNode // ป้ายราคา/Pro จาก App (cloud)
-  run(): void
+  run(): Promise<boolean> | void // true = สร้างไฟล์จริง (toast เสร็จสิ้น)
 }
 export interface SheetOption { id: string; label: string; recommended?: boolean }
 type Unit = 'mm' | 'cm' | 'in'
 const UNIT_MM: Record<Unit, number> = { mm: 1, cm: 10, in: 25.4 }
+const TOAST_MIN_LOADING_MS = 900
 
 export function ExportModal({
   preview, name, onRename, formats, defaultFormat, dpi, showDims, onShowDims, showBleed, onShowBleed, production, warnings, backup, disabled, onClose,
@@ -57,6 +58,25 @@ export function ExportModal({
   const [advanced, setAdvanced] = useState(false)
   const [unit, setUnit] = useState<Unit>('mm')
   const [draftName, setDraftName] = useState<string | null>(null)
+  // toast กลางบนระหว่างสร้างไฟล์ (ดีไซน์ผู้ใช้ 11 ธ.ค. 2026): กำลังโหลด (แถบเขียววิ่ง) → ✓ เสร็จสิ้น ค้าง ~1.2 วิ แล้วจางหาย
+  const [toast, setToast] = useState<'loading' | 'done' | 'out' | null>(null)
+  const toastTimers = useRef<number[]>([])
+  useEffect(() => () => toastTimers.current.forEach((id) => window.clearTimeout(id)), [])
+  const runExport = async () => {
+    if (toast === 'loading') return
+    toastTimers.current.forEach((id) => window.clearTimeout(id))
+    toastTimers.current = []
+    setToast('loading')
+    const started = performance.now()
+    let ok = false
+    try { ok = (await format.run()) !== false } catch { ok = false }
+    if (!ok) { setToast(null); return }
+    // ไฟล์ที่สร้างเร็ว (ใบสเปก/DXF) ยังเห็นแถบกำลังโหลดอย่างน้อย TOAST_MIN_LOADING_MS ก่อนขึ้นเสร็จสิ้น
+    const wait = TOAST_MIN_LOADING_MS - (performance.now() - started)
+    if (wait > 0) await new Promise((r) => { toastTimers.current.push(window.setTimeout(r, wait)) })
+    setToast('done')
+    toastTimers.current.push(window.setTimeout(() => setToast('out'), 1200), window.setTimeout(() => setToast(null), 1450))
+  }
   const closeRef = useRef<HTMLButtonElement>(null)
   const format = formats.find((f) => f.id === formatId) ?? formats[0]
 
@@ -168,12 +188,19 @@ export function ExportModal({
             {warnings}
           </div>
           <div className="v2x-foot">
-            <button type="button" className="v2x-go" disabled={disabled} onClick={() => format.run()}>
+            <button type="button" className="v2x-go" disabled={disabled || toast === 'loading'} onClick={() => void runExport()}>
               {t('ส่งออก', 'Export')} <Share size={18} aria-hidden="true" />{format.lock}
             </button>
           </div>
         </div>
       </div>
+      {toast && (
+        <div className={`v2x-toast ${toast}`} role="status" aria-live="polite">
+          <span className="v2x-toast-label loading">{t('กำลังโหลด', 'Loading')}</span>
+          <span className="v2x-toast-label done"><CircleCheck size={22} strokeWidth={1.6} aria-hidden="true" />{t('เสร็จสิ้น', 'Done')}</span>
+          <span className="v2x-toast-bar" aria-hidden="true" />
+        </div>
+      )}
     </div>
   )
 }
