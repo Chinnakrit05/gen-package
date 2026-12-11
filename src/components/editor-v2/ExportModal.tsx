@@ -127,6 +127,7 @@ export function ExportModal({
                 options={formats.map((f) => ({
                   id: f.id,
                   selected: f.id === format.id,
+                  className: f.desc.includes('\n') ? 'v2x-fmt-row two' : 'v2x-fmt-row', // คำอธิบายสองบรรทัด 306×71 · บรรทัดเดียว 306×56 (ดีไซน์ผู้ใช้ 11 ธ.ค. 2026)
                   node: <span className="v2x-fmt"><b className="v2x-badge">{f.badge}</b><span><strong>{f.name}</strong><small>{f.desc}</small></span>{f.recommended && <em className="v2x-pill">{t('แนะนำ', 'Recommended')}</em>}</span>,
                 }))}
                 onPick={setFormatId} />
@@ -219,7 +220,7 @@ function Dropdown({ label, current, options, onPick, disabled, compact }: {
   compact?: boolean // แบบข้อความ+ลูกศร ไม่มีพื้น การ์ดรายการแคบชิดขวา (หน่วยขนาดแผ่น)
   label: string
   current: ReactNode
-  options: { id: string; selected: boolean; node: ReactNode }[]
+  options: { id: string; selected: boolean; node: ReactNode; className?: string }[]
   onPick(id: string): void
   disabled?: boolean
 }) {
@@ -241,7 +242,7 @@ function Dropdown({ label, current, options, onPick, disabled, compact }: {
       {open && <ul className="v2x-dd-list" role="listbox" aria-label={label}>
         {options.map((o) => (
           <li key={o.id} role="option" aria-selected={o.selected}>
-            <button type="button" onClick={() => { onPick(o.id); setOpen(false) }}>{o.node}</button>
+            <button type="button" className={o.className} onClick={() => { onPick(o.id); setOpen(false) }}>{o.node}</button>
           </li>
         ))}
       </ul>}

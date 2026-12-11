@@ -8866,10 +8866,10 @@ export default function App({
             { id: 'png', badge: 'PNG', name: t('ภาพสำหรับโพสต์', 'Image for posting'), desc: t('ไม่บีบอัด ตัวอักษร/กราฟิกคม', 'Lossless, crisp text and graphics'), recommended: true, lock: exportLock, run: () => gatedDownload(() => downloadBannerImage('png')) },
             { id: 'jpg', badge: 'JPG', name: t('ภาพขนาดไฟล์เล็ก', 'Smaller image file'), desc: t('ไฟล์เล็ก อัปโหลดเร็ว เหมาะกับภาพถ่าย', 'Small file, quick upload — best for photos'), lock: exportLock, run: () => gatedDownload(() => downloadBannerImage('jpeg')) },
           ] : [
-            { id: 'spec', badge: 'PDF', name: t('ใบสเปกขอราคา', 'Quote spec sheet'), desc: t('สรุปขนาด วัสดุ จำนวน และรายละเอียดงาน สำหรับประเมินราคา', 'Size, material, quantity and job details for a quote'), recommended: true, lock: exportLock, run: () => gatedDownload(downloadSpecSheet) },
+            { id: 'spec', badge: 'PDF', name: t('ใบสเปกขอราคา', 'Quote spec sheet'), desc: t('สรุปขนาด วัสดุ จำนวน\nและรายละเอียดงาน สำหรับประเมินราคา', 'Size, material, quantity\nand job details for a quote'), recommended: true, lock: exportLock, run: () => gatedDownload(downloadSpecSheet) },
             { id: 'pdf', badge: 'PDF', name: t('แบบพิมพ์ 1 : 1', 'Print-ready 1 : 1'), desc: t('แยกเลเยอร์เส้นตัดและเส้นพับ รองรับเครื่องตัดและไดคัท', 'Separate cut/crease layers, ready for cutters and die-cutting'), lock: exportLock, run: () => gatedDownload(downloadPDF) },
             { id: 'dxf', badge: 'DXF', name: t('ไฟล์ผลิต', 'Production file'), desc: t('แยกเลเยอร์เส้นตัดและเส้นพับ รองรับเครื่องตัดและไดคัท', 'Separate cut/crease layers, ready for cutters and die-cutting'), lock: exportLock, run: () => gatedDownload(downloadDXF) },
-            { id: 'svg', badge: 'SVG', name: t('ไฟล์ไดไลน์', 'Dieline file'), desc: t('ไฟล์เวกเตอร์ แก้เส้นตัดและเส้นพับได้ในโปรแกรมออกแบบ', 'Vector file — edit cut and crease lines in design apps'), lock: proLock, run: () => gatedDownload(downloadSVG, 'svg') },
+            { id: 'svg', badge: 'SVG', name: t('ไฟล์ไดไลน์', 'Dieline file'), desc: t('ไฟล์เวกเตอร์\nแก้เส้นตัดและเส้นพับได้ในโปรแกรมออกแบบ', 'Vector file —\nedit cut and crease lines in design apps'), lock: proLock, run: () => gatedDownload(downloadSVG, 'svg') },
             { id: 'ai', badge: 'AI', name: t('ไฟล์ต้นฉบับ', 'Source file'), desc: t('ไฟล์ Illustrator แก้ Artwork และเลเยอร์การผลิตได้', 'Illustrator file — edit artwork and production layers'), lock: proLock, run: () => gatedDownload(downloadAI, 'ai') },
           ]
           return <ExportModal

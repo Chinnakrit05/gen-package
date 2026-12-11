@@ -145,3 +145,12 @@
   .v2x-toast, .v2x-toast.out { animation: none; }
   .v2x-toast-bar::before { animation-duration: 3s; }
 }
+
+/* รายการประเภทไฟล์ (ดีไซน์ผู้ใช้ 11 ธ.ค. 2026): กว้าง 306 · คำอธิบายสองบรรทัด (ใบสเปก/SVG) สูง 71 · ที่เหลือบรรทัดเดียวสูง 56 */
+.v2x-dd-list:has(.v2x-fmt-row) { right: auto; width: 306px; max-height: none; }
+.v2x-overlay .v2x-dd-list button.v2x-fmt-row { box-sizing: border-box; display: flex; align-items: center; height: 56px; padding: 0 12px; }
+.v2x-overlay .v2x-dd-list button.v2x-fmt-row.two { height: 71px; }
+.v2x-fmt-row .v2x-fmt { width: 100%; gap: 10px; }
+.v2x-fmt-row .v2x-badge { min-width: 32px; }
+.v2x-fmt-row .v2x-fmt strong { font-size: 14px; line-height: 1.3; }
+.v2x-fmt-row .v2x-fmt small { font-size: 11px; line-height: 1.35; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
