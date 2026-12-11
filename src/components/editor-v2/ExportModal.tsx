@@ -21,9 +21,10 @@ const UNIT_MM: Record<Unit, number> = { mm: 1, cm: 10, in: 25.4 }
 const TOAST_MIN_LOADING_MS = 900
 
 export function ExportModal({
-  preview, name, onRename, formats, defaultFormat, dpi, showDims, onShowDims, showBleed, onShowBleed, production, warnings, backup, disabled, onClose,
+  preview, dielinePreview, name, onRename, formats, defaultFormat, dpi, showDims, onShowDims, showBleed, onShowBleed, production, warnings, backup, disabled, onClose,
 }: {
   preview: ReactNode
+  dielinePreview?: ReactNode // แบบพิมพ์ 2D (ดูอย่างเดียว) — สลับกับโมเดล 3D ด้วยปุ่มบนพรีวิว
   name: string
   onRename(name: string): void
   formats: ExportFormatOption[]
@@ -55,6 +56,7 @@ export function ExportModal({
 }) {
   const t = useT()
   const [formatId, setFormatId] = useState(defaultFormat)
+  const [view, setView] = useState<'print' | '3d'>('3d') // พรีวิวซ้าย: โมเดล 3D (ค่าเริ่มต้น) หรือแบบพิมพ์ 2D (ดีไซน์ผู้ใช้ 11 ธ.ค. 2026)
   const [advanced, setAdvanced] = useState(false)
   const [unit, setUnit] = useState<Unit>('mm')
   const [draftName, setDraftName] = useState<string | null>(null)
@@ -109,7 +111,13 @@ export function ExportModal({
   return (
     <div className="v2x-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="v2x-modal" role="dialog" aria-modal="true" aria-label={t('ส่งออกไฟล์', 'Export files')}>
-        <div className="v2x-preview"><div className="viewer-3d">{preview}</div></div>
+        <div className="v2x-preview">
+          {dielinePreview && <div className="v2x-view-switch" role="tablist" aria-label={t('มุมมองพรีวิว', 'Preview view')}>
+            <button type="button" role="tab" aria-selected={view === 'print'} onClick={() => setView('print')}>{t('แบบพิมพ์', 'Print layout')}</button>
+            <button type="button" role="tab" aria-selected={view === '3d'} onClick={() => setView('3d')}>{t('โมเดล 3D', '3D model')}</button>
+          </div>}
+          {view === 'print' && dielinePreview ? <div className="v2x-dieline">{dielinePreview}</div> : <div className="viewer-3d">{preview}</div>}
+        </div>
         <div className="v2x-side">
           <div className="v2x-head">
             <h2>{t('ส่งออกไฟล์', 'Export files')}</h2>

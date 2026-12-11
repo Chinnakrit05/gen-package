@@ -165,3 +165,13 @@
 .v2x-fmt-row .v2x-badge { min-width: 32px; }
 .v2x-fmt-row .v2x-fmt strong { font-size: 14px; line-height: 1.3; }
 .v2x-fmt-row .v2x-fmt small { font-size: 11px; line-height: 1.35; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+
+/* สลับพรีวิว แบบพิมพ์ | โมเดล 3D (ดีไซน์ผู้ใช้ 11 ธ.ค. 2026): แคปซูลขาวกึ่งกลางบน ปุ่มที่เลือก = พื้นเขียว ตัวขาว */
+.v2x-view-switch { position: absolute; top: 16px; left: 50%; z-index: 2; display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px #15404914; transform: translateX(-50%); }
+.v2x-overlay .v2x-view-switch button { width: auto; min-height: 0; height: 28px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; box-shadow: none; color: #9ab0b4; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
+.v2x-overlay .v2x-view-switch button[aria-selected='true'] { background: #02c39a; color: #fff; }
+.v2x-overlay .v2x-view-switch button:not([aria-selected='true']):hover { color: var(--v2-ink, #154049); }
+/* แบบพิมพ์ 2D ในพรีวิว: ดูอย่างเดียว ไม่มีแถบเครื่องมือ/มือจับ */
+.v2x-preview > .v2x-dieline { position: absolute; inset: 56px 24px 24px; display: flex; }
+.v2x-dieline > svg, .v2x-dieline .dieline-svg { width: 100%; height: 100%; margin: 0 !important; }
+[data-theme='dark'] .v2x-view-switch { background: #203840; }

@@ -8874,6 +8874,9 @@ export default function App({
           ]
           return <ExportModal
             preview={viewer3D}
+            dielinePreview={isBanner ? undefined : <DielineSVG dieline={shownDieline} showDims={showDims} decos={decos} guides={guides}
+              fillColor={fillColor} fillGrad={fillGrad} fillImage={fillImage} lengthUnit={unit} darkMarks={dark}
+              clearFilm={isSticker && !!mat.clear} stock={(isSticker || isCard) && !mat.clear ? stockLook : undefined} watermark={watermark} />}
             name={activeName}
             onRename={(n) => setProjects((prev) => prev.map((p) => (p.id === activeId ? { ...p, name: n } : p)))}
             formats={formats}
