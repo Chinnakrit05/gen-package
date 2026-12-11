@@ -2589,10 +2589,23 @@ export default function App({
     if (tool === 'layers') setGroups(g => ({ ...g, layers: true }))
     if (tool === 'templates') setGroups(g => ({ ...g, lib: true }))
   }
+  // เปิดแผงสีเส้นขอบครั้งแรกของชิ้นที่ยังไม่มีขอบ (รูปทรงที่ไม่ใช่เส้น/เส้นวาด) = ใส่ขอบทึบดำหนา SHAPE_STROKE_MIN ให้เลย
+  // ครั้งต่อไปไม่ตั้งทับ — ผู้ใช้เลือก "ไม่มี"/ค่าอื่นแล้วคงตามนั้น (จำ id ในรอบการใช้งานนี้; ผู้ใช้ขอ 11 ธ.ค. 2026)
+  const strokeAutoInit = useRef(new Set<string>())
   const openV2Color = (target: 'background' | 'fill' | 'stroke') => {
     setV2Advanced(false)
     if (target === 'background') chooseV2Tool('background')
     else {
+      if (target === 'stroke' && selected && selectedIds.length === 1 && !selected.locked
+        && ((selected.type === 'shape' && selected.shape !== 'line') || selected.type === 'path')
+        && !strokeAutoInit.current.has(selected.id)) {
+        strokeAutoInit.current.add(selected.id)
+        if (selected.stroke === 'none' || !(selected.strokeW > 0)) {
+          patchSelected((deco) => (deco.type === 'shape' || deco.type === 'path')
+            ? (() => { const next = { ...deco, stroke: '#000000', strokeW: SHAPE_STROKE_MIN }; delete next.dash; return next })()
+            : deco)
+        }
+      }
       setV2ColorTarget(target)
       chooseV2Tool('color')
     }
