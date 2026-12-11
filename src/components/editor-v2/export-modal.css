@@ -52,18 +52,18 @@
 .v2x-num > span { min-width: 22px; color: #4d6a70; }
 .v2x-overlay .v2x-num input { box-sizing: border-box; width: 64px; height: 30px; min-height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: #f1f4f5; box-shadow: none; color: inherit; font: inherit; font-size: 13px; text-align: end; -moz-appearance: textfield; }
 .v2x-num input::-webkit-inner-spin-button, .v2x-num input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-/* กรอบกำหนดขนาดเอง 306×99 (ดีไซน์ผู้ใช้ 11 ธ.ค. 2026): แถวบน หัวข้อตัวหนา + ปุ่มหน่วยแคปซูล 52×33 (กึ่งกลางที่ 29),
-   แถวล่าง กว้าง | ช่อง 80×28 · สูง | ช่อง 80×28 (กึ่งกลางที่ 73) — คอลัมน์ป้าย 50 ช่องที่สองเริ่มที่ x 217 */
-.v2x-custom { box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; width: 306px; height: 99px; padding: 12px 9px 12px 13px; border-radius: 12px; background: #f1f3f5; }
+/* กรอบกำหนดขนาดเอง สูง 99 กว้างเต็มเท่าดรอปดาวน์ขนาดแผ่นพิมพ์ (ดีไซน์ผู้ใช้ 11 ธ.ค. 2026): แถวบน หัวข้อตัวหนา + ปุ่มหน่วยแคปซูล 52×33,
+   แถวล่าง กว้าง | ช่อง · สูง | ช่อง สูง 28 — ช่องกรอกสองช่องกว้างเท่ากันยืดตามกรอบ ขอบในซ้าย-ขวา 13 */
+.v2x-custom { box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; width: 100%; height: 99px; padding: 12px 13px; border-radius: 12px; background: #f1f3f5; }
 .v2x-custom > .v2x-row { min-height: 0; }
 .v2x-custom > .v2x-row:first-child { height: 33px; }
 .v2x-custom > .v2x-row:first-child > span:first-child { color: var(--v2-ink, #154049); font-size: 14px; font-weight: 700; }
-.v2x-wh { height: 28px; justify-content: flex-start; gap: 0; }
-.v2x-wh > span:nth-child(odd) { flex: none; width: 50px; color: var(--v2-ink, #154049); font-size: 14px; }
-.v2x-wh > span:nth-child(3) { margin-left: auto; }
-.v2x-wh .v2x-num { gap: 0; }
+.v2x-custom .v2x-wh { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); align-items: center; column-gap: 10px; height: 28px; }
+.v2x-wh > span:nth-child(odd) { color: var(--v2-ink, #154049); font-size: 14px; }
+.v2x-wh > span:nth-child(3) { margin-left: 10px; } /* ช่องว่างระหว่างคู่ กว้าง | สูง กว้างกว่าระหว่างป้ายกับช่อง */
+.v2x-wh .v2x-num { gap: 0; min-width: 0; }
 .v2x-wh .v2x-num > span:empty { display: none; }
-.v2x-overlay .v2x-wh .v2x-num input { width: 80px; height: 28px; min-height: 28px; border-radius: 6px; background: #fff; text-align: center; font-size: 14px; }
+.v2x-overlay .v2x-wh .v2x-num input { width: 100%; height: 28px; min-height: 28px; border-radius: 6px; background: #fff; text-align: center; font-size: 14px; }
 /* ดรอปดาวน์หน่วย: ข้อความ+ลูกศร ไม่มีพื้น การ์ดรายการแคบชิดขวา */
 .v2x-overlay .v2x-dd.compact .v2x-dd-btn { box-sizing: border-box; justify-content: center; width: 52px; height: 33px; min-height: 33px; gap: 4px; padding: 0; border: 1px solid #e3e7ea; border-radius: 10px; background: #f4f6f8; font-size: 14px; }
 .v2x-dd.compact .v2x-dd-list { left: auto; right: 0; width: 96px; padding: 4px 0; }
