@@ -15,6 +15,7 @@ import { ShapeOutlineIcon } from './components/editor-v2/ShapeOutlineIcon'
 import { ShapePatternIcon } from './components/editor-v2/ShapePatternIcon'
 import { rangeFill } from './components/editor-v2/rangeFill'
 import { NutritionEditor } from './components/editor-v2/NutritionEditor'
+import { ExportModal, type ExportFormatOption } from './components/editor-v2/ExportModal'
 import { TableEditor } from './components/editor-v2/TableEditor'
 import { addTableCol, addTableRow, removeTableCol, removeTableRow, refitTable, selectedTable, setTableColWidth, setTableRowHeight, setTableText, type TableGrid } from './core/tableOps'
 import { OUTLINE_WIDTH_RANGE, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
@@ -2580,12 +2581,15 @@ export default function App({
     setModelLightsOpen(false)
     try { localStorage.setItem(EDITOR_VERSION_KEY, version) } catch { /* usable without storage */ }
   }
+  // V2 ส่งออก = modal กลางจอ (ExportModal) ไม่ใช่แผงซ้าย — ทุกทางที่เปิดเครื่องมือ export มาที่นี่ (ผู้ใช้ขอ 11 ธ.ค. 2026)
+  const [exportOpen, setExportOpen] = useState(false)
   const chooseV2Tool = (tool: EditorTool) => {
+    if (tool === 'export') { setExportOpen(true); return }
     setCopilotOpen(false) // V2: Copilot ใช้แผงซ้ายเดียวกับเครื่องมือ — เลือกเครื่องมืออื่น = ปิด Copilot
     setV2Tool(tool)
     setV2PanelClosed(false)
     setModelLightsOpen(false)
-    setSideTab(tool === 'model' ? 'design' : tool === 'export' ? 'export' : 'artwork')
+    setSideTab(tool === 'model' ? 'design' : 'artwork')
     if (tool === 'layers') setGroups(g => ({ ...g, layers: true }))
     if (tool === 'templates') setGroups(g => ({ ...g, lib: true }))
   }
@@ -5631,7 +5635,7 @@ export default function App({
         ))}
         {isV2 && !cloud && <span className="v2-local-save">{t('บันทึกในเครื่องอัตโนมัติ', 'Saved on this device')}</span>}
         {/* V2: ปุ่ม AI ย้ายไปแถบซ้าย (Copilot) + ปุ่ม Export บนแถบบนแทน (ดีไซน์ผู้ใช้ 2 ธ.ค. 2026) */}
-        {isV2 && <button type="button" className="v2-export-btn" aria-pressed={sideTab === 'export'}
+        {isV2 && <button type="button" className="v2-export-btn" aria-pressed={exportOpen}
           title={t('ส่งออกและไฟล์', 'Export & files')} onClick={() => chooseV2Tool('export')}>
           Export <Share size={18} aria-hidden="true" />
         </button>}
@@ -8853,6 +8857,64 @@ export default function App({
         {stageOpen && (
           <CopilotStage onClose={() => setStageOpen(false)} viewer={viewer3D} snapshots={artSnapshots} currentId={artCurrentId} onPick={pickArtSnapshot} />
         )}
+        {isV2 && exportOpen && dieline && (() => {
+          const formats: ExportFormatOption[] = isBanner ? [
+            { id: 'png', badge: 'PNG', name: t('ภาพสำหรับโพสต์', 'Image for posting'), desc: t('ไม่บีบอัด ตัวอักษร/กราฟิกคม', 'Lossless, crisp text and graphics'), recommended: true, lock: exportLock, run: () => void gatedDownload(() => downloadBannerImage('png')) },
+            { id: 'jpg', badge: 'JPG', name: t('ภาพขนาดไฟล์เล็ก', 'Smaller image file'), desc: t('ไฟล์เล็ก อัปโหลดเร็ว เหมาะกับภาพถ่าย', 'Small file, quick upload — best for photos'), lock: exportLock, run: () => void gatedDownload(() => downloadBannerImage('jpeg')) },
+          ] : [
+            { id: 'spec', badge: 'PDF', name: t('ใบสเปกขอราคา', 'Quote spec sheet'), desc: t('สรุปขนาด วัสดุ จำนวน และรายละเอียดงาน สำหรับประเมินราคา', 'Size, material, quantity and job details for a quote'), recommended: true, lock: exportLock, run: () => void gatedDownload(downloadSpecSheet) },
+            { id: 'pdf', badge: 'PDF', name: t('แบบพิมพ์ 1 : 1', 'Print-ready 1 : 1'), desc: t('แยกเลเยอร์เส้นตัดและเส้นพับ รองรับเครื่องตัดและไดคัท', 'Separate cut/crease layers, ready for cutters and die-cutting'), lock: exportLock, run: () => void gatedDownload(downloadPDF) },
+            { id: 'dxf', badge: 'DXF', name: t('ไฟล์ผลิต', 'Production file'), desc: t('แยกเลเยอร์เส้นตัดและเส้นพับ รองรับเครื่องตัดและไดคัท', 'Separate cut/crease layers, ready for cutters and die-cutting'), lock: exportLock, run: () => void gatedDownload(downloadDXF) },
+            { id: 'svg', badge: 'SVG', name: t('ไฟล์ไดไลน์', 'Dieline file'), desc: t('ไฟล์เวกเตอร์ แก้เส้นตัดและเส้นพับได้ในโปรแกรมออกแบบ', 'Vector file — edit cut and crease lines in design apps'), lock: proLock, run: () => void gatedDownload(downloadSVG, 'svg') },
+            { id: 'ai', badge: 'AI', name: t('ไฟล์ต้นฉบับ', 'Source file'), desc: t('ไฟล์ Illustrator แก้ Artwork และเลเยอร์การผลิตได้', 'Illustrator file — edit artwork and production layers'), lock: proLock, run: () => void gatedDownload(downloadAI, 'ai') },
+          ]
+          const mm = exportSheetMm()
+          const artDpi = exportArtDpi()
+          const px = mm ? exportPixels(artDpi, mm.w, mm.h) : null
+          return <ExportModal
+            preview={viewer3D}
+            name={activeName}
+            onRename={(n) => setProjects((prev) => prev.map((p) => (p.id === activeId ? { ...p, name: n } : p)))}
+            formats={formats}
+            defaultFormat={isBanner ? 'png' : 'spec'}
+            disabled={exportOffline || aiBusy}
+            onClose={() => setExportOpen(false)}
+            dpi={isBanner ? undefined : <div className="export-dpi">
+              <label className="export-dpi-head">
+                <span>{t('ตั้งค่าความละเอียด', 'Resolution')}</span>
+                <span className="export-dpi-field">
+                  <DpiInput value={exportDpiPref} onCommit={chooseExportDpi} label={t('ความละเอียดลายใน PDF / AI (dpi)', 'Artwork resolution in PDF / AI (dpi)')} />
+                  <span className="export-dpi-unit">DPI</span>
+                </span>
+              </label>
+              {px && (artDpi < exportDpiPref || artDpi < 150) && <p className="hint">
+                {artDpi < exportDpiPref ? t(`แผ่นนี้ส่งออกได้สูงสุด ${artDpi} dpi`, `This sheet exports at most ${artDpi} dpi`) : t('ต่ำกว่า 150 dpi งานพิมพ์อาจไม่คม', 'Below 150 dpi print may look soft')}
+              </p>}
+            </div>}
+            showDims={showDims}
+            onShowDims={isBanner ? undefined : setShowDims}
+            showBleed={showGuides}
+            onShowBleed={isBanner ? undefined : setShowGuides}
+            backup={<div className="v2x-row"><span>{t('ไฟล์งาน (.genpkg.json)', 'Project file (.genpkg.json)')}</span><button type="button" className="v2x-link" disabled={aiBusy} onClick={exportProject}>{t('ส่งออกงานนี้', 'Export this project')}</button></div>}
+            production={isBanner || readOnly ? undefined : {
+              qty, onQty: setQty, gutter, onGutter: setGutter,
+              sheets: SHEET_PRESETS.filter((s) => s.id !== '24x35in').map((s, i) => ({ id: s.id, label: t(s.nameTh.replace(/ \(.*\)$/, '').replace('×', ' x '), s.nameEn.replace(/ \(.*\)$/, '').replace('×', ' x ')), recommended: i === 0 })),
+              sheetId, onSheet: setSheetId,
+              custom: customSheet, onCustom: (c) => setCustomSheet({ w: clamp(c.w, 50, 2000), h: clamp(c.h, 50, 2000) }),
+              material: t(mat.nameTh, mat.nameEn),
+              diagram: imposition && imposition.count > 0
+                ? <ImpositionDiagram sheet={sheet} pieceW={imposition.rotated ? dieline.height : dieline.width} pieceH={imposition.rotated ? dieline.width : dieline.height} layout={imposition} margin={DEFAULT_OPT.margin} gutter={gutter} />
+                : <p className="hint warn">{t(`ชิ้นงาน (${Math.ceil(dieline.width)}×${Math.ceil(dieline.height)} มม.) ใหญ่กว่าแผ่นนี้ — ลองแผ่นใหญ่ขึ้นหรือลดระยะห่าง`, `The piece (${Math.ceil(dieline.width)}×${Math.ceil(dieline.height)} mm) is bigger than this sheet — try a larger sheet or a smaller gap`)}</p>,
+              perSheet: imposition?.count ?? 0,
+              sheetsNeeded: imposition && imposition.count > 0 ? sheetsNeeded(qty, imposition.count) : 0,
+            }}
+            warnings={<>
+              {exportOffline && <p className="hint export-offline" role="status">{exportOfflineMessage}</p>}
+              {imgDpi.low.length > 0 && <p className="hint warn" role="alert">{t(`⚠ รูปความละเอียดต่ำ ${imgDpi.low.length} ชิ้น — พิมพ์ออกมาอาจแตก/เบลอ (แนะนำ ≥ ${GOOD_DPI} dpi)`, `⚠ ${imgDpi.low.length} low-resolution image(s) — may print pixelated (≥ ${GOOD_DPI} dpi recommended)`)}</p>}
+              {isSticker && <StickerIssues issues={stickerIssues} />}
+            </>}
+          />
+        })()}
       </div>
       {thumbnailStage}
       {showingLegacyArtworkPreview && legacyArtworkPreview && (

@@ -1,0 +1,222 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, Plus, Share, X } from 'lucide-react'
+import { useT } from '../../i18n'
+import './export-modal.css'
+
+// หน้าส่งออกไฟล์ V2 เป็น modal กลางจอ (ดีไซน์ผู้ใช้ 11 ธ.ค. 2026): ซ้าย = พรีวิว 3D ของงาน · ขวา = ตั้งค่า
+// ชื่อชิ้นงาน · ประเภทไฟล์ (ดรอปดาวน์ badge+ชื่อ+คำอธิบาย, "แนะนำ") · ความละเอียด DPI · การตั้งค่าขั้นสูง (เส้นบอกขนาด/ระยะตัดตก)
+// · รายละเอียดการผลิต (จำนวน · ระยะห่างระหว่างชิ้น · ขนาดแผ่นพิมพ์ + กำหนดขนาดเอง มม./ซม./นิ้ว · วัสดุ) · แบบจำลองการพิมพ์ · ปุ่มส่งออก
+export interface ExportFormatOption {
+  id: string
+  badge: string
+  name: string
+  desc: string
+  recommended?: boolean
+  lock?: ReactNode // ป้ายราคา/Pro จาก App (cloud)
+  run(): void
+}
+export interface SheetOption { id: string; label: string; recommended?: boolean }
+type Unit = 'mm' | 'cm' | 'in'
+const UNIT_MM: Record<Unit, number> = { mm: 1, cm: 10, in: 25.4 }
+
+export function ExportModal({
+  preview, name, onRename, formats, defaultFormat, dpi, showDims, onShowDims, showBleed, onShowBleed, production, warnings, backup, disabled, onClose,
+}: {
+  preview: ReactNode
+  name: string
+  onRename(name: string): void
+  formats: ExportFormatOption[]
+  defaultFormat: string
+  dpi?: ReactNode // แถว DPI (ช่องกรอกของ App)
+  showDims?: boolean
+  onShowDims?(v: boolean): void
+  showBleed?: boolean
+  onShowBleed?(v: boolean): void
+  production?: {
+    qty: number
+    onQty(n: number): void
+    gutter: number
+    onGutter(n: number): void
+    sheets: SheetOption[]
+    sheetId: string
+    onSheet(id: string): void
+    custom: { w: number; h: number }
+    onCustom(s: { w: number; h: number }): void
+    material: string
+    diagram: ReactNode
+    perSheet: number
+    sheetsNeeded: number
+  }
+  warnings?: ReactNode
+  backup?: ReactNode
+  disabled?: boolean
+  onClose(): void
+}) {
+  const t = useT()
+  const [formatId, setFormatId] = useState(defaultFormat)
+  const [advanced, setAdvanced] = useState(false)
+  const [unit, setUnit] = useState<Unit>('mm')
+  const [draftName, setDraftName] = useState<string | null>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const format = formats.find((f) => f.id === formatId) ?? formats[0]
+
+  useEffect(() => {
+    closeRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const commitName = () => {
+    if (draftName === null) return
+    const n = draftName.trim().slice(0, 60)
+    setDraftName(null)
+    if (n && n !== name) onRename(n)
+  }
+  const num = (v: number, set: (n: number) => void, label: string, unitLabel: string, opts: { min: number; max: number; step?: number }) => (
+    <span className="v2x-num">
+      <input type="number" min={opts.min} max={opts.max} step={opts.step ?? 1} value={v} aria-label={label} disabled={disabled}
+        onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) set(Math.min(opts.max, Math.max(opts.min, n))) }} />
+      <span>{unitLabel}</span>
+    </span>
+  )
+  const unitLabel = (u: Unit) => (u === 'mm' ? t('มม.', 'mm') : u === 'cm' ? t('ซม.', 'cm') : t('นิ้ว', 'in'))
+  const toUnit = (mm: number) => Math.round((mm / UNIT_MM[unit]) * 10) / 10
+
+  return (
+    <div className="v2x-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="v2x-modal" role="dialog" aria-modal="true" aria-label={t('ส่งออกไฟล์', 'Export files')}>
+        <div className="v2x-preview"><div className="viewer-3d">{preview}</div></div>
+        <div className="v2x-side">
+          <div className="v2x-head">
+            <h2>{t('ส่งออกไฟล์', 'Export files')}</h2>
+            <button ref={closeRef} type="button" className="v2x-close" aria-label={t('ปิด', 'Close')} onClick={onClose}><X size={20} /></button>
+          </div>
+          <div className="v2x-body">
+            <label className="v2x-field">
+              <span>{t('ชื่อชิ้นงาน', 'Project name')}</span>
+              <input className="v2x-in" value={draftName ?? name} maxLength={60} disabled={disabled}
+                onChange={(e) => setDraftName(e.target.value)} onBlur={commitName}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitName() } else if (e.key === 'Escape') { e.preventDefault(); setDraftName(null) } }} />
+            </label>
+
+            <div className="v2x-field">
+              <span>{t('ประเภทไฟล์', 'File type')}</span>
+              <Dropdown label={t('ประเภทไฟล์', 'File type')} disabled={disabled}
+                current={<><b className="v2x-badge">{format.badge}</b>{format.name}</>}
+                options={formats.map((f) => ({
+                  id: f.id,
+                  selected: f.id === format.id,
+                  node: <span className="v2x-fmt"><b className="v2x-badge">{f.badge}</b><span><strong>{f.name}</strong><small>{f.desc}</small></span>{f.recommended && <em className="v2x-pill">{t('แนะนำ', 'Recommended')}</em>}</span>,
+                }))}
+                onPick={setFormatId} />
+            </div>
+
+            {dpi && <div className="v2x-row">{dpi}</div>}
+
+            {(onShowDims || onShowBleed) && <div className="v2x-adv">
+              <button type="button" className="v2x-adv-head" aria-expanded={advanced} onClick={() => setAdvanced((v) => !v)}>
+                {t('การตั้งค่าขั้นสูง', 'Advanced settings')}<ChevronDown size={18} aria-hidden="true" />
+              </button>
+              {advanced && <div className="v2x-adv-body">
+                {onShowDims && <Toggle label={t('แสดงเส้นบอกขนาดทั้งหมด', 'Show all dimension lines')} value={!!showDims} onChange={onShowDims} />}
+                {onShowBleed && <Toggle label={t('แสดงระยะตัดตก', 'Show bleed area')} value={!!showBleed} onChange={onShowBleed} />}
+                {backup}
+              </div>}
+            </div>}
+
+            {production && <>
+              <hr className="v2x-sep" />
+              <h3>{t('รายละเอียดการผลิต', 'Production details')}</h3>
+              <div className="v2x-row"><span>{t('จำนวนที่สั่งผลิต', 'Order quantity')}</span>{num(production.qty, production.onQty, t('จำนวนที่สั่งผลิต', 'Order quantity'), t('ชิ้น', 'pcs'), { min: 1, max: 9_999_999 })}</div>
+              <div className="v2x-row"><span>{t('ระยะห่างระหว่างชิ้น', 'Gap between pieces')}</span>{num(production.gutter, production.onGutter, t('ระยะห่างระหว่างชิ้น (มม.)', 'Gap between pieces (mm)'), t('มม.', 'mm'), { min: 0, max: 30, step: 0.5 })}</div>
+              <div className="v2x-field">
+                <span>{t('ขนาดแผ่นพิมพ์', 'Press sheet size')}</span>
+                <Dropdown label={t('ขนาดแผ่นพิมพ์', 'Press sheet size')} disabled={disabled}
+                  current={production.sheetId === 'custom' ? t('กำหนดขนาดเอง', 'Custom size') : production.sheets.find((s) => s.id === production.sheetId)?.label}
+                  options={[
+                    ...production.sheets.map((s) => ({ id: s.id, selected: s.id === production.sheetId, node: <span className="v2x-sheet">{s.label}{s.recommended && <em className="v2x-pill">{t('แนะนำ', 'Recommended')}</em>}</span> })),
+                    { id: 'custom', selected: production.sheetId === 'custom', node: <span className="v2x-sheet">{t('กำหนดขนาดเอง', 'Custom size')}<Plus size={18} aria-hidden="true" /></span> },
+                  ]}
+                  onPick={production.onSheet} />
+              </div>
+              {production.sheetId === 'custom' && <div className="v2x-custom">
+                <div className="v2x-row">
+                  <span>{t('กำหนดขนาดเอง', 'Custom size')}</span>
+                  <select className="v2x-unit" value={unit} aria-label={t('หน่วย', 'Unit')} onChange={(e) => setUnit(e.target.value as Unit)}>
+                    {(['mm', 'cm', 'in'] as Unit[]).map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
+                  </select>
+                </div>
+                <div className="v2x-row v2x-wh">
+                  <span>{t('กว้าง', 'Width')}</span>
+                  {num(toUnit(production.custom.w), (v) => production.onCustom({ ...production.custom, w: Math.round(v * UNIT_MM[unit]) }), t('ความกว้างแผ่น', 'Sheet width'), '', { min: toUnit(50), max: toUnit(2000), step: unit === 'mm' ? 1 : 0.1 })}
+                  <span>{t('สูง', 'Height')}</span>
+                  {num(toUnit(production.custom.h), (v) => production.onCustom({ ...production.custom, h: Math.round(v * UNIT_MM[unit]) }), t('ความสูงแผ่น', 'Sheet height'), '', { min: toUnit(50), max: toUnit(2000), step: unit === 'mm' ? 1 : 0.1 })}
+                </div>
+              </div>}
+              <div className="v2x-row v2x-mat"><span>{t('วัสดุ', 'Material')}</span><span>{production.material}</span></div>
+              <section className="v2x-sim">
+                <h3>{t('แบบจำลองการพิมพ์', 'Print layout preview')}</h3>
+                <div className="v2x-diagram">{production.diagram}</div>
+                <dl>
+                  <div><dt>{t('จำนวนที่ต้องการสั่งผลิต', 'Order quantity')}</dt><dd>{production.qty.toLocaleString()}</dd></div>
+                  <div><dt>{t('จำนวน/แผ่น', 'Pieces per sheet')}</dt><dd>{production.perSheet.toLocaleString()}</dd></div>
+                  <div className="v2x-total"><dt>{t('ใช้แผ่นพิมพ์ทั้งหมด', 'Sheets needed')}</dt><dd>{production.perSheet > 0 ? production.sheetsNeeded.toLocaleString() : '–'} {t('แผ่น', 'sheets')}</dd></div>
+                </dl>
+              </section>
+            </>}
+            {warnings}
+          </div>
+          <div className="v2x-foot">
+            <button type="button" className="v2x-go" disabled={disabled} onClick={() => format.run()}>
+              {t('ส่งออก', 'Export')} <Share size={18} aria-hidden="true" />{format.lock}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange(v: boolean): void }) {
+  return (
+    <div className="v2x-row">
+      <span>{label}</span>
+      <button type="button" role="switch" className="v2x-switch" aria-checked={value} aria-label={label} onClick={() => onChange(!value)}><span /></button>
+    </div>
+  )
+}
+
+// ดรอปดาวน์แบบการ์ดลอย (ปุ่มเต็มกว้าง + รายการ) — ปิดเมื่อคลิกนอก/Esc
+function Dropdown({ label, current, options, onPick, disabled }: {
+  label: string
+  current: ReactNode
+  options: { id: string; selected: boolean; node: ReactNode }[]
+  onPick(id: string): void
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const wrap = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false) } }
+    document.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('keydown', onKey, true)
+    return () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('keydown', onKey, true) }
+  }, [open])
+  return (
+    <div className="v2x-dd" ref={wrap}>
+      <button type="button" className="v2x-dd-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={label} disabled={disabled} onClick={() => setOpen((v) => !v)}>
+        <span>{current}</span><ChevronDown size={18} aria-hidden="true" />
+      </button>
+      {open && <ul className="v2x-dd-list" role="listbox" aria-label={label}>
+        {options.map((o) => (
+          <li key={o.id} role="option" aria-selected={o.selected}>
+            <button type="button" onClick={() => { onPick(o.id); setOpen(false) }}>{o.node}</button>
+          </li>
+        ))}
+      </ul>}
+    </div>
+  )
+}

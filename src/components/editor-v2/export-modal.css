@@ -1,0 +1,121 @@
+/* หน้าส่งออกไฟล์ V2 แบบ modal กลางจอ (ExportModal.tsx — ดีไซน์ผู้ใช้ 11 ธ.ค. 2026) */
+.v2x-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #15404959;
+  backdrop-filter: blur(2px);
+  animation: v2x-fade .18s ease-out both;
+}
+.v2x-modal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  width: min(1120px, 100%);
+  height: min(760px, 100%);
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--v2-paper, #fff);
+  box-shadow: 0 24px 60px #15404940;
+  color: var(--v2-ink, #154049);
+  animation: v2x-rise .22s ease-out both;
+}
+@keyframes v2x-fade { from { opacity: 0; } }
+@keyframes v2x-rise { from { opacity: 0; transform: translateY(12px) scale(.985); } }
+@media (prefers-reduced-motion: reduce) { .v2x-overlay, .v2x-modal { animation: none; } }
+
+.v2x-preview { position: relative; min-width: 0; min-height: 0; background: var(--v2-canvas, #f3f4f7); }
+.v2x-preview > .viewer-3d { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; border: 0; border-radius: 0; background: transparent; }
+/* พรีวิวในหน้าส่งออกดูอย่างเดียว — ไม่มีปุ่มขนาด/แสง */
+.editor-v2 .v2x-overlay .v2x-preview .v2-model-view-tools { display: none; }
+
+.v2x-side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid #e6ecee; }
+.v2x-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 20px 8px 24px; }
+.v2x-head h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.v2x-overlay .v2x-close { display: grid; place-items: center; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: inherit; cursor: pointer; }
+.v2x-overlay .v2x-close:hover { background: #eef4f5; }
+.v2x-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 6px 24px 16px; }
+.v2x-body h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.v2x-sep { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid #e3eaec; }
+
+.v2x-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.v2x-field > span:first-child { color: #4d6a70; }
+.v2x-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; font-size: 13px; }
+.v2x-row > span:first-child { color: #4d6a70; }
+
+.v2x-overlay .v2x-in { box-sizing: border-box; width: 100%; height: 36px; min-height: 36px; padding: 0 12px; border: 1px solid transparent; border-radius: 8px; background: #f1f4f5; box-shadow: none; color: inherit; font: inherit; font-size: 14px; }
+.v2x-overlay .v2x-in:focus, .v2x-overlay .v2x-num input:focus { outline: none; border-color: #02c39a; box-shadow: 0 0 0 3px #02c39a26; }
+.v2x-num { display: inline-flex; align-items: center; gap: 8px; }
+.v2x-num > span { min-width: 22px; color: #4d6a70; }
+.v2x-overlay .v2x-num input { box-sizing: border-box; width: 64px; height: 30px; min-height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: #f1f4f5; box-shadow: none; color: inherit; font: inherit; font-size: 13px; text-align: end; -moz-appearance: textfield; }
+.v2x-num input::-webkit-inner-spin-button, .v2x-num input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.v2x-wh { justify-content: flex-start; }
+.v2x-wh > span:nth-child(3) { margin-left: auto; }
+.v2x-overlay .v2x-unit { flex: none; width: auto; height: 30px; min-height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: #f1f4f5; color: inherit; font: inherit; font-size: 13px; }
+.v2x-custom { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: #f7f9fa; }
+.v2x-mat > span:last-child { color: #6f8b90; text-align: end; }
+
+/* แถว DPI ใช้ตัวเดิมของ App (.export-dpi) */
+.v2x-row .export-dpi { width: 100%; margin: 0; }
+
+/* ดรอปดาวน์ */
+.v2x-dd { position: relative; }
+.v2x-overlay .v2x-dd-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 40px; min-height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 8px; background: #f1f4f5; box-shadow: none; color: inherit; font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
+.v2x-dd-btn > span { display: inline-flex; align-items: center; gap: 10px; }
+.v2x-dd-btn[aria-expanded='true'] svg { transform: rotate(180deg); }
+.v2x-dd-list { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 5; max-height: 360px; overflow-y: auto; margin: 0; padding: 6px 0; list-style: none; border-radius: 14px; background: var(--v2-paper, #fff); box-shadow: 0 10px 30px #1540492e; }
+.v2x-overlay .v2x-dd-list button { display: block; width: 100%; min-height: 0; padding: 10px 16px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.v2x-overlay .v2x-dd-list li[aria-selected='true'] button, .v2x-overlay .v2x-dd-list button:hover { background: #eef3f4; }
+.v2x-badge { flex: none; min-width: 34px; font-weight: 800; font-size: 14px; }
+.v2x-fmt { display: flex; align-items: center; gap: 12px; }
+.v2x-fmt > span { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.v2x-fmt strong { font-size: 15px; font-weight: 700; }
+.v2x-fmt small { font-size: 12px; color: #4d6a70; line-height: 1.35; }
+.v2x-sheet { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.v2x-pill { flex: none; padding: 2px 12px; border-radius: 99px; background: #8fe3cf; color: #154049; font-size: 12px; font-style: normal; font-weight: 600; }
+
+/* การตั้งค่าขั้นสูง */
+.v2x-overlay .v2x-adv-head { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 32px; padding: 0; border: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.v2x-adv-head svg { transition: transform .15s; }
+.v2x-adv-head[aria-expanded='true'] svg { transform: rotate(180deg); }
+.v2x-adv-body { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 0 12px; }
+.v2x-overlay .v2x-switch { position: relative; flex: none; width: 40px; height: 24px; min-height: 24px; padding: 0; border: 0; border-radius: 12px; background: #b4c4c9; box-shadow: none; cursor: pointer; transition: background .15s; }
+.v2x-switch > span { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.v2x-overlay .v2x-switch[aria-checked='true'] { background: #00a896; }
+.v2x-switch[aria-checked='true'] > span { transform: translateX(16px); }
+
+/* แบบจำลองการพิมพ์ */
+.v2x-sim { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: #f4f6f7; }
+.v2x-diagram { display: grid; place-items: center; }
+.v2x-diagram svg { max-width: 100%; max-height: 240px; }
+.v2x-sim dl { display: flex; flex-direction: column; gap: 6px; margin: 0; font-size: 13px; }
+.v2x-sim dl > div { display: flex; justify-content: space-between; gap: 8px; }
+.v2x-sim dt { color: #4d6a70; }
+.v2x-sim dd { margin: 0; font-weight: 600; }
+.v2x-total dd { font-size: 15px; font-weight: 800; }
+
+.v2x-foot { padding: 12px 24px 20px; }
+.v2x-overlay .v2x-go { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 44px; min-height: 44px; border: 0; border-radius: 99px; background: linear-gradient(90deg, #1d5866, #154049); box-shadow: none; color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.v2x-overlay .v2x-go:disabled { opacity: .5; cursor: default; }
+
+/* จอแคบ: พรีวิวบน ตั้งค่าล่าง */
+@media (max-width: 820px) {
+  .v2x-overlay { padding: 12px; }
+  .v2x-modal { grid-template-columns: minmax(0, 1fr); grid-template-rows: 200px minmax(0, 1fr); height: min(860px, 100%); }
+  .v2x-side { border-left: 0; border-top: 1px solid #e6ecee; }
+}
+
+/* โหมดมืด — modal อยู่นอก .editor-v2 ไม่ได้ตัวแปร --v2-* จึงเขียนสีตรง */
+[data-theme='dark'] .v2x-modal { background: #203840; color: #e1f1f2; }
+[data-theme='dark'] .v2x-preview { background: #15282f; }
+[data-theme='dark'] .v2x-side { border-color: #ffffff1a; }
+[data-theme='dark'] .v2x-overlay :is(.v2x-in, .v2x-num input, .v2x-unit, .v2x-dd-btn) { background: #ffffff12; }
+[data-theme='dark'] .v2x-dd-list { background: #203840; box-shadow: 0 10px 30px #0008; }
+[data-theme='dark'] .v2x-overlay :is(.v2x-dd-list li[aria-selected='true'] button, .v2x-dd-list button:hover, .v2x-close:hover) { background: #ffffff14; }
+[data-theme='dark'] :is(.v2x-field > span:first-child, .v2x-row > span:first-child, .v2x-num > span, .v2x-fmt small, .v2x-sim dt, .v2x-mat > span:last-child) { color: #9fb8bd; }
+[data-theme='dark'] :is(.v2x-sim, .v2x-custom) { background: #ffffff0d; }
+[data-theme='dark'] .v2x-sep { border-color: #ffffff1a; }
+.v2x-overlay .v2x-link { width: auto; min-height: 0; padding: 4px 10px; border: 1px solid #cfdcdf; border-radius: 99px; background: transparent; box-shadow: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.v2x-overlay .v2x-link:hover { background: #eef4f5; }
