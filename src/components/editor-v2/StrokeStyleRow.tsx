@@ -8,8 +8,9 @@ export type StrokeStyleId = 'none' | 'solid' | 'dash' | 'short' | 'dot'
 const LINE: Record<Exclude<StrokeStyleId, 'none'>, { dash?: string; cap: 'round' | 'butt'; x1: number; x2: number }> = {
   solid: { cap: 'round', x1: 3, x2: 21 },
   // ไอคอนขีดยาวขึ้น/ห่างน้อยลงให้อ่านง่ายที่ 24 px (ผู้ใช้แจ้งถี่เกิน 11 ธ.ค. 2026) — ไม่ใช่สัดส่วนจริงของ dashNums
-  dash: { dash: '5.6 1.6', cap: 'butt', x1: 2, x2: 22 }, // 3 ขีด
-  short: { dash: '3.2 1', cap: 'butt', x1: 2, x2: 22 }, // 5 ขีด
+  // ถี่น้อยลงอีก (ผู้ใช้แจ้งสับสน 11 ธ.ค. 2026): ประยาว 2 ขีดยาว · ประสั้น 3 ขีดสั้น — ต่างจากเส้นจุดชัด
+  dash: { dash: '8 4', cap: 'butt', x1: 2, x2: 22 }, // 2 ขีด
+  short: { dash: '4.8 2.8', cap: 'butt', x1: 2, x2: 22 }, // 3 ขีด
   dot: { dash: '0 3.6', cap: 'round', x1: 3, x2: 21 },
 }
 
