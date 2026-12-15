@@ -128,7 +128,24 @@ function cloudBubble(n = 12, withTail = true): UnitAnchor[] {
   const cy = 0.4
   const a = BUBBLE_ASPECT * 0.43
   const b = 0.31
-  const th = (i: number) => -Math.PI / 2 + 0.13 + (i * 2 * Math.PI) / n
+  // จุดต่อลอนแบ่งตาม "ความยาวเส้นรอบวงรี" เท่ากัน (เดิมแบ่งตามมุม — ลอนด้านข้างยาวกว่าบน/ล่าง) และเริ่มครึ่งช่วงจากยอดบน
+  // ให้ลอนหนึ่งอยู่กึ่งกลางด้านบนพอดี → สมมาตรซ้าย-ขวา (n คู่ — ผู้ใช้แจ้งรูปร่างไม่สมมาตร 15 ธ.ค. 2026)
+  const SAMPLES = 720
+  const cum: number[] = [0]
+  for (let k = 1; k <= SAMPLES; k++) {
+    const t0 = -Math.PI / 2 + ((k - 1) * 2 * Math.PI) / SAMPLES, t1 = -Math.PI / 2 + (k * 2 * Math.PI) / SAMPLES
+    cum.push(cum[k - 1] + Math.hypot(a * (Math.cos(t1) - Math.cos(t0)), b * (Math.sin(t1) - Math.sin(t0))))
+  }
+  const total = cum[SAMPLES]
+  const angleAt = (len: number) => {
+    const L = ((len % total) + total) % total
+    let lo = 0, hi = SAMPLES
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= L) lo = mid; else hi = mid }
+    const f = (L - cum[lo]) / (cum[hi] - cum[lo] || 1)
+    return -Math.PI / 2 + ((lo + f) * 2 * Math.PI) / SAMPLES
+  }
+  const thAt = Array.from({ length: n }, (_, i) => angleAt(((i + 0.5) * total) / n))
+  const th = (i: number) => { const k = ((i % n) + n) % n; return thAt[k] + Math.floor(i / n) * 2 * Math.PI }
   const J = (i: number) => ({ x: cx + a * Math.cos(th(i)), y: cy + b * Math.sin(th(i)) })
   const nrm = (i: number) => { const t = th(i), dx = Math.cos(t) / a, dy = Math.sin(t) / b, l = Math.hypot(dx, dy); return { x: dx / l, y: dy / l } }
   // ลอนที่กึ่งกลางใกล้มุม 125° (ล่างซ้าย ในพิกัด y ลง) กลายเป็นหางแหลม
@@ -273,7 +290,7 @@ function flatCloud(circles: Circle[]): UnitAnchor[] {
 
 /** จุดของเมฆในกรอบหน่วย [0,1]² + สัดส่วนกว้าง:สูง */
 export function cloudShape(kind: CloudKind): { anchors: UnitAnchor[]; aspect: number } {
-  const raw = kind === 'cloud-fluffy' ? cloudBubble(9, false)
+  const raw = kind === 'cloud-fluffy' ? cloudBubble(12, false)
     : kind === 'cloud-wide' ? flatCloud([{ x: 0.42, r: 0.3 }, { x: 0.95, r: 0.48 }, { x: 1.48, r: 0.36 }, { x: 1.86, r: 0.22 }])
     : kind === 'cloud-long' ? flatCloud([{ x: 0.36, r: 0.26 }, { x: 0.86, r: 0.42 }, { x: 1.38, r: 0.5 }, { x: 1.86, r: 0.28 }])
     : kind === 'cloud-puff' ? flatCloud([{ x: 0.38, r: 0.32 }, { x: 0.98, r: 0.55 }])
