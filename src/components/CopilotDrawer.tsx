@@ -4,7 +4,7 @@
 // ผลลัพธ์ทุกแบบถูก "วางลงงานทันที" (undo ได้) แล้วโชว์เป็นการ์ดในบทสนทนา; ผล artwork เก็บเป็น snapshot ให้เปิดดู/สลับบนเวที 3D
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChevronLeft, ChevronRight, History, Image as ImageIcon, MoreVertical, Stamp } from 'lucide-react'
-import { AI_MODEL_CHOICES, aiModelLabel, isAiModelChoice, type AiModelChoice, type AiUsageReport } from '../../shared/contracts/aiModels'
+import { AI_MODEL_CHOICES, aiModelLabel, type AiModelChoice, type AiUsageReport } from '../../shared/contracts/aiModels'
 import { requestArtworkPlan, requestBoxSpec, type AiBoxSpec, type ArtworkImageInput, type ArtworkRequestInput, type CurrentSpec } from '../core/ai'
 import { approxThb, formatUsd, modelPriceLabel, usageRows } from '../core/aiUsage'
 import { compileArtworkPlan, labelFrontZone, panelBoxes, parseArtworkPlan, type ArtIssue } from '../core/aiArtwork'
@@ -80,18 +80,9 @@ const ART_PHASES: { at: number; th: string; en: string }[] = [
   { at: 140, th: 'ตรวจระยะขอบและวางลงแผ่นคลี่', en: 'Checking margins and placing on the sheet' },
 ]
 const ART_EXPECTED_S = 160
-// รุ่นที่เลือกล่าสุด (จำต่อเบราว์เซอร์ — เปิดแผงใหม่ไม่ต้องเลือกซ้ำ); ยังไม่เคยเลือก/อ่านไม่ได้ (โหมดส่วนตัว) = Basic (Haiku)
-// — ค่าเริ่มต้น Basic ตามที่ผู้ใช้ขอ 8 ธ.ค. 2026 (เดิม Opus)
-const MODEL_KEY = 'packit-ai-model'
+// เปิดแผง Copilot ทุกครั้ง = Basic (Haiku) เสมอ ไม่จำรุ่นที่เลือกครั้งก่อน (ผู้ใช้ขอ 15 ธ.ค. 2026; เดิมจำใน localStorage
+// `packit-ai-model`) — แผงถูก mount ใหม่ทุกครั้งที่เปิด รุ่นที่เลือกจึงอยู่แค่ในรอบที่เปิดแผงนั้น
 const DEFAULT_MODEL_CHOICE: AiModelChoice = 'claude-haiku-5-5'
-function loadModelChoice(): AiModelChoice {
-  try {
-    const v = localStorage.getItem(MODEL_KEY)
-    return isAiModelChoice(v) ? v : DEFAULT_MODEL_CHOICE
-  } catch {
-    return DEFAULT_MODEL_CHOICE
-  }
-}
 
 type Msg =
   | { id: string; role: 'user'; text: string; mode: CopilotMode; images: RefImage[]; logo: RefImage | null }
@@ -185,7 +176,7 @@ export function CopilotDrawer({
   const [refs, setRefs] = useState<RefImage[]>([])
   const [logo, setLogo] = useState<{ ref: RefImage; asset: { src: string; aspect: number } } | null>(null)
   const [artMode, setArtMode] = useState<'replace' | 'append'>('replace')
-  const [aiModel, setAiModel] = useState<AiModelChoice>(loadModelChoice)
+  const [aiModel, setAiModel] = useState<AiModelChoice>(DEFAULT_MODEL_CHOICE)
   const [apiKey, setApiKey] = useState('')
   const [keyOpen, setKeyOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -222,14 +213,7 @@ export function CopilotDrawer({
   }, [open])
 
   const push = (m: Msg) => setMessages((ms) => [...ms, m])
-  const pickModel = (id: AiModelChoice) => {
-    setAiModel(id)
-    try {
-      localStorage.setItem(MODEL_KEY, id)
-    } catch {
-      // เก็บไม่ได้ (โหมดส่วนตัว) ก็ใช้ได้ในแท็บนี้
-    }
-  }
+  const pickModel = (id: AiModelChoice) => setAiModel(id)
   const setLoading = (v: boolean) => {
     onLoadingChange(v)
   }
