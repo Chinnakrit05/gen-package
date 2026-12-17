@@ -30,6 +30,8 @@ export { default as imgIconButton8 } from '../../assets/editor-v2/3727c.svg'
 export { default as imgIconButton9 } from '../../assets/editor-v2/c14c3.svg'
 export { default as imgIconButton10 } from '../../assets/editor-v2/025d2.svg'
 export { default as imgLucideSparkle } from '../../assets/editor-v2/a4e35.svg'
+// ไอคอนปุ่ม Copilot ในแถบซ้าย = ดาวสี่แฉกขอบเว้าเส้นหนา ปลายมน (ตามรูปที่ผู้ใช้แนบ 17 ธ.ค. 2026; เดิม lucide sparkle)
+export { default as imgRailCopilot } from '../../assets/editor-v2/copilot-star.svg'
 // ไอคอนตกแต่งในแถบซ้าย = lucide palette (ผู้ใช้เลือก 8 ธ.ค. 2026 แทนไอคอนกล่องซ้อนของ Figma)
 export { default as imgRailPalette } from '../../assets/editor-v2/palette.svg'
 export { default as imgIconButton11 } from '../../assets/editor-v2/b010e.svg'
