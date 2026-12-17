@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { LibraryShapeIcon, type LibraryIconKind } from './LibraryShapeIcon'
 import { useT } from '../../i18n'
 import { gradCss, gradKind, gradWithKind, type GradientDef, type ShapeKind } from '../../core/artwork'
@@ -78,6 +78,32 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
   const t = useT()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
+  // แถบหมวดเลื่อนแนวนอน: ล้อเมาส์แนวตั้ง = เลื่อนแนวนอน (ต้อง non-passive จึง preventDefault ได้) + เมาส์ลากเลื่อนได้เหมือนนิ้ว
+  // (ลากเกิน 4 px ไม่นับเป็นคลิก — แบบเดียวกับแถบหมวดแผงโมเดล)
+  const catRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = catRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+      e.preventDefault()
+      el.scrollLeft += e.deltaY
+    }
+    let drag: { x: number; left: number; moved: boolean } | null = null
+    const onDown = (e: PointerEvent) => { if (e.pointerType === 'mouse' && e.button === 0) drag = { x: e.clientX, left: el.scrollLeft, moved: false } }
+    const onMove = (e: PointerEvent) => {
+      if (!drag) return
+      const dx = e.clientX - drag.x
+      if (Math.abs(dx) > 4) drag.moved = true
+      if (drag.moved) el.scrollLeft = drag.left - dx
+    }
+    const onUp = () => { if (drag?.moved) { const stop = (ev: Event) => { ev.stopPropagation(); ev.preventDefault() }; el.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => el.removeEventListener('click', stop, { capture: true }), 0) } drag = null }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    el.addEventListener('pointerdown', onDown)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    return () => { el.removeEventListener('wheel', onWheel); el.removeEventListener('pointerdown', onDown); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp) }
+  }, [])
   const matches = (th: string, en: string) => `${th} ${en}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
   const showAll = query.trim() !== '' || category !== 'all'
   const geometry = category === 'all' || category === 'geometry'
@@ -122,7 +148,7 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
     ['ribbon-tail', 'ป้ายธงหางนก', 'Swallowtail flag'], ['ribbon-point-round', 'ป้ายธงปลายแหลมมุมมน', 'Rounded pointed flag'],
     ['ribbon-tail-round', 'ป้ายธงหางนกมุมมน', 'Rounded swallowtail flag'], ['ribbon-tail-wide', 'ป้ายธงหางนกกว้าง', 'Wide swallowtail flag']] as const)
     .filter(([, th, en]) => matches(`ริบบิ้น ธง ${th}`, `Ribbon banner flag bookmark ${en}`))
-  const hasRibbon = category === 'all' && ribbons.length > 0
+  const hasRibbon = (category === 'all' || category === 'ribbon') && ribbons.length > 0
   return (
     <div className="v2-library">
       <div className="v2-library-head">
@@ -131,10 +157,11 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
           <span className="v2-background-swatch" style={{ '--swatch-color': backgroundColor ?? '#ffffff', ...(backgroundGrad ? { '--swatch-paint': gradCss(gradKind(backgroundGrad) === 'diamond' ? gradWithKind(backgroundGrad, 'radial') : backgroundGrad) } : {}) } as CSSProperties} />
         </button>
         <label className="v2-search"><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('ค้นหาองค์ประกอบ', 'Search elements')} aria-label={t('ค้นหาองค์ประกอบ', 'Search elements')} /><img src={assets.imgIconButton12} alt="" /></label>
-        <div className="v2-categories" role="group" aria-label={t('หมวดองค์ประกอบ', 'Element categories')}>
+        <div className="v2-categories" ref={catRef} role="group" aria-label={t('หมวดองค์ประกอบ', 'Element categories')}>
           {[
             ['all', t('ทั้งหมด', 'All'), null], ['geometry', t('รูปร่างเรขาคณิต', 'Geometry'), assets.imgIconButton13],
             ['free', t('รูปร่างอิสระ', 'Free shapes'), assets.imgIconButton14], ['table', t('ตาราง', 'Tables'), assets.imgIconButton15],
+            ['ribbon', t('ริบบิ้น', 'Ribbons'), assets.imgCategoryRibbon],
           ].map(([id, label, src]) => <button key={id} type="button" title={label!} aria-label={label!} aria-pressed={category === id} onClick={() => setCategory(id!)}>{src ? <img src={src} alt="" /> : 'All'}</button>)}
         </div>
       </div>

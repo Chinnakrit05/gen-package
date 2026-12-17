@@ -37,6 +37,8 @@ export { default as imgIconButton12 } from '../../assets/editor-v2/43835.svg'
 export { default as imgIconButton13 } from '../../assets/editor-v2/7d528.svg'
 export { default as imgIconButton14 } from '../../assets/editor-v2/3a062.svg'
 export { default as imgIconButton15 } from '../../assets/editor-v2/3b126.svg'
+// ไอคอนหมวดริบบิ้น (โบว์/ป้ายบุ๊กมาร์ก) — วาดเองตามรูปที่ผู้ใช้แนบ 17 ธ.ค. 2026 สไตล์เดียวกับไอคอนหมวดอื่น (เส้น #A8C5CC หนา 2)
+export { default as imgCategoryRibbon } from '../../assets/editor-v2/ribbon-filter.svg'
 export { default as imgIconButton17 } from '../../assets/editor-v2/912be.svg'
 export { default as imgIconButton18 } from '../../assets/editor-v2/bbdd0.svg'
 export { default as imgIconButton19 } from '../../assets/editor-v2/611e0.svg'
