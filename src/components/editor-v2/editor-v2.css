@@ -113,9 +113,18 @@
 .v2-categories { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 /* หมวดมีมากกว่า 4 (+ ริบบิ้น 17 ธ.ค. 2026) = แถบเลื่อนแนวนอน เห็นทีละ 4 ช่องขนาดเท่าเดิม; ซ่อนแถบเลื่อนของเบราว์เซอร์ — ล้อเมาส์/ลาก/นิ้วเลื่อนได้
    padding ล่างเผื่อเงาปุ่มที่เลือก (overflow ตัดเงาทิ้ง) แล้ว margin ลบคืนระยะเดิม */
-.v2-categories { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - 36px) / 4); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px 0 8px; margin: -2px 0 -8px; }
+.v2-categories { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - 36px) / 4); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px 0 8px; margin: -2px 0 0; cursor: grab; }
 .v2-categories::-webkit-scrollbar { display: none; }
 .v2-categories > button { scroll-snap-align: start; }
+.v2-categories.is-dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+.v2-categories.is-dragging button { pointer-events: none; }
+/* เส้นบอกตำแหน่งใต้แถบหมวด สูง 3 px (ชุดเดียวกับ .v2-model-filters-bar ของแผงโมเดล) */
+.v2-categories-strip { min-width: 0; }
+.v2-categories-bar { position: relative; height: 3px; overflow: hidden; border-radius: 3px; background: #eef1f2; }
+.v2-categories-bar[hidden] { display: none; }
+.v2-categories-bar > span { position: absolute; inset: 0 auto 0 0; width: var(--thumb-w, 100%); border-radius: 3px; background: #c3d3d7; transform: translateX(var(--thumb-x, 0%)); }
+[data-theme='dark'] .v2-categories-bar { background: #ffffff14; }
+[data-theme='dark'] .v2-categories-bar > span { background: #5d848c; }
 .editor-v2 .v2-categories button { width: auto; height: 38px; padding: 7px; border: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--surface-2); font-size: 14px; font-weight: 600; }
 .editor-v2 .v2-categories button[aria-pressed='true'] { color: white; background: #00a896; box-shadow: 0 3px 6px #00a89630; }
 .v2-categories button[aria-pressed='true'] img { filter: brightness(0) invert(1); }
