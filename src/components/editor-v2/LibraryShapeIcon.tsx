@@ -87,10 +87,14 @@ export function LibraryShapeIcon({ kind, sides, flat, grid }: { kind: LibraryIco
     case 'cross': case 'arrow': body = <polygon points={pts(LIBRARY_POLYGONS[kind])} />; break
     // ริบบิ้นจริงสัดส่วน 2.5:1 → กว้างเต็มช่อง สูงตามสัดส่วน กึ่งกลางแนวตั้ง
     case 'ribbon': body = <polygon points={pts(LIBRARY_POLYGONS.ribbon, { x: 0, y: 0.3, w: 1, h: 0.4 })} />; break
-    // ตารางโภชนาการ = ไอคอนเส้น (กรอบมน + เส้นแบ่ง) ขอบนอกของเส้นพอดีกรอบ
-    case 'table': body = <g fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <rect x={LO + 1} y={LO + 1} width={S - 2} height={S - 2} rx={5} />
-      <path d={`M25 ${LO + 1}V${LO + S - 1}M${LO + 1} ${f(LO + S / 3)}H${LO + S - 1}M${LO + 1} ${f(LO + (2 * S) / 3)}H${LO + S - 1}`} />
+    // ตารางโภชนาการ = ฉลากข้อมูลโภชนาการ (ผู้ใช้ขอ 18 ธ.ค. 2026): กรอบมน + หัวเรื่องเส้นหนา + เส้นคั่นหนาใต้หัว
+    // + แถว "ชื่อสารอาหาร ··· ปริมาณ" สามแถว คั่นด้วยเส้นบาง — อ่านออกว่าเป็นตารางบอกข้อมูล ไม่ใช่ตารางเปล่า
+    case 'table': body = <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      <rect x={LO + 1} y={LO + 1} width={S - 2} height={S - 2} rx={5} strokeWidth={2} />
+      <path d="M10 11.5H31" strokeWidth={3.5} />
+      <path d={`M${LO + 1} 18H${LO + S - 1}`} strokeWidth={3} strokeLinecap="butt" />
+      <path d="M10 24.5H25M33 24.5H40M10 32H22M33 32H40M10 39.5H27M33 39.5H40" strokeWidth={2.2} />
+      <path d="M8 28.25H42M8 35.75H42" strokeWidth={1} opacity={0.45} />
     </g>; break
   }
   return <svg className="v2-lib-icon" width="50" height="50" viewBox="0 0 50 50" fill="currentColor" aria-hidden="true">{body}</svg>
