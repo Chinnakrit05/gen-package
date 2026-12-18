@@ -59,16 +59,21 @@ describe('fefco-0427: โครงสร้าง dieline', () => {
     expect(d.panels.every((p) => Math.abs(p.foldAngle ?? 0) <= 90)).toBe(true)
   })
 
-  it('ฝาแคบกว่าฐานข้างละ sp (ลงระหว่างสันผนังข้าง) และผนังหน้าเตี้ยกว่าผนังหลัง t', () => {
+  it('ฝากว้างเต็มฐาน (คลุมสันผนังข้าง) ผนังหน้าและผนังข้างเตี้ยกว่าผนังหลัง t ให้ฝาวางบนขอบ', () => {
     const lid = d.panels.find((p) => p.id === 'lid')!
     const lxs = lid.outline.map((q) => q.x)
-    expect(Math.min(...lxs)).toBeCloseTo(cx0 + sp, 6)
-    expect(Math.max(...lxs)).toBeCloseTo(cx1 - sp, 6)
+    expect(Math.min(...lxs)).toBeCloseTo(cx0, 6)
+    expect(Math.max(...lxs)).toBeCloseTo(cx1, 6)
     const h = (id: string) => {
       const ys = d.panels.find((p) => p.id === id)!.outline.map((q) => q.y)
       return Math.max(...ys) - Math.min(...ys)
     }
+    const w = (id: string) => {
+      const xs = d.panels.find((p) => p.id === id)!.outline.map((q) => q.x)
+      return Math.max(...xs) - Math.min(...xs)
+    }
     expect(h('back') - h('front')).toBeCloseTo(t, 6)
+    expect(h('back') - w('side-left')).toBeCloseTo(t, 6)
   })
 
   it('ฐานเจาะช่องเสียบลิ้น 4 ช่อง ชิดขอบซ้าย-ขวา', () => {

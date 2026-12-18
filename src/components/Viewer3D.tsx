@@ -29,6 +29,7 @@ import {
 } from '../core/artwork'
 import { computeMatrices, rollBeads } from '../core/fold'
 import { assignOuterFaceGroups, dropHingeEdges } from '../core/panelFaces'
+import { hingeInsets, mitredSlabGeometry } from '../core/panelMitre'
 import { DimBadge3D, type Dim3D } from './DimBadge3D'
 import { SceneLighting, type LightMode } from './SceneLighting'
 
@@ -318,18 +319,23 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
     grain: mat.surface,
   })
 
-  const geoms = useMemo(
-    () =>
-      dieline.panels.map((p) => {
-        const shape = new THREE.Shape(p.outline.map((pt) => new THREE.Vector2(pt.x, -pt.y)))
-        for (const ring of p.holes ?? []) {
-          shape.holes.push(new THREE.Path(ring.map((pt) => new THREE.Vector2(pt.x, -pt.y))))
+  const geoms = useMemo(() => {
+    const d = Math.max(mat.thickness, 0.25)
+    // ขอบที่เป็นรอยพับตัดเฉียง (mitre) ทั้งแผงแม่และแผงลูก — พับแล้วเนื้อไม่ซ้อน ไม่มีผิว/เส้นขอบทับกัน (panelMitre.ts)
+    const mitre = hingeInsets(dieline.panels, d)
+    return dieline.panels.map((p) => {
+        const insets = mitre.get(p.id)
+        let geo: THREE.BufferGeometry | null = insets ? mitredSlabGeometry(p.outline, p.holes ?? [], d, insets) : null
+        if (!geo) {
+          const shape = new THREE.Shape(p.outline.map((pt) => new THREE.Vector2(pt.x, -pt.y)))
+          for (const ring of p.holes ?? []) {
+            shape.holes.push(new THREE.Path(ring.map((pt) => new THREE.Vector2(pt.x, -pt.y))))
+          }
+          geo = new THREE.ExtrudeGeometry(shape, {
+            depth: d,
+            bevelEnabled: false,
+          })
         }
-        const d = Math.max(mat.thickness, 0.25)
-        const geo = new THREE.ExtrudeGeometry(shape, {
-          depth: d,
-          bevelEnabled: false,
-        })
 
         // UV ของ ExtrudeGeometry เป็นพิกัดดิบ ไม่ normalize จึงเขียนทับเอง
         // ให้ทุกแผงอ้างระบบพิกัดแผ่นคลี่ร่วมกัน (สูตรอยู่ใน sheetUV ซึ่งมีเทสต์คุมไว้)
@@ -351,9 +357,8 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
           edges.setAttribute('position', new THREE.BufferAttribute(kept, 3))
         }
         return { geo, edges }
-      }),
-    [dieline, mat.thickness],
-  )
+      })
+  }, [dieline, mat.thickness])
 
   useLayoutEffect(
     () => () =>

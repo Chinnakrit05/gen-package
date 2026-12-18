@@ -51,8 +51,12 @@ export function rollEndLayout(
   const sp = 3 * t + 0.2
   // ลิ้นล็อกปลายชั้นทบ + ช่องเสียบบนฐานตรงแนวชั้นทบ (ห่างขอบฐาน sp − t/2)
   const tabL = Math.max(4, Math.min(7, 0.3 * (Hp - t)))
+  // ผนังหน้าและผนังข้างเตี้ยกว่า t (มีฝา): ฝากว้างเต็มฐานวางบนขอบผนังหน้า + สันผนังข้าง แบบ FEFCO 0427
+  // (เดิมฝาแคบกว่ากล่องข้างละ sp ลงระหว่างสัน — ปิดแล้วเห็นสันโผล่สองข้าง ผู้ใช้แจ้ง 18 ธ.ค. 2026)
+  const Hf = lid ? Hp - t : Hp
+  const Hs = Hf
   // ชั้นทบสั้นกว่าผนังเท่าความยาวลิ้นล็อก → ปลายลิ้นเสมอผิวล่างฐานพอดี ไม่โผล่ใต้กล่อง; หดปลายบน-ล่างหลบหูมุม
-  const rollW = Math.max(6, Hp - tabL)
+  const rollW = Math.max(6, Hs - tabL)
   const rollIns = Math.max(1.5, 2 * t)
   const tabW = Math.max(12, Math.min(26, 0.2 * Dp))
   const slotL = tabW + 1.5
@@ -62,9 +66,8 @@ export function rollEndLayout(
   const earW = Math.max(8, Math.min(1.3 * Hp, 0.4 * Dp))
   const earIns = Math.max(1.5, t + 0.5)
   const topIns = Math.max(1.5, 2 * t)
-  // ผนังหน้าเตี้ยกว่า t: ฝาวางบนขอบ แล้วลิ้นหน้าเสียบด้านใน
-  const Hf = lid ? Hp - t : Hp
-  // ฝา: แคบกว่ากล่องข้างละ sp (ลงระหว่างสันผนังข้าง) + ปีกข้างลึกเกือบเท่าผนัง
+  // ฝากว้างเต็มฐาน [cx0,cx1] ปีกข้างพับที่ขอบฝา แล้วเลื่อนเข้าด้านในชั้นทบ sp (zOffset) — lx0/lx1 = แนวด้านในชั้นทบ
+  // ใช้กับลิ้นหน้า (ลงระหว่างชั้นทบสองข้าง)
   const lx0Off = sp
   const flapH = Math.max(8, Hp - 2 * t)
   // ปีกยาวหดปลายเท่าความหนาผนังหน้า-หลัง (ห้อยลงในกล่องระหว่างผนังหน้า-หลังพอดี)
@@ -77,9 +80,9 @@ export function rollEndLayout(
   const xr0 = tabL // ขอบอิสระชั้นทบซ้าย (ลิ้นยื่นไปถึง x=0)
   const xr1 = xr0 + rollW // ชั้นทบ|สัน
   const xs1 = xr1 + sp // สัน|ผนังข้าง
-  const cx0 = xs1 + Hp // ผนังข้าง|ฐาน
+  const cx0 = xs1 + Hs // ผนังข้าง|ฐาน
   const cx1 = cx0 + Wp
-  const xs2 = cx1 + Hp
+  const xs2 = cx1 + Hs
   const xr2 = xs2 + sp
   const xr3 = xr2 + rollW
   const width = xr3 + tabL
@@ -187,14 +190,19 @@ export function rollEndLayout(
     P(lb, y1),
   ]
 
-  // ลิ้นหน้ากว้าง (wide): ตัวลิ้น = กว้างฝา [lx0,lx1] (ลงพอดีระหว่างชั้นทบ); หูสองปลายกว้างเท่าปีกข้างฝา มุมนอกมน
-  const ex0 = lx0 - flapH
-  const ex1 = lx1 + flapH
+  // ลิ้นหน้ากว้าง (wide): ตัวลิ้น = [lx0,lx1] แนวด้านในชั้นทบ (ลงพอดีระหว่างชั้นทบ); หูสองปลายกว้างเท่าปีกข้างฝา มุมนอกมน
+  // ขอบนอกหูเสมอแนวปีกข้างฝา (ปีกพับที่ขอบฝา cx0/cx1 ซึ่งกว้างกว่าแนวลิ้น lx0/lx1 ข้างละ sp)
+  const ex0 = cx0 - flapH
+  const ex1 = cx1 + flapH
   const er = Math.min(lipH * 0.6, flapH * 0.9)
+  // หูลิ้นสั้นกว่าลิ้นที่ฝั่งรอยพับฝา earGap: หูตั้งในผนังข้างแล้วขอบบนอยู่ใต้ผิวในฝา (ฝากว้างเต็มคลุมหู)
+  // ไม่งั้นขอบบนหูโผล่ระดับผิวนอกฝา เห็นเป็นแถบเส้นบนฝาใน 3D
+  const earGap = layer
+  const ey = y1 - earGap
   const earOutline = (left: boolean): Vec2[] =>
     left
-      ? [P(lx0, y1), P(lx0, 0), P(ex0 + er, 0), ...arcPts(ex0 + er, er, er, Math.PI * 1.5, Math.PI, 4), P(ex0, er), P(ex0, y1)]
-      : [P(lx1, y1), P(ex1, y1), P(ex1, er), ...arcPts(ex1 - er, er, er, 0, -Math.PI / 2, 4), P(ex1 - er, 0), P(lx1, 0)]
+      ? [P(lx0, ey), P(lx0, 0), P(ex0 + er, 0), ...arcPts(ex0 + er, er, er, Math.PI * 1.5, Math.PI, 4), P(ex0, er), P(ex0, ey)]
+      : [P(lx1, ey), P(ex1, ey), P(ex1, er), ...arcPts(ex1 - er, er, er, 0, -Math.PI / 2, 4), P(ex1 - er, 0), P(lx1, 0)]
 
   const slotCs: [number, number][] = [
     [cx0 + slotOff, yc1],
@@ -258,18 +266,18 @@ export function rollEndLayout(
     },
     // ฝา (stage 5) — ปีกข้าง (4) พับลงก่อน แล้วฝาปิดพาปีกลงด้านในชั้นทบ; ลิ้นหน้า tuck ผูกจังหวะกับฝา
     {
-      id: 'lid', parentId: 'back', outline: rect(lx0, y1, lx1, y2),
-      hingeA: P(lx0, y2), hingeB: P(lx1, y2), foldAngle: 90, stage: lidStage,
+      id: 'lid', parentId: 'back', outline: rect(cx0, y1, cx1, y2),
+      hingeA: P(cx0, y2), hingeB: P(cx1, y2), foldAngle: 90, stage: lidStage,
       ...(over ? { within: LID_LAG } : {}),
     },
     {
-      id: 'lid-flap-left', parentId: 'lid', outline: flapPts(lx0, -1),
-      hingeA: P(lx0, y1 + flapIn), hingeB: P(lx0, y2 - flapIn), foldAngle: -90, stage: flapStage,
+      id: 'lid-flap-left', parentId: 'lid', outline: flapPts(cx0, -1),
+      hingeA: P(cx0, y1 + flapIn), hingeB: P(cx0, y2 - flapIn), foldAngle: -90, stage: flapStage, zOffset: sp + 0.05,
       ...(over ? { within: EARLY } : {}),
     },
     {
-      id: 'lid-flap-right', parentId: 'lid', outline: flapPts(lx1, 1),
-      hingeA: P(lx1, y1 + flapIn), hingeB: P(lx1, y2 - flapIn), foldAngle: 90, stage: flapStage,
+      id: 'lid-flap-right', parentId: 'lid', outline: flapPts(cx1, 1),
+      hingeA: P(cx1, y1 + flapIn), hingeB: P(cx1, y2 - flapIn), foldAngle: 90, stage: flapStage, zOffset: sp + 0.05,
       ...(over ? { within: EARLY } : {}),
     },
     ...(over
@@ -284,13 +292,13 @@ export function rollEndLayout(
           // กวาดอยู่ในตัวกล่องล้วน) — ชั้นวัสดุ: ตอนทบอยู่ด้านในลิ้น (−layer ในแกนที่พลิกแล้ว) → ตอนจบ +layer
           {
             id: 'lip-ear-left', parentId: 'lip', outline: earOutline(true),
-            hingeA: P(lx0, 0), hingeB: P(lx0, y1), foldAngle: -180, stage: lidStage, within: EARLY, zOffset: -layer,
-            refold: { angle: 90, stage: lidStage + 1, dz: 2 * layer },
+            hingeA: P(lx0, 0), hingeB: P(lx0, ey), foldAngle: -180, stage: lidStage, within: EARLY, zOffset: -layer,
+            refold: { angle: 90, stage: lidStage + 1, dz: 3 * layer },
           },
           {
             id: 'lip-ear-right', parentId: 'lip', outline: earOutline(false),
-            hingeA: P(lx1, 0), hingeB: P(lx1, y1), foldAngle: 180, stage: lidStage, within: EARLY, zOffset: -layer,
-            refold: { angle: -90, stage: lidStage + 1, dz: 2 * layer },
+            hingeA: P(lx1, 0), hingeB: P(lx1, ey), foldAngle: 180, stage: lidStage, within: EARLY, zOffset: -layer,
+            refold: { angle: -90, stage: lidStage + 1, dz: 3 * layer },
           },
         ]
       : [
@@ -311,23 +319,21 @@ export function rollEndLayout(
             ? [
                 // ลิ้นหน้ากว้าง + หูมุมมน: ขอบนอก แล้วแยกจากปีกข้างฝาตามแนวขอบหน้าฝา
                 cut(
-                  `M ${ex0} ${y1} L ${ex0} ${er} Q ${ex0} 0 ${ex0 + er} 0 L ${ex1 - er} 0 Q ${ex1} 0 ${ex1} ${er} L ${ex1} ${y1}`,
+                  `M ${ex0} ${ey} L ${ex0} ${er} Q ${ex0} 0 ${ex0 + er} 0 L ${ex1 - er} 0 Q ${ex1} 0 ${ex1} ${er} L ${ex1} ${ey}`,
                 ),
-                cut(`M ${ex0} ${y1} L ${lx0} ${y1}`),
-                cut(`M ${lx1} ${y1} L ${ex1} ${y1}`),
+                // ขอบบนหู → ข้างลิ้นช่วงเหนือหู → ขอบหน้าฝานอกช่วงลิ้น
+                cut(`M ${ex0} ${ey} L ${lx0} ${ey} L ${lx0} ${y1} L ${cx0} ${y1}`),
+                cut(`M ${ex1} ${ey} L ${lx1} ${ey} L ${lx1} ${y1} L ${cx1} ${y1}`),
               ]
             : [
                 // ลิ้นหน้าฝา (มุมโค้งใหญ่)
                 cut(`M ${la} ${y1} L ${la} ${r} Q ${la} 0 ${la + r} 0 L ${lb - r} 0 Q ${lb} 0 ${lb} ${r} L ${lb} ${y1}`),
-                cut(`M ${lx0} ${y1} L ${la} ${y1}`),
-                cut(`M ${lb} ${y1} L ${lx1} ${y1}`),
+                cut(`M ${cx0} ${y1} L ${la} ${y1}`),
+                cut(`M ${lb} ${y1} L ${cx1} ${y1}`),
               ]),
           // ปีกข้างฝา
-          cut(flapCut(lx0, -1)),
-          cut(flapCut(lx1, 1)),
-          // ขอบบนผนังหลังนอกช่วงฝา (ฝาแคบกว่ากล่อง)
-          cut(`M ${cx0} ${y2} L ${lx0} ${y2}`),
-          cut(`M ${lx1} ${y2} L ${cx1} ${y2}`),
+          cut(flapCut(cx0, -1)),
+          cut(flapCut(cx1, 1)),
         ]
       : [cut(`M ${cx0} ${y2} L ${cx1} ${y2}`)]), // ถาดเปิดบน: ขอบบนผนังหลังตรงเต็มกว้าง
     // หูมุมผนังหลัง + รอยตัดช่วงหด
@@ -360,13 +366,13 @@ export function rollEndLayout(
           ...(over
             ? [
                 crease(`M ${lx0} ${y1} L ${lx1} ${y1}`), // ลิ้นหน้า|ฝา
-                crease(`M ${lx0} 0 L ${lx0} ${y1}`), // หูซ้าย
-                crease(`M ${lx1} 0 L ${lx1} ${y1}`), // หูขวา
+                crease(`M ${lx0} 0 L ${lx0} ${ey}`), // หูซ้าย
+                crease(`M ${lx1} 0 L ${lx1} ${ey}`), // หูขวา
               ]
             : [crease(`M ${la} ${y1} L ${lb} ${y1}`)]), // ลิ้นหน้า|ฝา
-          crease(`M ${lx0} ${y1 + flapIn} L ${lx0} ${y2 - flapIn}`), // ปีกข้างฝา
-          crease(`M ${lx1} ${y1 + flapIn} L ${lx1} ${y2 - flapIn}`),
-          crease(`M ${lx0} ${y2} L ${lx1} ${y2}`), // ฝา|ผนังหลัง
+          crease(`M ${cx0} ${y1 + flapIn} L ${cx0} ${y2 - flapIn}`), // ปีกข้างฝา
+          crease(`M ${cx1} ${y1 + flapIn} L ${cx1} ${y2 - flapIn}`),
+          crease(`M ${cx0} ${y2} L ${cx1} ${y2}`), // ฝา|ผนังหลัง
         ]
       : []),
     crease(`M ${cx0} ${y3} L ${cx1} ${y3}`), // ผนังหลัง|ฐาน

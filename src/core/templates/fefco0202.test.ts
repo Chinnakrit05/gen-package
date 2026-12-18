@@ -25,8 +25,8 @@ describe('fefco-0202: OSC ลิ้นเกยทับ', () => {
     }
   })
 
-  it('ลิ้นหน้า-หลัง (outer) ยาวเต็มลึก Dp และยาวกว่าลิ้นข้าง (inner)', () => {
-    expect(flapLen('flap-b-front')).toBeCloseTo(Dp, 1) // เต็มลึก
+  it('ลิ้นหน้า-หลัง (outer) ยาวเกือบเต็มลึก (Dp − t: ปลายจบที่ผิวในผนังตรงข้าม) และยาวกว่าลิ้นข้าง (inner)', () => {
+    expect(flapLen('flap-b-front')).toBeCloseTo(Dp - mat.thickness, 1)
     expect(flapLen('flap-b-front')).toBeGreaterThan(flapLen('flap-b-sl')) // ยาวกว่าลิ้นข้าง
   })
 

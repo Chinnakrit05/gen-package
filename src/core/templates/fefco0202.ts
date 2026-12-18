@@ -18,7 +18,9 @@ export function generateFefco0202(box: BoxParams, mat: Material): Dieline {
   const fin = Math.max(1.5, t + 0.5)
   const layer = t + 0.05
 
-  const outerLen = Dp // ลิ้นหน้า-หลังยาวเต็มความลึก → เกยทับกันเต็ม (ต่างจาก RSC ที่ = Dp/2)
+  // ลิ้นหน้า-หลังยาวเกือบเต็มความลึก → เกยทับกันเต็ม (ต่างจาก RSC ที่ = Dp/2); สั้นกว่าด้านนอก t ให้ปลายลิ้นจบที่ผิวในผนังฝั่งตรงข้าม
+  // (เต็ม Dp ปลายลิ้นที่ซ้อนชั้นในกล่องจะทะลุถึงผิวนอกผนัง เห็นเป็นกรอบเส้นบนหน้ากล่องใน 3D — 18 ธ.ค. 2026)
+  const outerLen = Dp - t
   const innerLen = Math.max(6, Math.min(Dp / 2, Wp / 2 - fin))
 
   const x1 = glueW

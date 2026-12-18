@@ -17,10 +17,12 @@ export function generateMailerBox(box: BoxParams, mat: Material): Dieline {
   const dustIn = Math.max(1.5, 2 * t + 0.5)
   const lipH = Math.max(10, Math.min(0.7 * Hp, 0.8 * Dp))
   const lipS = Math.max(8, Math.min(0.7 * Hp, Hp - t - 1))
-  // ปีกข้างฝาเก็บด้านในผนังข้าง: รอยพับร่นเข้าจากขอบนอกเท่าชั้นวัสดุ (ฝาแคบกว่าผนังหลังข้างละ sideIn)
-  // และสั้นกว่าความลึกพอหลบลิ้นกันฝุ่น/ลิ้นหน้าที่แนบด้านในผนังหน้า-หลัง (ชั้นละ layer)
+  // ฝากว้างเต็มผนังหลัง [cx0,cx1] วางบนขอบผนังข้าง/ผนังหน้าที่เตี้ยกว่า t (Hs) — ปิดแล้วฝาคลุมเต็ม
+  // (เดิมฝาแคบกว่าข้างละชั้นวัสดุ ลงระหว่างผนังข้าง เห็นขอบผนังโผล่ — ผู้ใช้แจ้ง 18 ธ.ค. 2026)
+  // ปีกข้างฝาพับที่ขอบฝาแล้วเลื่อนเข้าด้านในผนังข้าง sideIn (zOffset) และสั้นกว่าความลึกพอหลบลิ้นกันฝุ่น/ลิ้นหน้า
+  const Hs = Hp - t
   const sideIn = layer
-  const lipIns = Math.max(2, 2 * t + 1)
+  const lipIns = Math.max(2, 3 * t + 1) // หลบลิ้นหน้าที่ซ้อนในลิ้นกันฝุ่น (ชั้นที่ 2)
   const lipSlant = Math.min(6, lipS * 0.4)
   const dustW = Math.max(8, Math.min(0.75 * Hp, Wp / 2 - 4) - t)
   const dustSlant = Math.min(5, dustW * 0.45)
@@ -29,13 +31,11 @@ export function generateMailerBox(box: BoxParams, mat: Material): Dieline {
   const margin = Math.max(Hp, lipS)
   const cx0 = margin
   const cx1 = cx0 + Wp
-  const lx0 = cx0 + sideIn // ขอบฝา = รอยพับปีกข้าง
-  const lx1 = cx1 - sideIn
   const y1 = lipH
   const y2 = y1 + Dp
   const y3 = y2 + Hp
   const y4 = y3 + Dp
-  const y5 = y4 + Hp
+  const y5 = y4 + Hs
 
   const width = Wp + 2 * margin
   const height = y5
@@ -45,12 +45,12 @@ export function generateMailerBox(box: BoxParams, mat: Material): Dieline {
   const holeThick = Math.min(22, Hp * 0.35)
   const hasHandle = !!box.handle && holeLen >= 40 && holeThick >= 10
   const holeCy = (y3 + y4) / 2
-  const holeOff = Math.min(Math.max(14, 0.3 * Hp), Hp / 2)
-  const holeLx = cx0 - Hp + holeOff
-  const holeRx = cx1 + Hp - holeOff
-  // ปีกข้างฝาแนบในผนังข้างตรงรูหิ้ว → เจาะรูตรงกัน (ระยะจากขอบบนเท่ากัน: บานพับปีกอยู่ระดับขอบบนผนัง)
-  const flapLx = lx0 - holeOff
-  const flapRx = lx1 + holeOff
+  const holeOff = Math.min(Math.max(14, 0.3 * Hs), Hs / 2)
+  const holeLx = cx0 - Hs + holeOff
+  const holeRx = cx1 + Hs - holeOff
+  // ปีกข้างฝาแนบในผนังข้างตรงรูหิ้ว → เจาะรูตรงกัน: บานพับปีก (ผิวบนฝา) สูงกว่าขอบบนผนังข้าง t
+  const flapLx = cx0 - holeOff - t
+  const flapRx = cx1 + holeOff + t
   const flapCy = (y1 + y2) / 2
 
   const lipOutline = [
@@ -83,60 +83,60 @@ export function generateMailerBox(box: BoxParams, mat: Material): Dieline {
       hingeA: P(cx0, y3), hingeB: P(cx1, y3), foldAngle: 90, stage: 2,
     },
     {
-      id: 'side-left', parentId: 'base', outline: rect(cx0 - Hp, y3, cx0, y4),
+      id: 'side-left', parentId: 'base', outline: rect(cx0 - Hs, y3, cx0, y4),
       holes: hasHandle ? [obroundPts(holeLx, holeCy, holeLen, holeThick, true)] : undefined,
       hingeA: P(cx0, y3), hingeB: P(cx0, y4), foldAngle: -90, stage: 0,
     },
     {
-      id: 'side-right', parentId: 'base', outline: rect(cx1, y3, cx1 + Hp, y4),
+      id: 'side-right', parentId: 'base', outline: rect(cx1, y3, cx1 + Hs, y4),
       holes: hasHandle ? [obroundPts(holeRx, holeCy, holeLen, holeThick, true)] : undefined,
       hingeA: P(cx1, y3), hingeB: P(cx1, y4), foldAngle: 90, stage: 0,
     },
     {
-      id: 'dust-lb', parentId: 'side-left', outline: dust(cx0 - Hp, cx0, y3, -1),
-      hingeA: P(cx0 - Hp, y3), hingeB: P(cx0, y3), foldAngle: 90, stage: 1, zOffset: layer,
+      id: 'dust-lb', parentId: 'side-left', outline: dust(cx0 - Hs, cx0, y3, -1),
+      hingeA: P(cx0 - Hs, y3), hingeB: P(cx0, y3), foldAngle: 90, stage: 1, zOffset: layer,
     },
     {
-      id: 'dust-lf', parentId: 'side-left', outline: dust(cx0 - Hp, cx0, y4, 1),
-      hingeA: P(cx0 - Hp, y4), hingeB: P(cx0, y4), foldAngle: -90, stage: 1, zOffset: layer,
+      id: 'dust-lf', parentId: 'side-left', outline: dust(cx0 - Hs, cx0, y4, 1),
+      hingeA: P(cx0 - Hs, y4), hingeB: P(cx0, y4), foldAngle: -90, stage: 1, zOffset: layer,
     },
     {
-      id: 'dust-rb', parentId: 'side-right', outline: dust(cx1, cx1 + Hp, y3, -1),
-      hingeA: P(cx1, y3), hingeB: P(cx1 + Hp, y3), foldAngle: 90, stage: 1, zOffset: layer,
+      id: 'dust-rb', parentId: 'side-right', outline: dust(cx1, cx1 + Hs, y3, -1),
+      hingeA: P(cx1, y3), hingeB: P(cx1 + Hs, y3), foldAngle: 90, stage: 1, zOffset: layer,
     },
     {
-      id: 'dust-rf', parentId: 'side-right', outline: dust(cx1, cx1 + Hp, y4, 1),
-      hingeA: P(cx1, y4), hingeB: P(cx1 + Hp, y4), foldAngle: -90, stage: 1, zOffset: layer,
+      id: 'dust-rf', parentId: 'side-right', outline: dust(cx1, cx1 + Hs, y4, 1),
+      hingeA: P(cx1, y4), hingeB: P(cx1 + Hs, y4), foldAngle: -90, stage: 1, zOffset: layer,
     },
     {
-      id: 'lid', parentId: 'back', outline: rect(lx0, y1, lx1, y2),
-      hingeA: P(lx0, y2), hingeB: P(lx1, y2), foldAngle: 90, stage: 3, within: LID_LAG,
+      id: 'lid', parentId: 'back', outline: rect(cx0, y1, cx1, y2),
+      hingeA: P(cx0, y2), hingeB: P(cx1, y2), foldAngle: 90, stage: 3, within: LID_LAG,
     },
     {
       id: 'lip', parentId: 'lid', outline: lipOutline,
-      hingeA: P(cx0 + tuckIn, y1), hingeB: P(cx1 - tuckIn, y1), foldAngle: 90, stage: 3, zOffset: layer, tuck: true,
+      hingeA: P(cx0 + tuckIn, y1), hingeB: P(cx1 - tuckIn, y1), foldAngle: 90, stage: 3, zOffset: 2 * layer, tuck: true,
     },
     {
       id: 'lip-left', parentId: 'lid',
       outline: [
-        P(lx0, y1 + lipIns),
-        P(lx0 - lipS, y1 + lipIns + lipSlant),
-        P(lx0 - lipS, y2 - lipIns - lipSlant),
-        P(lx0, y2 - lipIns),
+        P(cx0, y1 + lipIns),
+        P(cx0 - lipS, y1 + lipIns + lipSlant),
+        P(cx0 - lipS, y2 - lipIns - lipSlant),
+        P(cx0, y2 - lipIns),
       ],
       holes: hasHandle ? [obroundPts(flapLx, flapCy, holeLen, holeThick, true)] : undefined,
-      hingeA: P(lx0, y1), hingeB: P(lx0, y2), foldAngle: -90, stage: 3, within: EARLY,
+      hingeA: P(cx0, y1), hingeB: P(cx0, y2), foldAngle: -90, stage: 3, within: EARLY, zOffset: sideIn,
     },
     {
       id: 'lip-right', parentId: 'lid',
       outline: [
-        P(lx1, y1 + lipIns),
-        P(lx1 + lipS, y1 + lipIns + lipSlant),
-        P(lx1 + lipS, y2 - lipIns - lipSlant),
-        P(lx1, y2 - lipIns),
+        P(cx1, y1 + lipIns),
+        P(cx1 + lipS, y1 + lipIns + lipSlant),
+        P(cx1 + lipS, y2 - lipIns - lipSlant),
+        P(cx1, y2 - lipIns),
       ],
       holes: hasHandle ? [obroundPts(flapRx, flapCy, holeLen, holeThick, true)] : undefined,
-      hingeA: P(lx1, y1), hingeB: P(lx1, y2), foldAngle: 90, stage: 3, within: EARLY,
+      hingeA: P(cx1, y1), hingeB: P(cx1, y2), foldAngle: 90, stage: 3, within: EARLY, zOffset: sideIn,
     },
   ]
 
@@ -152,39 +152,39 @@ export function generateMailerBox(box: BoxParams, mat: Material): Dieline {
       `M ${cx0 + tuckIn} ${y1} L ${cx0 + tuckIn} ${r} Q ${cx0 + tuckIn} 0 ${cx0 + tuckIn + r} 0 ` +
         `L ${cx1 - tuckIn - r} 0 Q ${cx1 - tuckIn} 0 ${cx1 - tuckIn} ${r} L ${cx1 - tuckIn} ${y1}`,
     ),
-    cut(`M ${lx0} ${y1} L ${cx0 + tuckIn} ${y1}`),
-    cut(`M ${cx1 - tuckIn} ${y1} L ${lx1} ${y1}`),
+    cut(`M ${cx0} ${y1} L ${cx0 + tuckIn} ${y1}`),
+    cut(`M ${cx1 - tuckIn} ${y1} L ${cx1} ${y1}`),
     cut(
-      `M ${lx0} ${y1} L ${lx0} ${y1 + lipIns} L ${lx0 - lipS} ${y1 + lipIns + lipSlant} ` +
-        `L ${lx0 - lipS} ${y2 - lipIns - lipSlant} L ${lx0} ${y2 - lipIns} L ${lx0} ${y2} L ${cx0} ${y2}`,
+      `M ${cx0} ${y1} L ${cx0} ${y1 + lipIns} L ${cx0 - lipS} ${y1 + lipIns + lipSlant} ` +
+        `L ${cx0 - lipS} ${y2 - lipIns - lipSlant} L ${cx0} ${y2 - lipIns} L ${cx0} ${y2}`,
     ),
     cut(
-      `M ${lx1} ${y1} L ${lx1} ${y1 + lipIns} L ${lx1 + lipS} ${y1 + lipIns + lipSlant} ` +
-        `L ${lx1 + lipS} ${y2 - lipIns - lipSlant} L ${lx1} ${y2 - lipIns} L ${lx1} ${y2} L ${cx1} ${y2}`,
+      `M ${cx1} ${y1} L ${cx1} ${y1 + lipIns} L ${cx1 + lipS} ${y1 + lipIns + lipSlant} ` +
+        `L ${cx1 + lipS} ${y2 - lipIns - lipSlant} L ${cx1} ${y2 - lipIns} L ${cx1} ${y2}`,
     ),
     cut(`M ${cx0} ${y2} L ${cx0} ${y3}`),
     cut(`M ${cx1} ${y2} L ${cx1} ${y3}`),
-    cut(dustCut(cx0 - Hp, cx0, y3, -1)),
-    cut(dustCut(cx0 - Hp, cx0, y4, 1)),
-    cut(dustCut(cx1, cx1 + Hp, y3, -1)),
-    cut(dustCut(cx1, cx1 + Hp, y4, 1)),
-    cut(`M ${cx0 - Hp} ${y3} L ${cx0 - Hp} ${y4}`),
-    cut(`M ${cx1 + Hp} ${y3} L ${cx1 + Hp} ${y4}`),
+    cut(dustCut(cx0 - Hs, cx0, y3, -1)),
+    cut(dustCut(cx0 - Hs, cx0, y4, 1)),
+    cut(dustCut(cx1, cx1 + Hs, y3, -1)),
+    cut(dustCut(cx1, cx1 + Hs, y4, 1)),
+    cut(`M ${cx0 - Hs} ${y3} L ${cx0 - Hs} ${y4}`),
+    cut(`M ${cx1 + Hs} ${y3} L ${cx1 + Hs} ${y4}`),
     cut(`M ${cx0} ${y4} L ${cx0} ${y5}`),
     cut(`M ${cx1} ${y4} L ${cx1} ${y5}`),
     cut(`M ${cx0} ${y5} L ${cx1} ${y5}`),
     crease(`M ${cx0 + tuckIn} ${y1} L ${cx1 - tuckIn} ${y1}`),
-    crease(`M ${lx0} ${y1 + lipIns} L ${lx0} ${y2 - lipIns}`),
-    crease(`M ${lx1} ${y1 + lipIns} L ${lx1} ${y2 - lipIns}`),
-    crease(`M ${lx0} ${y2} L ${lx1} ${y2}`),
+    crease(`M ${cx0} ${y1 + lipIns} L ${cx0} ${y2 - lipIns}`),
+    crease(`M ${cx1} ${y1 + lipIns} L ${cx1} ${y2 - lipIns}`),
+    crease(`M ${cx0} ${y2} L ${cx1} ${y2}`),
     crease(`M ${cx0} ${y3} L ${cx1} ${y3}`),
     crease(`M ${cx0} ${y4} L ${cx1} ${y4}`),
     crease(`M ${cx0} ${y3} L ${cx0} ${y4}`),
     crease(`M ${cx1} ${y3} L ${cx1} ${y4}`),
-    crease(`M ${cx0 - Hp + dustIn} ${y3} L ${cx0 - dustIn} ${y3}`),
-    crease(`M ${cx0 - Hp + dustIn} ${y4} L ${cx0 - dustIn} ${y4}`),
-    crease(`M ${cx1 + dustIn} ${y3} L ${cx1 + Hp - dustIn} ${y3}`),
-    crease(`M ${cx1 + dustIn} ${y4} L ${cx1 + Hp - dustIn} ${y4}`),
+    crease(`M ${cx0 - Hs + dustIn} ${y3} L ${cx0 - dustIn} ${y3}`),
+    crease(`M ${cx0 - Hs + dustIn} ${y4} L ${cx0 - dustIn} ${y4}`),
+    crease(`M ${cx1 + dustIn} ${y3} L ${cx1 + Hs - dustIn} ${y3}`),
+    crease(`M ${cx1 + dustIn} ${y4} L ${cx1 + Hs - dustIn} ${y4}`),
   ]
   if (hasHandle) {
     segments.push(cut(obroundPath(holeLx, holeCy, holeLen, holeThick, true)))
@@ -195,8 +195,8 @@ export function generateMailerBox(box: BoxParams, mat: Material): Dieline {
 
   const dims: DimMark[] = [
     { a: P(cx0, y5 + 12), b: P(cx1, y5 + 12), label: `W ${fmt(Wp)}` },
-    { a: P(cx1 + Hp + 8, y3), b: P(cx1 + Hp + 8, y4), label: `D ${fmt(Dp)}` },
-    { a: P(cx0 - Hp - 8, y4), b: P(cx0 - Hp - 8, y5), label: `H ${fmt(Hp)}` },
+    { a: P(cx1 + Hs + 8, y3), b: P(cx1 + Hs + 8, y4), label: `D ${fmt(Dp)}` },
+    { a: P(cx0 - Hs - 8, y4), b: P(cx0 - Hs - 8, y5), label: `H ${fmt(Hs)}` },
     { a: P(0, -10), b: P(width, -10), label: fmt(width) },
     { a: P(width + 10, 0), b: P(width + 10, height), label: fmt(height) },
   ]

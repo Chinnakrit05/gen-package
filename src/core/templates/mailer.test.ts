@@ -69,12 +69,16 @@ describe.each(cases)('mailer / %s %j', (mid, over) => {
     }
   })
 
-  it('ฝาวางบนผนังข้าง ไม่ทับเนื้อผนัง', () => {
-    for (const q of body('lid')) {
-      expect(q.x).toBeGreaterThan(cx0 + t)
-      expect(q.x).toBeLessThan(cx1 - t)
+  it('ฝากว้างเต็มกล่อง คลุมขอบผนังข้าง-ผนังหน้า และวางบนขอบผนัง (ไม่ทับเนื้อผนัง)', () => {
+    const lid = body('lid')
+    expect(Math.min(...lid.map((q) => q.x))).toBeCloseTo(cx0, 3)
+    expect(Math.max(...lid.map((q) => q.x))).toBeCloseTo(cx1, 3)
+    for (const q of lid) {
       expect(q.z).toBeGreaterThan(Hp - t - 0.01)
       expect(q.z).toBeLessThan(Hp + 0.01)
+    }
+    for (const id of ['side-left', 'side-right', 'front']) {
+      expect(Math.max(...body(id).map((q) => q.z))).toBeLessThan(Hp - t + 0.01)
     }
   })
 
