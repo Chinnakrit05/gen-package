@@ -5659,7 +5659,7 @@ export default function App({
         {/* V2: ปุ่ม AI ย้ายไปแถบซ้าย (Copilot) + ปุ่ม Export บนแถบบนแทน (ดีไซน์ผู้ใช้ 2 ธ.ค. 2026) */}
         {isV2 && <button type="button" className="v2-export-btn" aria-pressed={exportOpen}
           title={t('ส่งออกและไฟล์', 'Export & files')} onClick={() => chooseV2Tool('export')}>
-          Export <Share size={18} aria-hidden="true" />
+          Export <Share size={18} absoluteStrokeWidth strokeWidth={2} aria-hidden="true" />
         </button>}
         {!readOnly && !isV2 && <AiTrigger
           icon={isV2 ? studioAssets.imgLucideSparkle : undefined}
