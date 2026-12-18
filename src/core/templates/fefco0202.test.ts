@@ -39,6 +39,17 @@ describe('fefco-0202: OSC ลิ้นเกยทับ', () => {
     expect(tip.z).toBeGreaterThan(Dp * 0.8) // เลยไปเกือบถึงผนังตรงข้าม = เกยทับ
   })
 
+  it('ลิ้นหลัง (ชั้นนอกสุด) กว้าง×ยาวเต็มกล่อง วางบนผนังอื่นที่เตี้ยลง t สองปลาย', () => {
+    const w = (id: string) => {
+      const xs = d.panels.find((p) => p.id === id)!.outline.map((q) => q.x)
+      return Math.max(...xs) - Math.min(...xs)
+    }
+    expect(w('flap-t-back')).toBeCloseTo(w('back'), 6)
+    expect(flapLen('flap-t-back')).toBeCloseTo(Dp, 6)
+    expect(flapLen('back') - flapLen('front')).toBeCloseTo(2 * mat.thickness, 6)
+    expect(flapLen('back') - flapLen('side-left')).toBeCloseTo(2 * mat.thickness, 6)
+  })
+
   it('matrices finite + DXF ไม่มี NaN', () => {
     for (const p of d.panels) {
       const v = to3D(p.outline[0]).applyMatrix4(M.get(p.id)!)

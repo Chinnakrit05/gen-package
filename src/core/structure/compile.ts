@@ -61,6 +61,10 @@ interface EdgeFrame {
   sign: 1 | -1 // เครื่องหมายมุมพับที่ทำให้พับ "เข้าด้านใน" (+z) — ดูการพิสูจน์ใน fold.ts/tuckEnd.ts
 }
 
+function edgeCoord(r: Placed['rect'], edge: Edge): number {
+  return edge === 'top' ? r.y0 : edge === 'bottom' ? r.y1 : edge === 'left' ? r.x0 : r.x1
+}
+
 function edgeFrame(r: Placed['rect'], edge: Edge): EdgeFrame {
   switch (edge) {
     case 'top':
@@ -123,12 +127,17 @@ export function compileStructure(structure: BoxStructure, box: BoxParams, mat: M
   const taper = 4
   const dustIn = Math.max(1.5, 2 * t + 0.5)
   const tuckIn = Math.max(1, t + 0.5)
-  // ฝาที่สอดเข้าช่องเปิดต้องแคบกว่าช่องเล็กน้อย (หลบความหนาผนังข้าง) — ยกเว้นฝาที่มีปีกห่อนอกผนัง (side out)
-  // ซึ่งต้องกว้างเต็มช่องให้ปีกตกลงนอกผนังพอดี
-  const lidInset = (lidId: string, edge: Edge): number => {
+  // ฝาที่มีลิ้นเสียบและไม่มีปีกห่อนอกผนัง (ฝาเสียบ) = "วางบนขอบ": กว้าง×ยาวเต็มช่องเปิดถึงผิวนอกผนัง และผนังลำตัวอื่นที่ขอบเดียวกัน
+  // เตี้ยลง t ให้ฝาวางทับ (เหมือน template ฝาเสียบ — 18 ธ.ค. 2026; เดิมฝาแคบ/สั้นกว่าช่องลงระหว่างผนัง ปิดแล้วเห็นขอบผนังรอบฝา)
+  // ฝาที่มีปีกห่อนอกผนัง (side out) กว้างเต็มช่องเช่นกันแต่สั้นกว่าช่อง t แบบเดิม
+  // ฝาอื่นที่ไม่มีปีกห่อนอก (เช่นฝาสองซีกของกล่องหูหิ้ว) ยังแคบกว่าช่อง tuckIn ลงระหว่างผนังแบบเดิม
+  const wrapsOut = (lidId: string, edge: Edge): boolean => {
     const sides: Edge[] = edge === 'top' || edge === 'bottom' ? ['left', 'right'] : ['top', 'bottom']
-    return structure.flaps.some((f) => f.on === lidId && f.side === 'out' && sides.includes(f.edge)) ? 0 : tuckIn
+    return structure.flaps.some((f) => f.on === lidId && f.side === 'out' && sides.includes(f.edge))
   }
+  const restsOnTop = (lidId: string, edge: Edge): boolean =>
+    !wrapsOut(lidId, edge) && structure.flaps.some((f) => f.on === lidId && f.type === 'tuck')
+  const onTop = new Map<string, { host: string; edge: Edge }>()
   const stack = [root.id]
   while (stack.length) {
     const parentId = stack.shift()!
@@ -137,14 +146,16 @@ export function compileStructure(structure: BoxStructure, box: BoxParams, mat: M
       const { edge, fold } = sp.attach!
       const f = edgeFrame(parent.rect, edge)
       let size = sp.kind === 'glue' ? glueW : resolve(sp.size ?? 0)
-      if (sp.kind === 'lid') size = Math.max(6, size - t) // ฝาสั้นกว่าช่องเปิดเล็กน้อยให้สอด/ปิดได้
+      const top = sp.kind === 'lid' && restsOnTop(sp.id, edge)
+      if (top) onTop.set(sp.id, { host: parentId, edge })
+      else if (sp.kind === 'lid') size = Math.max(6, size - t) // ฝาห่อนอกสั้นกว่าช่องเปิดเล็กน้อยให้ปิดได้
       if (sp.kind === 'glue' && sp.size) size = resolve(sp.size)
       if (!(size >= 3)) {
         err('size', `แผง "${sp.id}" ขนาด ${fmt(size)} มม. เล็กเกินไป`, [sp.id])
         continue
       }
       const r = parent.rect
-      const li = sp.kind === 'lid' ? Math.min(lidInset(sp.id, edge), f.len / 4) : 0
+      const li = sp.kind === 'lid' && !top && !wrapsOut(sp.id, edge) ? Math.min(tuckIn, f.len / 4) : 0
       if (sp.kind !== 'glue' && f.len - 2 * li < 6) {
         err('size', `แผง "${sp.id}" ต่อขอบ ${edge} ของ "${parentId}" ที่ยาวแค่ ${fmt(f.len)} มม. แคบเกินไป`, [sp.id])
         continue
@@ -181,6 +192,29 @@ export function compileStructure(structure: BoxStructure, box: BoxParams, mat: M
   }
   if (issues.some((i) => i.severity === 'error')) return fail()
 
+  // ผนังลำตัว/ปีกกาวที่ขอบเดียวกับฝาวางบนขอบ (ไม่ใช่ผนังบานพับฝา) เตี้ยลง t ที่ขอบนั้น — รวมช่วงเฉียงของปีกกาว (taper)
+  const hostsAt = new Map<string, Set<string>>()
+  for (const { host, edge } of onTop.values()) {
+    const h = placed.get(host)
+    if (!h) continue
+    const key = `${edge}:${edgeCoord(h.rect, edge)}`
+    hostsAt.set(key, new Set([...(hostsAt.get(key) ?? []), host]))
+  }
+  for (const [key, hosts] of hostsAt) {
+    const [edge, v] = key.split(':') as [Edge, string]
+    const c = Number(v)
+    const inward = edge === 'top' || edge === 'left' ? 1 : -1
+    const axis: 'x' | 'y' = edge === 'top' || edge === 'bottom' ? 'y' : 'x'
+    for (const q of placed.values()) {
+      if (hosts.has(q.id) || (q.kind !== 'body' && q.kind !== 'glue')) continue
+      if (Math.abs(edgeCoord(q.rect, edge) - c) > 1e-6) continue
+      const reach = q.kind === 'glue' ? taper + 1e-6 : 1e-6
+      q.outline = q.outline.map((pt) => ((pt[axis] - c) * inward <= reach && (pt[axis] - c) * inward >= -1e-6 ? { ...pt, [axis]: pt[axis] + inward * t } : pt))
+      if (axis === 'y') q.rect = edge === 'top' ? { ...q.rect, y0: q.rect.y0 + t } : { ...q.rect, y1: q.rect.y1 - t }
+      else q.rect = edge === 'left' ? { ...q.rect, x0: q.rect.x0 + t } : { ...q.rect, x1: q.rect.x1 - t }
+    }
+  }
+
   const toPanel = (p: Placed): Panel => ({
     id: p.id, parentId: p.parentId, outline: p.outline, holes: p.holes,
     hingeA: p.hingeA, hingeB: p.hingeB, foldAngle: p.foldAngle, stage: p.stage,
@@ -213,8 +247,9 @@ export function compileStructure(structure: BoxStructure, box: BoxParams, mat: M
     if (!parent) continue
     const extent = openingExtent(parent.id, edgeFrame(parent.rect, sp.attach!.edge), [sp.id])
     if (extent === null) continue
-    if (lid.depth > extent - t + 0.6) {
-      err('lid-deep', `ฝา "${sp.id}" ลึก ${fmt(lid.depth)} มม. แต่ช่องเปิดลึกแค่ ${fmt(extent)} มม. — ตั้ง size ไม่เกิน ${fmt(extent - t)}`, [sp.id])
+    const allow = onTop.has(sp.id) ? extent + 0.6 : extent - t + 0.6 // ฝาวางบนขอบยาวถึงผิวนอกผนังตรงข้ามได้
+    if (lid.depth > allow) {
+      err('lid-deep', `ฝา "${sp.id}" ลึก ${fmt(lid.depth)} มม. แต่ช่องเปิดลึกแค่ ${fmt(extent)} มม. — ตั้ง size ไม่เกิน ${fmt(allow - 0.6)}`, [sp.id])
     } else if (lid.depth < extent - t - 4) {
       const mine = lidPlane(sp.id)
       const partnerDepth = lids
@@ -271,7 +306,7 @@ export function compileStructure(structure: BoxStructure, box: BoxParams, mat: M
       const across = extent ?? 0.8 * f.len
       depth = Math.max(8, Math.min(0.75 * f.len, across / 2 - inset - 2) - t)
     } else if (fl.type === 'tuck') {
-      depth = tongueDepth(host.depth + t)
+      depth = tongueDepth(host.depth + (onTop.has(host.id) ? 0 : t))
     } else depth = Math.min(25, 0.6 * f.len)
     if (!(depth >= 5)) {
       err('flap-depth', `ลิ้น "${fl.id}" ลึก ${fmt(depth)} มม. สั้นเกินไป (อย่างน้อย 5)`, [fl.id])

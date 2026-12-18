@@ -45,7 +45,9 @@ function buildTuckBox(box: BoxParams, mat: Material, layout: TuckLayout): Dielin
 
   const glueW = Math.max(12, 10 + 2 * t)
   const taper = 4
-  const cover = Math.max(6, Dp - t)
+  // ฝาเสียบกว้าง×ยาวเต็มกล่อง (Wp×Dp) วางบนขอบผนังอื่นที่เตี้ยกว่า t ฝั่งปลายนั้น — ปิดแล้วคลุมเต็ม ไม่เห็นขอบผนังรอบฝา
+  // (เดิมฝาแคบกว่าข้างละ tuckIn และสั้นกว่า t ลงระหว่างผนัง — ผู้ใช้แจ้งฝาปิดไม่สนิท 18 ธ.ค. 2026)
+  const cover = Dp
   const tongue = tongueDepth(Dp)
   // ระยะหลบข้างของ flap ต้องกันเนื้อวัสดุหนา t ชนผนัง/ลิ้นข้างเคียงหลังพับ
   const dustIn = Math.max(1.5, 2 * t + 0.5)
@@ -98,6 +100,11 @@ function buildTuckBox(box: BoxParams, mat: Material, layout: TuckLayout): Dielin
 
   const tiTop = top - cover
   const tiBot = bot + cover
+  // ขอบบน/ล่างของแต่ละผนัง: ผนังที่เป็นบานพับฝาสูงเต็ม ที่เหลือ (รวมปีกกาว) เตี้ยลง t ให้ฝาวางทับ
+  const yT = (id: string) => (id === topHostId ? top : top + t)
+  const yB = (id: string) => (id === botHostId ? bot : bot - t)
+  const gT = top + t
+  const gB = bot - t
 
   // หน้าต่างมุมมนกลางแผงหน้า (กล่องหน้าต่าง)
   const win = windowed ? windowRect(front.x1 - front.x0, bot - top) : null
@@ -112,10 +119,10 @@ function buildTuckBox(box: BoxParams, mat: Material, layout: TuckLayout): Dielin
   const tongueOf = (c: Col, y: number, dir: 1 | -1) =>
     tongueFlap(P(c.x0 + tuckIn + TONGUE_IN, y), P(c.x1 - tuckIn - TONGUE_IN, y), dir === -1 ? up : down, tongue)
 
-  const dTL = dust(sideL, top, -1, lockTop['side-left'])
-  const dTR = dust(sideR, top, -1, lockTop['side-right'])
-  const dBL = dust(sideL, bot, 1, lockBot['side-left'])
-  const dBR = dust(sideR, bot, 1, lockBot['side-right'])
+  const dTL = dust(sideL, gT, -1, lockTop['side-left'])
+  const dTR = dust(sideR, gT, -1, lockTop['side-right'])
+  const dBL = dust(sideL, gB, 1, lockBot['side-left'])
+  const dBR = dust(sideR, gB, 1, lockBot['side-right'])
   const tgTop = tongueOf(topHost, tiTop, -1)
   const tgBot = tongueOf(botHost, tiBot, 1)
 
@@ -124,63 +131,63 @@ function buildTuckBox(box: BoxParams, mat: Material, layout: TuckLayout): Dielin
   // กล่องหน้าต่าง: viewer หันแผงตรงข้ามรากเข้ากล้อง → ใช้แผงหลังเป็นราก ให้แผงหน้า (หน้าต่าง) หันหากล้อง
   const body: Panel[] = windowed
     ? [
-        { id: 'back', parentId: null, outline: rect(back.x0, top, back.x1, bot), stage: 0 },
+        { id: 'back', parentId: null, outline: rect(back.x0, yT('back'), back.x1, yB('back')), stage: 0 },
         {
           id: 'glue', parentId: 'back',
-          outline: [P(x1, top), P(0, top + taper), P(0, bot - taper), P(x1, bot)],
+          outline: [P(x1, gT), P(0, gT + taper), P(0, gB - taper), P(x1, gB)],
           hingeA: P(x1, top), hingeB: P(x1, bot), foldAngle: -90, stage: 0, zOffset: layer,
         },
         {
-          id: 'side-left', parentId: 'back', outline: rect(sideL.x0, top, sideL.x1, bot),
+          id: 'side-left', parentId: 'back', outline: rect(sideL.x0, yT('side-left'), sideL.x1, yB('side-left')),
           hingeA: P(back.x1, top), hingeB: P(back.x1, bot), foldAngle: 90, stage: 0,
         },
         {
-          id: 'front', parentId: 'side-left', outline: rect(front.x0, top, front.x1, bot), holes: frontHoles,
+          id: 'front', parentId: 'side-left', outline: rect(front.x0, yT('front'), front.x1, yB('front')), holes: frontHoles,
           hingeA: P(sideL.x1, top), hingeB: P(sideL.x1, bot), foldAngle: 90, stage: 0,
         },
         {
-          id: 'side-right', parentId: 'front', outline: rect(sideR.x0, top, sideR.x1, bot),
+          id: 'side-right', parentId: 'front', outline: rect(sideR.x0, yT('side-right'), sideR.x1, yB('side-right')),
           hingeA: P(front.x1, top), hingeB: P(front.x1, bot), foldAngle: 90, stage: 0,
         },
       ]
     : reverse
     ? [
-        { id: 'front', parentId: null, outline: rect(front.x0, top, front.x1, bot), stage: 0 },
+        { id: 'front', parentId: null, outline: rect(front.x0, yT('front'), front.x1, yB('front')), stage: 0 },
         {
-          id: 'side-left', parentId: 'front', outline: rect(sideL.x0, top, sideL.x1, bot),
+          id: 'side-left', parentId: 'front', outline: rect(sideL.x0, yT('side-left'), sideL.x1, yB('side-left')),
           hingeA: P(front.x0, top), hingeB: P(front.x0, bot), foldAngle: -90, stage: 0,
         },
         {
-          id: 'back', parentId: 'side-left', outline: rect(back.x0, top, back.x1, bot),
+          id: 'back', parentId: 'side-left', outline: rect(back.x0, yT('back'), back.x1, yB('back')),
           hingeA: P(sideL.x0, top), hingeB: P(sideL.x0, bot), foldAngle: -90, stage: 0,
         },
         {
           id: 'glue', parentId: 'back',
-          outline: [P(x1, top), P(0, top + taper), P(0, bot - taper), P(x1, bot)],
+          outline: [P(x1, gT), P(0, gT + taper), P(0, gB - taper), P(x1, gB)],
           hingeA: P(x1, top), hingeB: P(x1, bot), foldAngle: -90, stage: 0, zOffset: layer,
         },
         {
-          id: 'side-right', parentId: 'front', outline: rect(sideR.x0, top, sideR.x1, bot),
+          id: 'side-right', parentId: 'front', outline: rect(sideR.x0, yT('side-right'), sideR.x1, yB('side-right')),
           hingeA: P(front.x1, top), hingeB: P(front.x1, bot), foldAngle: 90, stage: 0,
         },
       ]
     : [
-        { id: 'front', parentId: null, outline: rect(front.x0, top, front.x1, bot), stage: 0 },
+        { id: 'front', parentId: null, outline: rect(front.x0, yT('front'), front.x1, yB('front')), stage: 0 },
         {
-          id: 'side-left', parentId: 'front', outline: rect(sideL.x0, top, sideL.x1, bot),
+          id: 'side-left', parentId: 'front', outline: rect(sideL.x0, yT('side-left'), sideL.x1, yB('side-left')),
           hingeA: P(front.x0, top), hingeB: P(front.x0, bot), foldAngle: -90, stage: 0,
         },
         {
           id: 'glue', parentId: 'side-left',
-          outline: [P(x1, top), P(0, top + taper), P(0, bot - taper), P(x1, bot)],
+          outline: [P(x1, gT), P(0, gT + taper), P(0, gB - taper), P(x1, gB)],
           hingeA: P(x1, top), hingeB: P(x1, bot), foldAngle: -90, stage: 0, zOffset: layer,
         },
         {
-          id: 'side-right', parentId: 'front', outline: rect(sideR.x0, top, sideR.x1, bot),
+          id: 'side-right', parentId: 'front', outline: rect(sideR.x0, yT('side-right'), sideR.x1, yB('side-right')),
           hingeA: P(front.x1, top), hingeB: P(front.x1, bot), foldAngle: 90, stage: 0,
         },
         {
-          id: 'back', parentId: 'side-right', outline: rect(back.x0, top, back.x1, bot),
+          id: 'back', parentId: 'side-right', outline: rect(back.x0, yT('back'), back.x1, yB('back')),
           hingeA: P(sideR.x1, top), hingeB: P(sideR.x1, bot), foldAngle: 90, stage: 0,
         },
       ]
@@ -189,22 +196,22 @@ function buildTuckBox(box: BoxParams, mat: Material, layout: TuckLayout): Dielin
     ...body,
     {
       id: 'dust-tl', parentId: 'side-left', outline: dTL.pts,
-      hingeA: P(sideL.x0, top), hingeB: P(sideL.x1, top), foldAngle: 90, stage: 1, zOffset: layer,
+      hingeA: P(sideL.x0, gT), hingeB: P(sideL.x1, gT), foldAngle: 90, stage: 1, zOffset: layer,
     },
     {
       id: 'dust-tr', parentId: 'side-right', outline: dTR.pts,
-      hingeA: P(sideR.x0, top), hingeB: P(sideR.x1, top), foldAngle: 90, stage: 1, zOffset: layer,
+      hingeA: P(sideR.x0, gT), hingeB: P(sideR.x1, gT), foldAngle: 90, stage: 1, zOffset: layer,
     },
     {
       id: 'dust-bl', parentId: 'side-left', outline: dBL.pts,
-      hingeA: P(sideL.x0, bot), hingeB: P(sideL.x1, bot), foldAngle: -90, stage: 1, zOffset: layer,
+      hingeA: P(sideL.x0, gB), hingeB: P(sideL.x1, gB), foldAngle: -90, stage: 1, zOffset: layer,
     },
     {
       id: 'dust-br', parentId: 'side-right', outline: dBR.pts,
-      hingeA: P(sideR.x0, bot), hingeB: P(sideR.x1, bot), foldAngle: -90, stage: 1, zOffset: layer,
+      hingeA: P(sideR.x0, gB), hingeB: P(sideR.x1, gB), foldAngle: -90, stage: 1, zOffset: layer,
     },
     {
-      id: 'tuck-top', parentId: topHostId, outline: rect(topHost.x0 + tuckIn, tiTop, topHost.x1 - tuckIn, top),
+      id: 'tuck-top', parentId: topHostId, outline: rect(topHost.x0, tiTop, topHost.x1, top),
       holes: hasHandle ? [obroundPts(holeCx, holeCy, holeLen, holeThick)] : undefined,
       hingeA: P(topHost.x0, top), hingeB: P(topHost.x1, top), foldAngle: 90, stage: 2,
     },
@@ -213,7 +220,7 @@ function buildTuckBox(box: BoxParams, mat: Material, layout: TuckLayout): Dielin
       hingeA: P(topHost.x0 + tuckIn, tiTop), hingeB: P(topHost.x1 - tuckIn, tiTop), foldAngle: 90, stage: 3, zOffset: layer, tuck: true,
     },
     {
-      id: 'tuck-bot', parentId: botHostId, outline: rect(botHost.x0 + tuckIn, bot, botHost.x1 - tuckIn, tiBot),
+      id: 'tuck-bot', parentId: botHostId, outline: rect(botHost.x0, bot, botHost.x1, tiBot),
       hingeA: P(botHost.x0, bot), hingeB: P(botHost.x1, bot), foldAngle: -90, stage: 2,
     },
     {
@@ -231,17 +238,19 @@ function buildTuckBox(box: BoxParams, mat: Material, layout: TuckLayout): Dielin
   const dustCut = (c: Col, y: number, f: { d: string }) =>
     `M ${c.x0} ${y} L ${c.x0 + dustIn} ${y} ${f.d} L ${c.x1} ${y}`
 
-  // ฝาเสียบ: ขอบข้างฝา → ร่องล็อกตามแนวพับลิ้น → ลิ้นมุมมน → ร่องล็อกฝั่งขวา → ขอบข้างฝา (แยกเป็น 3 เส้นตัด)
+  // ฝาเสียบ: ขอบข้างผนังบานพับช่วงที่สูงกว่าผนังข้างเคียง (t) → ขอบข้างฝา → ขอบหน้าฝาถึงร่องล็อกตามแนวพับลิ้น
+  // → ลิ้นมุมมน → ร่องล็อก/ขอบหน้าฝาฝั่งขวา → ขอบข้างฝา (แยกเป็น 3 เส้นตัด); ขอบขวาสุดของแผ่น (x5) มีเส้นตัดยาวอยู่แล้ว
   const lidCuts = (c: Col, y: number, dir: 1 | -1, tg: { d: string }): Segment[] => {
     const yi = y - dir * cover
     const l = c.x0 + tuckIn
     const r = c.x1 - tuckIn
     const tl = l + TONGUE_IN
     const slit = tuckSlit(r - l)
+    const yEnd = c.x1 === x5 ? y : y + dir * t
     return [
-      cut(`M ${c.x0} ${y} L ${l} ${y} L ${l} ${yi} L ${l + slit} ${yi}`),
+      cut(`M ${c.x0} ${y + dir * t} L ${c.x0} ${yi} L ${l + slit} ${yi}`),
       cut(`M ${tl} ${yi} ${tg.d}`),
-      cut(`M ${r - slit} ${yi} L ${r} ${yi} L ${r} ${y} L ${c.x1} ${y}`),
+      cut(`M ${r - slit} ${yi} L ${c.x1} ${yi} L ${c.x1} ${yEnd}`),
     ]
   }
   const tongueCrease = (c: Col, yi: number) => {
@@ -254,26 +263,28 @@ function buildTuckBox(box: BoxParams, mat: Material, layout: TuckLayout): Dielin
   // ขอบบน/ล่างของผนังที่ไม่มีฝา = เส้นตัดตรง
   const plainTop = windowed ? [back] : [front]
   const plainBot = reverse ? [back] : [front]
+  const lastId = seq[seq.length - 1][0]
 
   const segments: Segment[] = [
-    cut(`M ${x1} ${top} L 0 ${top + taper} L 0 ${bot - taper} L ${x1} ${bot}`),
-    ...plainTop.map((c) => cut(`M ${c.x0} ${top} L ${c.x1} ${top}`)),
-    ...plainBot.map((c) => cut(`M ${c.x0} ${bot} L ${c.x1} ${bot}`)),
-    cut(`M ${x5} ${top} L ${x5} ${bot}`),
-    cut(dustCut(sideL, top, dTL)),
-    cut(dustCut(sideR, top, dTR)),
-    cut(dustCut(sideL, bot, dBL)),
-    cut(dustCut(sideR, bot, dBR)),
+    cut(`M ${x1} ${gT} L 0 ${gT + taper} L 0 ${gB - taper} L ${x1} ${gB}`),
+    ...plainTop.map((c) => cut(`M ${c.x0} ${gT} L ${c.x1} ${gT}`)),
+    ...plainBot.map((c) => cut(`M ${c.x0} ${gB} L ${c.x1} ${gB}`)),
+    cut(`M ${x5} ${yT(lastId)} L ${x5} ${yB(lastId)}`),
+    cut(dustCut(sideL, gT, dTL)),
+    cut(dustCut(sideR, gT, dTR)),
+    cut(dustCut(sideL, gB, dBL)),
+    cut(dustCut(sideR, gB, dBR)),
     ...lidCuts(topHost, top, 1, tgTop),
     ...lidCuts(botHost, bot, -1, tgBot),
     // รอยพับแนวตั้งระหว่างผนัง (ปีกกาว + 3 รอยระหว่าง 4 ผนัง)
-    ...[x1, ...seq.slice(0, 3).map(([id]) => col[id].x1)].map((xc) => crease(`M ${xc} ${top} L ${xc} ${bot}`)),
-    crease(`M ${sideL.x0 + dustIn} ${top} L ${sideL.x1 - dustIn} ${top}`),
-    crease(`M ${sideR.x0 + dustIn} ${top} L ${sideR.x1 - dustIn} ${top}`),
-    crease(`M ${topHost.x0 + tuckIn} ${top} L ${topHost.x1 - tuckIn} ${top}`),
-    crease(`M ${sideL.x0 + dustIn} ${bot} L ${sideL.x1 - dustIn} ${bot}`),
-    crease(`M ${sideR.x0 + dustIn} ${bot} L ${sideR.x1 - dustIn} ${bot}`),
-    crease(`M ${botHost.x0 + tuckIn} ${bot} L ${botHost.x1 - tuckIn} ${bot}`),
+    // (ช่วงที่ทั้งสองข้างมีเนื้อ: ปลายบน/ล่างมีผนังเตี้ยอย่างน้อยหนึ่งข้างเสมอ)
+    ...[x1, ...seq.slice(0, 3).map(([id]) => col[id].x1)].map((xc) => crease(`M ${xc} ${gT} L ${xc} ${gB}`)),
+    crease(`M ${sideL.x0 + dustIn} ${gT} L ${sideL.x1 - dustIn} ${gT}`),
+    crease(`M ${sideR.x0 + dustIn} ${gT} L ${sideR.x1 - dustIn} ${gT}`),
+    crease(`M ${topHost.x0} ${top} L ${topHost.x1} ${top}`),
+    crease(`M ${sideL.x0 + dustIn} ${gB} L ${sideL.x1 - dustIn} ${gB}`),
+    crease(`M ${sideR.x0 + dustIn} ${gB} L ${sideR.x1 - dustIn} ${gB}`),
+    crease(`M ${botHost.x0} ${bot} L ${botHost.x1} ${bot}`),
     tongueCrease(topHost, tiTop),
     tongueCrease(botHost, tiBot),
   ]
@@ -284,7 +295,7 @@ function buildTuckBox(box: BoxParams, mat: Material, layout: TuckLayout): Dielin
   const wCol = plainBot[0]
   const dims: DimMark[] = [
     { a: P(wCol.x0, bot + 12), b: P(wCol.x1, bot + 12), label: `W ${fmt(Wp)}` },
-    { a: P(sideL.x0, top - dustH - 8), b: P(sideL.x1, top - dustH - 8), label: `D ${fmt(Dp)}` },
+    { a: P(sideL.x0, gT - dustH - 8), b: P(sideL.x1, gT - dustH - 8), label: `D ${fmt(Dp)}` },
     { a: P(-8, top), b: P(-8, bot), label: `H ${fmt(Hp)}` },
     { a: P(0, -10), b: P(x5, -10), label: fmt(width) },
     { a: P(x5 + 10, 0), b: P(x5 + 10, height), label: fmt(height) },

@@ -34,7 +34,7 @@ describe('กล่องฝาเสียบสลับ (reverse tuck)', () =
     expect(by.get('tuck-bot')!.parentId).toBe('front')
     // ฝาบนอยู่เหนือแผงหลัง ฝาล่างอยู่ใต้แผงหน้า (คนละคอลัมน์)
     expect(minX(by.get('tuck-top')!)).toBeLessThan(minX(by.get('side-left')!))
-    expect(minX(by.get('tuck-bot')!)).toBeGreaterThan(minX(by.get('front')!))
+    expect(minX(by.get('tuck-bot')!)).toBeCloseTo(minX(by.get('front')!), 6) // ฝากว้างเต็มผนัง
     expect(rte.width).toBeCloseTo(ste.width, 6)
   })
 
@@ -63,9 +63,9 @@ describe('กล่องฝาเสียบสลับ (reverse tuck)', () =
     expect(insetAtMid('dust-br', 'right')).toBeGreaterThan(insetAtMid('dust-br', 'left') + 1)
   })
 
-  it('ปลายรอยพับลิ้นเสียบเป็นร่องล็อก (เส้นตัด) — รอยพับสั้นกว่าฝาข้างละ slit', () => {
+  it('ปลายรอยพับลิ้นเสียบเป็นร่องล็อก (เส้นตัด) — รอยพับสั้นกว่าช่วงลิ้น (ฝาหัก tuckIn สองข้าง) ข้างละ slit', () => {
     const lid = by.get('tuck-top')!
-    const lidW = maxX(lid) - minX(lid)
+    const lidW = maxX(lid) - minX(lid) - 2 * Math.max(1, carton.thickness + 0.5)
     const yi = Math.min(...lid.outline.map((q) => q.y))
     const tongueCrease = rte.segments.find((s) => s.kind === 'crease' && new RegExp(`^M [\\d.]+ ${yi} L [\\d.]+ ${yi}$`).test(s.d))!
     const [, xa, xb] = tongueCrease.d.match(/^M ([\d.]+) [\d.]+ L ([\d.]+)/)!.map(Number)
@@ -73,6 +73,19 @@ describe('กล่องฝาเสียบสลับ (reverse tuck)', () =
     // ร่องล็อกเป็นเส้นตัดตามแนวเดียวกันที่ปลายทั้งสอง
     const slits = rte.segments.filter((s) => s.kind === 'cut' && s.d.includes(` ${yi} L `) && s.d.endsWith(` ${yi}`))
     expect(slits.length).toBeGreaterThanOrEqual(1)
+  })
+
+  it.each(['straight', 'reverse'] as const)('%s: ฝาเสียบกว้าง×ยาวเต็มกล่อง วางบนขอบผนังอื่นที่เตี้ยกว่า t', (kind) => {
+    const dl = kind === 'reverse' ? rte : ste
+    const b = byId(dl)
+    const t = carton.thickness
+    const h = (id: string) => Math.max(...b.get(id)!.outline.map((q) => q.y)) - Math.min(...b.get(id)!.outline.map((q) => q.y))
+    const w = (id: string) => maxX(b.get(id)!) - minX(b.get(id)!)
+    expect(w('tuck-top')).toBeCloseTo(w('back'), 6)
+    expect(h('tuck-top')).toBeCloseTo(w('side-left'), 6) // ยาว = Dp
+    // straight: ฝาบน-ล่างที่หลังทั้งคู่ → ผนังอื่นเตี้ยลงสองปลาย; reverse: ฝาล่างที่หน้า → หน้าเตี้ยแค่ปลายบน หลังเตี้ยแค่ปลายล่าง
+    expect(h('back') - h('side-left')).toBeCloseTo(kind === 'straight' ? 2 * t : t, 6)
+    expect(h('back') - h('front')).toBeCloseTo(kind === 'straight' ? 2 * t : 0, 6)
   })
 
   it('รูหิ้วเจาะบนฝาบน (แผงหลัง)', () => {

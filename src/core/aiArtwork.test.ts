@@ -51,7 +51,7 @@ describe('panelBoxes', () => {
     expect(ids).toEqual(expect.arrayContaining(['front', 'back', 'side-left', 'side-right', 'glue', 'tuck-top']))
     const front = boxes.find((b) => b.id === 'front')!
     expect(front.w).toBeGreaterThan(80) // ระยะ score บวกความหนาแล้ว
-    expect(front.h).toBeGreaterThan(120)
+    expect(front.h).toBeCloseTo(120, 6) // ผนังหน้าเตี้ยกว่าผนังหลัง (บานพับฝาเสียบ) ปลายละ t ให้ฝาวางทับ
     expect(front.print).toBe(true)
     expect(boxes.find((b) => b.id === 'glue')!.print).toBe(false)
     expect(front.role).toMatch(/หน้า/)
@@ -292,7 +292,7 @@ describe('compileArtworkPlan', () => {
         type: 'image', w: 20, h: 10, fit: 'contain',
         panelAnchor: {
           panelId: 'front', panelW: front.w, panelH: front.h,
-          u: 20 / front.w, v: 25 / front.h, scale: 1,
+          u: expect.closeTo(20 / front.w, 9), v: expect.closeTo(25 / front.h, 9), scale: 1,
         },
       }),
     ])

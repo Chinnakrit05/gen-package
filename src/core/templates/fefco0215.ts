@@ -43,7 +43,8 @@ export function generateFefco0215(box: BoxParams, mat: Material): Dieline {
 
   const glueW = Math.max(12, 10 + 2 * t)
   const taper = 4
-  const cover = Math.max(6, Dp - t)
+  // ฝาเสียบกว้าง×ยาวเต็มกล่อง วางบนขอบผนังอื่นที่เตี้ยลง t (เหมือน tuck-end — ผู้ใช้แจ้งฝาปิดไม่สนิท 18 ธ.ค. 2026)
+  const cover = Dp
   const tongue = tongueDepth(Dp)
   const tuckIn = Math.max(1, t + 0.5)
   // ลิ้นกันฝุ่น: ฝั่งหลังร่นหลบความหนาฝาที่พับทับ, ฝั่งหน้าชิดมุม (หลบแค่ผนังหน้า) แล้วเฉียงเข้าหลบลิ้นเสียบ
@@ -87,6 +88,7 @@ export function generateFefco0215(box: BoxParams, mat: Material): Dieline {
   const width = x5
   const height = bot + Math.max(backDepth, sd)
   const tiTop = top - cover
+  const gT = top + t // ขอบบนผนังอื่นนอกจากผนังหลัง (บานพับฝา) + ปีกกาว
 
   // ---------- รูปทรงลิ้นก้น (เรียงจุดตามแนวบานพับ ซ้าย → ขวาบนแผ่นคลี่) ----------
   // ลิ้นหลัง + ช่องบากกลาง
@@ -149,25 +151,25 @@ export function generateFefco0215(box: BoxParams, mat: Material): Dieline {
 
   // ---------- ปากบน ----------
   const dustL: Vec2[] = [
-    P(sideL.x0 + dustBackIn, top),
-    P(sideL.x0 + dustBackIn, top - dustH),
-    P(sideL.x1 - dustFrontIn - dustSlant, top - dustH),
-    P(sideL.x1 - dustFrontIn, top),
+    P(sideL.x0 + dustBackIn, gT),
+    P(sideL.x0 + dustBackIn, gT - dustH),
+    P(sideL.x1 - dustFrontIn - dustSlant, gT - dustH),
+    P(sideL.x1 - dustFrontIn, gT),
   ]
   const dustR: Vec2[] = [
-    P(sideR.x0 + dustFrontIn, top),
-    P(sideR.x0 + dustFrontIn + dustSlant, top - dustH),
-    P(sideR.x1 - dustBackIn, top - dustH),
-    P(sideR.x1 - dustBackIn, top),
+    P(sideR.x0 + dustFrontIn, gT),
+    P(sideR.x0 + dustFrontIn + dustSlant, gT - dustH),
+    P(sideR.x1 - dustBackIn, gT - dustH),
+    P(sideR.x1 - dustBackIn, gT),
   ]
   const lidL = back.x0 + tuckIn
   const lidR = back.x1 - tuckIn
   const tg = tongueFlap(P(lidL + TONGUE_IN, tiTop), P(lidR - TONGUE_IN, tiTop), P(0, -1), tongue)
 
   const panels: Panel[] = [
-    { id: 'front', parentId: null, outline: rect(front.x0, top, front.x1, bot), stage: 0 },
+    { id: 'front', parentId: null, outline: rect(front.x0, gT, front.x1, bot), stage: 0 },
     {
-      id: 'side-left', parentId: 'front', outline: rect(sideL.x0, top, sideL.x1, bot),
+      id: 'side-left', parentId: 'front', outline: rect(sideL.x0, gT, sideL.x1, bot),
       hingeA: P(front.x0, top), hingeB: P(front.x0, bot), foldAngle: -90, stage: 0,
     },
     {
@@ -176,24 +178,24 @@ export function generateFefco0215(box: BoxParams, mat: Material): Dieline {
     },
     {
       id: 'glue', parentId: 'back',
-      outline: [P(x1, top), P(0, top + taper), P(0, bot - taper), P(x1, bot)],
+      outline: [P(x1, gT), P(0, gT + taper), P(0, bot - taper), P(x1, bot)],
       hingeA: P(x1, top), hingeB: P(x1, bot), foldAngle: -90, stage: 0, zOffset: layer,
     },
     {
-      id: 'side-right', parentId: 'front', outline: rect(sideR.x0, top, sideR.x1, bot),
+      id: 'side-right', parentId: 'front', outline: rect(sideR.x0, gT, sideR.x1, bot),
       hingeA: P(front.x1, top), hingeB: P(front.x1, bot), foldAngle: 90, stage: 0,
     },
     // --- ปากบน (หลังก้นเสร็จ): ลิ้นกันฝุ่น → ฝา → ลิ้นเสียบ ---
     {
       id: 'dust-tl', parentId: 'side-left', outline: dustL,
-      hingeA: P(sideL.x0, top), hingeB: P(sideL.x1, top), foldAngle: 90, stage: ST_TOP, within: DUST_WIN, zOffset: layer,
+      hingeA: P(sideL.x0, gT), hingeB: P(sideL.x1, gT), foldAngle: 90, stage: ST_TOP, within: DUST_WIN, zOffset: layer,
     },
     {
       id: 'dust-tr', parentId: 'side-right', outline: dustR,
-      hingeA: P(sideR.x0, top), hingeB: P(sideR.x1, top), foldAngle: 90, stage: ST_TOP, within: DUST_WIN, zOffset: layer,
+      hingeA: P(sideR.x0, gT), hingeB: P(sideR.x1, gT), foldAngle: 90, stage: ST_TOP, within: DUST_WIN, zOffset: layer,
     },
     {
-      id: 'tuck-top', parentId: 'back', outline: rect(lidL, tiTop, lidR, top),
+      id: 'tuck-top', parentId: 'back', outline: rect(back.x0, tiTop, back.x1, top),
       hingeA: P(back.x0, top), hingeB: P(back.x1, top), foldAngle: 90, stage: ST_TOP, within: LID_WIN,
     },
     {
@@ -244,19 +246,19 @@ export function generateFefco0215(box: BoxParams, mat: Material): Dieline {
   ]
 
   const segments: Segment[] = [
-    cut(`M ${x1} ${top} L 0 ${top + taper} L 0 ${bot - taper} L ${x1} ${bot}`),
-    cut(`M ${x5} ${top} L ${x5} ${bot}`),
-    // ปากบน: ฝา (ขอบข้าง + ร่องล็อก) → ลิ้นเสียบ → ลิ้นกันฝุ่นซ้าย → ขอบปากผนังหน้า → ลิ้นกันฝุ่นขวา
-    cut(`M ${back.x0} ${top} L ${lidL} ${top} L ${lidL} ${tiTop} L ${lidL + slit} ${tiTop}`),
+    cut(`M ${x1} ${gT} L 0 ${gT + taper} L 0 ${bot - taper} L ${x1} ${bot}`),
+    cut(`M ${x5} ${gT} L ${x5} ${bot}`),
+    // ปากบน: ขอบผนังหลังช่วงสูงกว่า + ขอบข้างฝา → ขอบหน้าฝาถึงร่องล็อก → ลิ้นเสียบ → ฝั่งขวา → ลิ้นกันฝุ่นซ้าย → ขอบปากผนังหน้า → ลิ้นกันฝุ่นขวา
+    cut(`M ${back.x0} ${gT} L ${back.x0} ${tiTop} L ${lidL + slit} ${tiTop}`),
     cut(`M ${lidL + TONGUE_IN} ${tiTop} ${tg.d}`),
-    cut(`M ${lidR - slit} ${tiTop} L ${lidR} ${tiTop} L ${lidR} ${top} L ${back.x1} ${top} ${poly(dustL).replace(/^M/, 'L')} L ${sideL.x1} ${top}`),
-    cut(`M ${front.x0} ${top} L ${front.x1} ${top} ${poly(dustR).replace(/^M/, 'L')} L ${x5} ${top}`),
+    cut(`M ${lidR - slit} ${tiTop} L ${back.x1} ${tiTop} L ${back.x1} ${gT} ${poly(dustL).replace(/^M/, 'L')} L ${sideL.x1} ${gT}`),
+    cut(`M ${front.x0} ${gT} L ${front.x1} ${gT} ${poly(dustR).replace(/^M/, 'L')} L ${x5} ${gT}`),
     cut(poly(bottomLine)),
     // รอยพับแนวตั้งระหว่างผนัง
-    ...[x1, back.x1, sideL.x1, front.x1].map((xc) => crease(`M ${xc} ${top} L ${xc} ${bot}`)),
-    crease(`M ${dustL[0].x} ${top} L ${dustL[3].x} ${top}`),
-    crease(`M ${dustR[0].x} ${top} L ${dustR[3].x} ${top}`),
-    crease(`M ${lidL} ${top} L ${lidR} ${top}`),
+    ...[x1, back.x1, sideL.x1, front.x1].map((xc) => crease(`M ${xc} ${gT} L ${xc} ${bot}`)),
+    crease(`M ${dustL[0].x} ${gT} L ${dustL[3].x} ${gT}`),
+    crease(`M ${dustR[0].x} ${gT} L ${dustR[3].x} ${gT}`),
+    crease(`M ${back.x0} ${top} L ${back.x1} ${top}`),
     crease(`M ${lidL + slit} ${tiTop} L ${lidR - slit} ${tiTop}`),
     crease(`M ${back.x0 + sideIn} ${bot} L ${back.x1 - sideIn} ${bot}`),
     crease(`M ${sideL.x0} ${bot} L ${sideL.x1 - sideIn} ${bot}`),
@@ -266,7 +268,7 @@ export function generateFefco0215(box: BoxParams, mat: Material): Dieline {
 
   const dims: DimMark[] = [
     { a: P(front.x0, top - 10), b: P(front.x1, top - 10), label: `W ${fmt(Wp)}` },
-    { a: P(sideL.x0, top - dustH - 8), b: P(sideL.x1, top - dustH - 8), label: `D ${fmt(Dp)}` },
+    { a: P(sideL.x0, gT - dustH - 8), b: P(sideL.x1, gT - dustH - 8), label: `D ${fmt(Dp)}` },
     { a: P(-8, top), b: P(-8, bot), label: `H ${fmt(Hp)}` },
     { a: P(0, -10), b: P(x5, -10), label: fmt(width) },
     { a: P(x5 + 10, 0), b: P(x5 + 10, height), label: fmt(height) },

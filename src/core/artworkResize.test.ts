@@ -44,7 +44,7 @@ describe('resizePanelArtwork', () => {
 
     expect(elCenter(resizedLogo).x).toBeCloseTo(nextFront.x0 + nextFront.w / 2)
     expect(elCenter(resizedLogo).y).toBeCloseTo(nextFront.y0 + nextFront.h / 4)
-    expect(resizedLogo).toMatchObject({ w: 24, h: 12, aspect: 2, panelAnchor: { panelId: 'front' } })
+    expect(resizedLogo).toMatchObject({ w: expect.closeTo(24, 9), h: expect.closeTo(12, 9), aspect: 2, panelAnchor: { panelId: 'front' } })
     expect(elCenter(resizedBand).x).toBeCloseTo(nextSide.x0 + nextSide.w * 0.6)
     expect(elCenter(resizedBand).y).toBeCloseTo(nextSide.y0 + nextSide.h / 2)
     expect(retainedManual).toBe(manual)
@@ -235,7 +235,7 @@ describe('legacy artwork panel matching', () => {
     const nextFront = panels(80, 85).find((panel) => panel.id === 'front')!
     expect(elCenter(resized[0]).x).toBeCloseTo(nextFront.x0 + nextFront.w / 2)
     expect(elCenter(resized[0]).y).toBeCloseTo(nextFront.y0 + nextFront.h / 3)
-    expect(resized[0]).toMatchObject({ w: 16, h: 8, aspect: 2, panelAnchor: { panelId: 'front' } })
+    expect(resized[0]).toMatchObject({ w: expect.closeTo(16, 9), h: expect.closeTo(8, 9), aspect: 2, panelAnchor: { panelId: 'front' } })
     expect(resized[2]).toBe(other)
   })
 
