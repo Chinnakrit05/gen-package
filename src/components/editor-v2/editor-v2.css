@@ -78,6 +78,8 @@
 .editor-v2 .v2-export-btn:hover, .editor-v2 .v2-export-btn[aria-pressed='true'] { background: #0e2f36; }
 .editor-v2 .lang-btn { display: inline-flex; align-items: center; gap: 8px; order: 2; width: auto; border: 0; padding: 6px 0; background: none; font-size: 13px; }
 .editor-v2 .theme-btn { order: 3; border: 0; width: 28px; padding: 2px; background: none; }
+/* ธีม/ออกจากระบบ: ไอคอนกึ่งกลางปุ่มด้วย grid — เดิม img inline ตกตาม line-height ไอคอนลอยสูงกว่าแนวกลางแถบบน 1.5–3.5px (ผู้ใช้แจ้ง 18 ธ.ค. 2026) */
+.editor-v2 .theme-btn, .editor-v2 .logout-btn { display: grid; place-items: center; height: 28px; min-height: 0; line-height: 0; }
 .editor-v2 .pb-fab { order: 3; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #154049; color: white; border: 0; padding: 7px 14px; min-height: 36px; font-size: 14px; box-shadow: 0 3px 8px #15404933; }
 .editor-v2 .logout-btn { order: 5; width: 28px; padding: 2px; border: 0; background: none; }
 .editor-v2 .logout-btn > span { display: none; }
