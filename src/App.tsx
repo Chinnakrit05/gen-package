@@ -2062,24 +2062,23 @@ function loadStore(storageKey: string, migrateLegacy: boolean): ProjectStoreSnap
   return { projects: [p], activeId: p.id, showDims: true }
 }
 
-// แบบจำลองการพิมพ์ (ผู้ใช้ขอ 18 ธ.ค. 2026 ให้เหมือนจริง): แผ่นสีวัสดุ + ชิ้นงานเป็นรูปทรงไดคัทจริง
-// (แผงเติมสีพื้นงาน เส้นตัดเข้ม รอยพับจาง) วางตามกริดของ computeImposition เว้นระยะห่างจริง (ไม่มีวงภาพขยาย — ผู้ใช้ให้ตัดออก)
+// แบบจำลองการพิมพ์ (ผู้ใช้ขอ 18 ธ.ค. 2026 ให้เหมือนจริง): ชิ้นงานเป็นรูปทรงไดคัทจริง วางตามกริดของ computeImposition
+// เว้นระยะห่างจริง — สีตามตัวอย่างผู้ใช้: แผ่น #f7ffc1 · ชิ้นงาน #9ae9ea · เส้นตัด #02c39a (รอยพับเส้นประจาง)
+const IMP_SHEET = '#f7ffc1'
+const IMP_PIECE = '#9ae9ea'
+const IMP_LINE = '#02c39a'
 function ImpositionDiagram({
   sheet,
   dieline,
   layout,
   margin,
   gutter,
-  paper,
-  fill,
 }: {
   sheet: Sheet
   dieline: Dieline
   layout: Layout
   margin: number
   gutter: number
-  paper: string
-  fill: string | null
 }) {
   const t = useT()
   const uid = useId().replace(/:/g, '')
@@ -2088,34 +2087,26 @@ function ImpositionDiagram({
   const s = Math.min(200 / sheet.w, 260 / sheet.h)
   const W = sheet.w * s
   const H = sheet.h * s
-  const ink = hexLuma(paper) < 0.35 ? '#e7f4f7' : '#154049'
-  const pieceFill = fill ?? paper
   const cells: { x: number; y: number }[] = []
   for (let r = 0; r < layout.rows; r++) for (let c = 0; c < layout.cols; c++) cells.push({ x: margin + c * (pieceW + gutter), y: margin + r * (pieceH + gutter) })
   // ชิ้นเดียวในพิกัดแผ่นคลี่ (มม.) — หมุน 90° เมื่อ layout หมุน ให้กรอบเริ่มที่ (0,0) กว้าง pieceW
   const pieceTf = layout.rotated ? `translate(${dieline.height} 0) rotate(90)` : undefined
-  const piece = (
-    <g id={`imp-piece-${uid}`} transform={pieceTf}>
-      {dieline.panels.map((p) => (
-        <path key={p.id} fillRule="evenodd" fill={pieceFill} stroke="none"
-          d={[p.outline, ...(p.holes ?? [])].map((ring) => ring.map((v, i) => `${i ? 'L' : 'M'}${v.x} ${v.y}`).join('') + 'Z').join('')} />
-      ))}
-      {dieline.segments.map((sg, i) => (
-        <path key={i} d={sg.d} fill="none" stroke={ink} vectorEffect="non-scaling-stroke"
-          strokeWidth={sg.kind === 'cut' ? 0.9 : 0.6} opacity={sg.kind === 'cut' ? 1 : 0.45} strokeDasharray={sg.kind === 'crease' ? '3 2' : undefined} />
-      ))}
-    </g>
-  )
   return (
     <svg className="imp-diagram" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img"
       aria-label={t(`แผนภาพการวางบนแผ่น ระยะห่างระหว่างชิ้น ${gutter} มม. ขอบแผ่น ${margin} มม.`, `Sheet layout diagram, ${gutter} mm gap between pieces, ${margin} mm sheet margin`)}>
       <defs>
-        {piece}
-        <filter id={`imp-shadow-${uid}`} x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="1" stdDeviation="1.5" floodColor="#154049" floodOpacity="0.18" /></filter>
+        <g id={`imp-piece-${uid}`} transform={pieceTf}>
+          {dieline.panels.map((p) => (
+            <path key={p.id} fillRule="evenodd" fill={IMP_PIECE} stroke="none"
+              d={[p.outline, ...(p.holes ?? [])].map((ring) => ring.map((v, i) => `${i ? 'L' : 'M'}${v.x} ${v.y}`).join('') + 'Z').join('')} />
+          ))}
+          {dieline.segments.map((sg, i) => (
+            <path key={i} d={sg.d} fill="none" stroke={IMP_LINE} vectorEffect="non-scaling-stroke"
+              strokeWidth={sg.kind === 'cut' ? 1 : 0.6} opacity={sg.kind === 'cut' ? 1 : 0.5} strokeDasharray={sg.kind === 'crease' ? '3 2' : undefined} />
+          ))}
+        </g>
       </defs>
-      {/* แผ่นพิมพ์ + เขตขอบแผ่น (เส้นประ) */}
-      <rect x={0} y={0} width={W} height={H} fill={paper} stroke="#c9d3d6" strokeWidth={0.8} filter={`url(#imp-shadow-${uid})`} />
-      <rect x={margin * s} y={margin * s} width={W - 2 * margin * s} height={H - 2 * margin * s} fill="none" stroke={ink} strokeOpacity={0.25} strokeWidth={0.6} strokeDasharray="2 2" />
+      <rect x={0} y={0} width={W} height={H} fill={IMP_SHEET} />
       <g transform={`scale(${s})`}>
         {cells.map((c, i) => <use key={i} href={`#imp-piece-${uid}`} x={c.x} y={c.y} />)}
       </g>
@@ -8622,8 +8613,6 @@ export default function App({
                       <ImpositionDiagram
                         sheet={sheet}
                         dieline={dieline}
-                        paper={mat.color}
-                        fill={fillColor}
                         layout={imposition}
                         margin={DEFAULT_OPT.margin}
                         gutter={gutter}
@@ -8945,7 +8934,7 @@ export default function App({
               custom: customSheet, onCustom: (c) => setCustomSheet({ w: clamp(c.w, 50, 2000), h: clamp(c.h, 50, 2000) }),
               material: t(mat.nameTh, mat.nameEn),
               diagram: imposition && imposition.count > 0
-                ? <ImpositionDiagram sheet={sheet} dieline={dieline} paper={mat.color} fill={fillColor} layout={imposition} margin={DEFAULT_OPT.margin} gutter={gutter} />
+                ? <ImpositionDiagram sheet={sheet} dieline={dieline} layout={imposition} margin={DEFAULT_OPT.margin} gutter={gutter} />
                 : <p className="hint warn">{t(`ชิ้นงาน (${Math.ceil(dieline.width)}×${Math.ceil(dieline.height)} มม.) ใหญ่กว่าแผ่นนี้ — ลองแผ่นใหญ่ขึ้นหรือลดระยะห่าง`, `The piece (${Math.ceil(dieline.width)}×${Math.ceil(dieline.height)} mm) is bigger than this sheet — try a larger sheet or a smaller gap`)}</p>,
               perSheet: imposition?.count ?? 0,
               sheetsNeeded: imposition && imposition.count > 0 ? sheetsNeeded(qty, imposition.count) : 0,
