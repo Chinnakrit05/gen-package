@@ -102,7 +102,8 @@
 /* แบบจำลองการพิมพ์ */
 .v2x-sim { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: #f4f6f7; }
 .v2x-diagram { display: grid; place-items: center; }
-.v2x-diagram svg { max-width: 100%; max-height: 240px; }
+/* แผนภาพเต็มความกว้างการ์ด (ตัวอย่างผู้ใช้ 18 ธ.ค. 2026; เดิมสูงไม่เกิน 240) — แผ่นทรงสูงมากไม่เกิน 420 */
+.v2x-diagram svg { width: 100%; height: auto; max-height: 420px; margin: 0; }
 .v2x-sim dl { display: flex; flex-direction: column; gap: 6px; margin: 0; font-size: 13px; }
 .v2x-sim dl > div { display: flex; justify-content: space-between; gap: 8px; }
 .v2x-sim dt { color: #4d6a70; }
