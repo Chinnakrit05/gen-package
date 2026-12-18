@@ -559,6 +559,7 @@ export const DielineSVG = memo(function DielineSVG({
   onText,
   penMode,
   onAddPath,
+  onExtendPath,
   onPenExit,
   onEditPath,
   onCrop,
@@ -613,6 +614,8 @@ export const DielineSVG = memo(function DielineSVG({
   onText?: (id: string, text: string) => void
   penMode?: boolean // โหมดปากกา (Pen) — คลิกวางจุด/ลากสร้างโค้ง
   onAddPath?: (raw: RawAnchor[], closed: boolean) => void
+  // ปากกาวาดต่อจากปลายเส้นเปิดเดิม → แทนเรขาคณิตของชิ้นเดิม (คงสี/สไตล์) ด้วยจุดชุดใหม่ (พิกัดแผ่น ไม่หมุน/ไม่พลิก)
+  onExtendPath?: (id: string, raw: RawAnchor[], closed: boolean) => void
   onPenExit?: () => void // วาดเสร็จ/ยกเลิก → ออกจากโหมดปากกา
   onEditPath?: (id: string, anchors: PathAnchor[]) => void // แก้จุดทีละจุด
   onCrop?: (id: string, cropX: number, cropY: number, cropZoom: number) => void // เลื่อน/ซูมรูปในกรอบครอป
@@ -842,16 +845,31 @@ export const DielineSVG = memo(function DielineSVG({
   useEffect(() => {
     if (pointEdit && !(selectedIds.length === 1 && selectedIds[0] === pointEdit)) setPointEdit(null)
   }, [pointEdit, selectedIds])
+  // จุดที่เลือกในโหมดแก้จุด (คลิกจุด) — Delete/Backspace ลบจุดนี้ (ผู้ใช้ขอ 18 ธ.ค. 2026)
+  const [selAnchor, setSelAnchor] = useState<number | null>(null)
+  useEffect(() => setSelAnchor(null), [pointEdit])
   useEffect(() => {
     if (!pointEdit) return
     const onKey = (ev: KeyboardEvent) => {
       const tg = ev.target as HTMLElement | null
       if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return
       if (ev.key === 'Escape' || ev.key === 'Enter') { ev.stopPropagation(); setPointEdit(null) }
+      else if (ev.key === 'Delete' || ev.key === 'Backspace') {
+        // ในโหมดแก้จุด คีย์ลบไม่ลบทั้งชิ้น — ลบเฉพาะจุดที่เลือก (เหลือขั้นต่ำ 2 จุดเส้นเปิด / 3 จุดรูปปิด)
+        ev.preventDefault()
+        ev.stopPropagation()
+        const d = decos.find((x) => x.id === pointEdit)
+        if (selAnchor == null || !d || d.type !== 'path' || d.locked) return
+        if (d.anchors.length > (d.closed ? 3 : 2)) {
+          onEditPath?.(d.id, d.anchors.filter((_, i) => i !== selAnchor))
+          setSelAnchor(null)
+        }
+      }
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
-  }, [pointEdit])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pointEdit, selAnchor, decos])
 
   // Esc/Enter = ออกจากโหมดครอป
   useEffect(() => {
@@ -1017,6 +1035,72 @@ export const DielineSVG = memo(function DielineSVG({
   const penDrag = useRef<{ idx: number; ax: number; ay: number; moved: boolean } | null>(null)
   const penClosing = useRef(false) // กำลังปิดวง (ลากได้เพื่อทำโค้งที่จุดปิด)
   const penLastDown = useRef<{ t: number; x: number; y: number } | null>(null) // ตรวจดับเบิลคลิกเอง (pointer capture กิน dblclick)
+  const penExtend = useRef<string | null>(null) // id เส้นเปิดที่กำลังวาดต่อจากปลาย (null = เส้นใหม่)
+  // จุดของ path เป็นพิกัดแผ่น (พลิกก่อนแล้วหมุนรอบกึ่งกลาง — ลำดับเดียวกับ transform ตอนวาด)
+  const pathToRaw = (d: PathEl): RawAnchor[] => {
+    const cx = d.x + d.w / 2
+    const cy = d.y + d.h / 2
+    const r = (d.rot * Math.PI) / 180
+    const co = Math.cos(r)
+    const si = Math.sin(r)
+    const at = (nx: number, ny: number) => {
+      let x = d.x + nx * d.w
+      let y = d.y + ny * d.h
+      if (d.flipX) x = 2 * cx - x
+      if (d.flipY) y = 2 * cy - y
+      const dx = x - cx
+      const dy = y - cy
+      return { x: cx + co * dx - si * dy, y: cy + si * dx + co * dy }
+    }
+    return d.anchors.map((a) => {
+      const pt = at(a.nx, a.ny)
+      const o = a.ox != null && a.oy != null ? at(a.ox, a.oy) : null
+      const i = a.ix != null && a.iy != null ? at(a.ix, a.iy) : null
+      return { x: pt.x, y: pt.y, ...(o ? { ox: o.x, oy: o.y } : {}), ...(i ? { ix: i.x, iy: i.y } : {}) }
+    })
+  }
+  // เส้นเปิดที่วาดต่อได้ (ปากกาคลิกที่ปลาย) — ไม่ล็อก/ไม่ซ่อน/ไม่ใช่ผลรวมรูปร่างหลายวง
+  const penEnds = useMemo(() => {
+    if (!penMode || !onExtendPath) return []
+    const out: { id: string; first: boolean; x: number; y: number }[] = []
+    for (const d of decos) {
+      if (d.type !== 'path' || d.closed || d.locked || d.hidden || d.subpaths?.length || d.anchors.length < 2) continue
+      const raw = pathToRaw(d)
+      out.push({ id: d.id, first: true, ...raw[0] }, { id: d.id, first: false, ...raw[raw.length - 1] })
+    }
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [penMode, decos, onExtendPath])
+  // เป้าดูดของปากกา: ชุดเดียวกับลากชิ้น (กึ่งกลางแผ่น/ขอบ-กึ่งกลางแผง/ชิ้นอื่น) + เส้นไกด์ — จุดที่วาดอยู่บวกตอนใช้
+  const penSnapT = useMemo(() => {
+    if (!penMode) return null
+    const t = snapTargets(dieline.panels, decos, '', dieline.width, dieline.height)
+    for (const gu of shownGuides) (gu.axis === 'x' ? t.xs : t.ys).push(gu.pos)
+    return t
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [penMode, dieline, decos, shownGuides])
+  const setSnapLines = (vx: number | null, vy: number | null) => {
+    if (vx !== snap.vx || vy !== snap.vy) setSnap({ vx, vy })
+  }
+  // ดูดจุดเข้าแนว (x/y แยกกัน) ในระยะ SNAP_PX บนจอ; Alt = ไม่ดูด
+  const snapPt = (raw: { x: number; y: number }, t: SnapTargets | null, alt: boolean) => {
+    if (alt || !t) return { x: raw.x, y: raw.y, vx: null, vy: null }
+    const m = svgRef.current?.getScreenCTM()
+    const scale = (m && Math.hypot(m.a, m.b)) || 1
+    return applySnap(raw.x, raw.y, 0, 0, t, SNAP_PX / scale)
+  }
+  // ตำแหน่งจุดปากกา: Shift = ล็อก 45° จากจุดก่อนหน้า, ไม่งั้นดูดเข้าแนว (รวมแนวของจุดที่วาดไปแล้ว)
+  const penPoint = (e: { shiftKey: boolean; altKey: boolean }, raw: { x: number; y: number }) => {
+    const pts = pen ?? []
+    if (e.shiftKey && pts.length) {
+      setSnapLines(null, null)
+      return snap45(pts[pts.length - 1], raw)
+    }
+    const t = penSnapT && { xs: [...penSnapT.xs, ...pts.map((a) => a.x)], ys: [...penSnapT.ys, ...pts.map((a) => a.y)] }
+    const s = snapPt(raw, t, e.altKey)
+    setSnapLines(s.vx, s.vy)
+    return { x: s.x, y: s.y }
+  }
   // Shift = ล็อกแนวทุก 45° (แนวนอน/ตั้ง/ทแยง) จากจุดอ้างอิง — ใช้ทั้งวางจุดใหม่ (เทียบจุดก่อนหน้า) และลากแขนโค้ง (เทียบจุดของแขน)
   // (ผู้ใช้ขอ 18 ธ.ค. 2026) มุมคิดบนพิกัดแผ่น ถูกต้องเมื่อหมุนมุมมองเป็นทวีคูณ 90°
   const snap45 = (from: { x: number; y: number }, p: { x: number; y: number }) => {
@@ -1044,7 +1128,13 @@ export const DielineSVG = memo(function DielineSVG({
     setPenHover(null)
     penDrag.current = null
     penClosing.current = false
-    if (pts && pts.length >= 2) onAddPath?.(pts, closed)
+    const ext = penExtend.current
+    penExtend.current = null
+    setSnap({ vx: null, vy: null })
+    if (pts && pts.length >= 2) {
+      if (ext && onExtendPath) onExtendPath(ext, pts, closed)
+      else onAddPath?.(pts, closed)
+    }
     onPenExit?.()
   }
 
@@ -1064,16 +1154,52 @@ export const DielineSVG = memo(function DielineSVG({
       penCommit(false)
       return
     }
-    const p = e.shiftKey && pts.length ? snap45(pts[pts.length - 1], raw) : raw
+    // คลิกที่ปลายเส้นเปิดเดิม (ยังไม่ได้วาด) = วาดต่อจากปลายนั้น — ปลายแรกกลับทิศให้ปลายที่คลิกเป็นจุดล่าสุด
+    if (!pts.length && penEnds.length) {
+      let hit: (typeof penEnds)[number] | null = null
+      let best = pxToMm(10)
+      for (const en of penEnds) {
+        const dd = Math.hypot(raw.x - en.x, raw.y - en.y)
+        if (dd <= best) {
+          best = dd
+          hit = en
+        }
+      }
+      const src = hit && decos.find((d) => d.id === hit!.id)
+      if (hit && src && src.type === 'path') {
+        let rawPts = pathToRaw(src)
+        if (hit.first) rawPts = rawPts.reverse().map((a) => ({ x: a.x, y: a.y, ...(a.ix != null ? { ox: a.ix, oy: a.iy } : {}), ...(a.ox != null ? { ix: a.ox, iy: a.oy } : {}) }))
+        penExtend.current = src.id
+        setPen(rawPts)
+        const last = rawPts[rawPts.length - 1]
+        penDrag.current = { idx: rawPts.length - 1, ax: last.x, ay: last.y, moved: false }
+        penClosing.current = false
+        return
+      }
+    }
     // คลิกใกล้จุดแรก (≥3 จุด) = ปิดรูป — ลากต่อได้เพื่อทำโค้งที่จุดปิด (จบตอนปล่อย)
     if (pts.length >= 3) {
       const f = pts[0]
-      if (Math.hypot(p.x - f.x, p.y - f.y) <= pxToMm(10)) {
+      if (Math.hypot(raw.x - f.x, raw.y - f.y) <= pxToMm(10)) {
         penClosing.current = true
         penDrag.current = { idx: 0, ax: f.x, ay: f.y, moved: false }
         return
       }
     }
+    // คลิกจุดล่าสุดซ้ำ = ตัดแขนออกของจุดนั้น (ช่วงถัดไปเริ่มเป็นเส้นตรง/มุม แบบ Illustrator) — ไม่วางจุดซ้อน
+    if (pts.length) {
+      const l = pts[pts.length - 1]
+      if (Math.hypot(raw.x - l.x, raw.y - l.y) <= pxToMm(8)) {
+        if (l.ox != null) {
+          const n = [...pts]
+          const { ox: _ox, oy: _oy, ...rest } = l
+          n[n.length - 1] = rest
+          setPen(n)
+        }
+        return
+      }
+    }
+    const p = penPoint(e, raw)
     const idx = pts.length
     setPen([...pts, { x: p.x, y: p.y }])
     penDrag.current = { idx, ax: p.x, ay: p.y, moved: false }
@@ -1084,20 +1210,26 @@ export const DielineSVG = memo(function DielineSVG({
     const raw = toSheet(e.clientX, e.clientY)
     if (!raw) return
     const pd = penDrag.current
-    const last = pen && pen.length ? pen[pen.length - 1] : null
-    const p = !e.shiftKey ? raw : pd ? snap45({ x: pd.ax, y: pd.ay }, raw) : last ? snap45(last, raw) : raw
     if (pd) {
+      const p = e.shiftKey ? snap45({ x: pd.ax, y: pd.ay }, raw) : raw
       const moved = Math.hypot(p.x - pd.ax, p.y - pd.ay) >= pxToMm(3)
       if (!moved && !pd.moved) return
       pd.moved = true
+      const closing = penClosing.current
       setPen((cur) => {
         if (!cur) return cur
         const n = [...cur]
-        // แขนออก = ตำแหน่งเมาส์, แขนเข้า = สะท้อน (โค้งเรียบ symmetric)
-        n[pd.idx] = { ...n[pd.idx], ox: p.x, oy: p.y, ix: 2 * pd.ax - p.x, iy: 2 * pd.ay - p.y }
+        const a = n[pd.idx]
+        const mx = 2 * pd.ax - p.x
+        const my = 2 * pd.ay - p.y
+        // แขนออก = ตำแหน่งเมาส์, แขนเข้า = สะท้อน (โค้งเรียบ symmetric); Alt = แยกแขน ลากแค่ข้างที่ใช้ อีกข้างคงเดิม
+        // (ทำมุมหักต่อจากโค้ง — ผู้ใช้ขอ 18 ธ.ค. 2026); จุดปิดวง แขนที่มีผลคือแขนเข้า
+        if (e.altKey) n[pd.idx] = closing ? { ...a, ix: mx, iy: my } : { ...a, ox: p.x, oy: p.y }
+        else n[pd.idx] = { ...a, ox: p.x, oy: p.y, ix: mx, iy: my }
         return n
       })
     } else {
+      const p = penPoint(e, raw)
       setPenHover({ x: p.x, y: p.y })
     }
   }
@@ -1115,13 +1247,19 @@ export const DielineSVG = memo(function DielineSVG({
   // ออกจากโหมดปากกาจากภายนอก (คีย์ลัด P/V ใน App) ระหว่างวาด = เก็บที่วาดไว้เป็นเส้นเปิด (แบบ Figma)
   // ไม่งั้นจุดค้างใน state แล้วโผล่กลับตอนเข้าโหมดครั้งถัดไป — Esc ยังเป็นการทิ้ง
   useEffect(() => {
+    if (!penMode) setSnap({ vx: null, vy: null })
     if (penMode || !pen) return
     const pts = pen
+    const ext = penExtend.current
+    penExtend.current = null
     setPen(null)
     setPenHover(null)
     penDrag.current = null
     penClosing.current = false
-    if (pts.length >= 2) onAddPath?.(pts, false)
+    if (pts.length >= 2) {
+      if (ext && onExtendPath) onExtendPath(ext, pts, false)
+      else onAddPath?.(pts, false)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [penMode])
 
@@ -1140,6 +1278,7 @@ export const DielineSVG = memo(function DielineSVG({
         ev.stopImmediatePropagation()
         if (!pen || penDrag.current) return
         setPen(pen.length > 1 ? pen.slice(0, -1) : null)
+        if (pen.length <= 1) penExtend.current = null
         penLastDown.current = null
       } else if (ev.key === 'Escape') {
         ev.preventDefault()
@@ -1147,6 +1286,8 @@ export const DielineSVG = memo(function DielineSVG({
         setPenHover(null)
         penDrag.current = null
         penClosing.current = false
+        penExtend.current = null
+        setSnap({ vx: null, vy: null })
         onPenExit?.()
       }
     }
@@ -1219,11 +1360,64 @@ export const DielineSVG = memo(function DielineSVG({
     if (ev.altKey) {
       const min = d.closed ? 3 : 2
       if (d.anchors.length > min) onEditPath?.(d.id, d.anchors.filter((_, i) => i !== idx))
+      setSelAnchor(null)
+      return
+    }
+    setSelAnchor(idx)
+    // ดับเบิลคลิกจุด = สลับจุดมุม ↔ จุดโค้ง (ตรวจเอง — pointer capture กิน dblclick)
+    const now = performance.now()
+    const prev = anchorLastDown.current
+    anchorLastDown.current = { id: d.id, idx, t: now, x: ev.clientX, y: ev.clientY }
+    if (prev && prev.id === d.id && prev.idx === idx && now - prev.t < 400 && Math.hypot(ev.clientX - prev.x, ev.clientY - prev.y) < 6) {
+      anchorLastDown.current = null
+      onEditPath?.(d.id, toggleSmooth(d, idx))
       return
     }
     grab.current = { mode: 'anchor', id: d.id, idx }
+    // ดูดจุดเข้าแนว: เป้าเดียวกับลากชิ้น + เส้นไกด์ + จุดอื่นของเส้นเดียวกัน (Alt = ไม่ดูด)
+    const t = snapTargets(dieline.panels, decos, d.id, dieline.width, dieline.height)
+    for (const gu of shownGuides) (gu.axis === 'x' ? t.xs : t.ys).push(gu.pos)
+    pathToRaw(d).forEach((a, i) => {
+      if (i === idx) return
+      t.xs.push(a.x)
+      t.ys.push(a.y)
+    })
+    snapT.current = t
     setActive(true)
     capture(ev)
+  }
+  const anchorLastDown = useRef<{ id: string; idx: number; t: number; x: number; y: number } | null>(null)
+  // จุดมุม (ไม่มีแขน) → จุดโค้งเรียบ: แขนขนานแนวจุดก่อนหน้า→จุดถัดไป ยาว ⅓ ของระยะถึงจุดข้างเคียง (คิดเป็นมม. ไม่บิดตามสัดส่วนกรอบ);
+  // จุดโค้ง → จุดมุม (ตัดแขนทั้งสองข้าง); ปลายเส้นเปิดมีแขนข้างเดียว
+  const toggleSmooth = (d: PathEl, idx: number): PathAnchor[] => {
+    const as = d.anchors
+    const a = as[idx]
+    if (a.ox != null || a.ix != null) return as.map((x, i) => (i === idx ? { nx: x.nx, ny: x.ny } : x))
+    const n = as.length
+    const prev = idx > 0 ? as[idx - 1] : d.closed ? as[n - 1] : null
+    const next = idx < n - 1 ? as[idx + 1] : d.closed ? as[0] : null
+    const mm = (q: PathAnchor) => ({ x: q.nx * d.w, y: q.ny * d.h })
+    const P = mm(a)
+    const A = prev ? mm(prev) : P
+    const B = next ? mm(next) : P
+    let dx = B.x - A.x
+    let dy = B.y - A.y
+    const len = Math.hypot(dx, dy)
+    if (len < 1e-9) return as
+    dx /= len
+    dy /= len
+    const lo = next ? Math.hypot(B.x - P.x, B.y - P.y) / 3 : 0
+    const li = prev ? Math.hypot(P.x - A.x, P.y - A.y) / 3 : 0
+    const na: PathAnchor = { nx: a.nx, ny: a.ny }
+    if (lo > 0) {
+      na.ox = (P.x + dx * lo) / d.w
+      na.oy = (P.y + dy * lo) / d.h
+    }
+    if (li > 0) {
+      na.ix = (P.x - dx * li) / d.w
+      na.iy = (P.y - dy * li) / d.h
+    }
+    return as.map((x, i) => (i === idx ? na : x))
   }
 
   const startHandleDrag = (ev: React.PointerEvent, d: PathEl, idx: number, which: 'o' | 'i') => {
@@ -1334,7 +1528,13 @@ export const DielineSVG = memo(function DielineSVG({
     }
     if (g.mode === 'anchor' || g.mode === 'handle') {
       if (d.type !== 'path') return
-      const { nx, ny } = sheetToNorm(d, p.x, p.y)
+      let sp = p
+      if (g.mode === 'anchor') {
+        const s2 = snapPt(p, snapT.current, e.altKey)
+        sp = { x: s2.x, y: s2.y }
+        setSnapLines(s2.vx, s2.vy)
+      }
+      const { nx, ny } = sheetToNorm(d, sp.x, sp.y)
       const a = { ...d.anchors[g.idx] }
       if (g.mode === 'anchor') {
         const dnx = nx - a.nx
@@ -2393,7 +2593,7 @@ export const DielineSVG = memo(function DielineSVG({
                 )}
                 {pointEdit === d.id && (
                   <text x={d.x + w / 2} y={d.y - hpx(10)} textAnchor="middle" fontSize={hpx(11)} fontWeight={600} fill={SEL_COLOR} stroke="none" pointerEvents="none">
-                    {t('แก้จุด · ดับเบิลคลิกเส้นเพิ่มจุด · Esc ออก', 'Edit points · double-click to add · Esc to exit')}
+                    {t('แก้จุด · ดับเบิลคลิกเส้นเพิ่มจุด · ดับเบิลคลิกจุดสลับมุม/โค้ง · Delete ลบจุด · Esc ออก', 'Edit points · double-click line to add · double-click point for corner/curve · Delete removes · Esc exits')}
                   </text>
                 )}
                 {/* แก้จุด path ทีละจุด — จุด anchor (เหลี่ยม) + แขน bezier (กลม) */}
@@ -2414,6 +2614,9 @@ export const DielineSVG = memo(function DielineSVG({
                             <circle cx={nAbsLocal(d, a.ix, a.iy).x} cy={nAbsLocal(d, a.ix, a.iy).y} r={hpx(ANCHOR_PX)} fill={HANDLE_FILL} stroke={SEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" style={{ cursor: 'move' }} onPointerDown={(e) => startHandleDrag(e, d, i, 'i')} />
                           </>
                         )}
+                        {selAnchor === i && (
+                          <rect className="anchor-selected" x={ap.x - hpx(ANCHOR_PX * 1.9)} y={ap.y - hpx(ANCHOR_PX * 1.9)} width={hpx(ANCHOR_PX * 3.8)} height={hpx(ANCHOR_PX * 3.8)} fill="none" stroke={SEL_COLOR} strokeWidth={1.5} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                        )}
                         <rect x={ap.x - hpx(ANCHOR_PX)} y={ap.y - hpx(ANCHOR_PX)} width={hpx(ANCHOR_PX * 2)} height={hpx(ANCHOR_PX * 2)} fill={i === 0 ? HANDLE_FILL : SEL_COLOR} stroke={SEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" style={{ cursor: 'move' }} onPointerDown={(e) => startAnchorDrag(e, d, i)} />
                       </g>
                     )
@@ -2433,6 +2636,15 @@ export const DielineSVG = memo(function DielineSVG({
           <line x1={penHover.x - 4} y1={penHover.y} x2={penHover.x + 4} y2={penHover.y} stroke="#555" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           <line x1={penHover.x} y1={penHover.y - 4} x2={penHover.x} y2={penHover.y + 4} stroke="#555" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           <circle cx={penHover.x} cy={penHover.y} r={1.6} fill="none" stroke="#555" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        </g>
+      )}
+
+      {penMode && !pen && penEnds.length > 0 && (
+        // ปลายเส้นเปิดที่วาดต่อได้ — คลิกที่วงนี้เพื่อวาดต่อ
+        <g className="pen-ends" pointerEvents="none">
+          {penEnds.map((en) => (
+            <circle key={`${en.id}-${en.first ? 0 : 1}`} cx={en.x} cy={en.y} r={hpx(4)} fill={HANDLE_FILL} stroke={SEL_COLOR} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+          ))}
         </g>
       )}
 
@@ -2524,7 +2736,7 @@ export const DielineSVG = memo(function DielineSVG({
       {marquee && (
         <rect className="marquee" x={marquee.x0} y={marquee.y0} width={marquee.x1 - marquee.x0} height={marquee.y1 - marquee.y0} fill="rgba(31, 135, 120, 0.08)" stroke={SEL_COLOR} strokeWidth={1} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" pointerEvents="none" />
       )}
-      {active && (snap.vx !== null || snap.vy !== null) && (
+      {(active || penMode) && (snap.vx !== null || snap.vy !== null) && (
         <g className="snap-lines" pointerEvents="none">
           {snap.vx !== null && (
             <line

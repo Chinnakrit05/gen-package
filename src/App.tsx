@@ -4032,6 +4032,19 @@ export default function App({
     setDecos((ds) => [...ds, el])
     setSelectedIds([el.id])
   }
+  // ปากกาวาดต่อจากปลายเส้นเปิดเดิม: เรขาคณิตใหม่ (พิกัดแผ่น ไม่หมุน/ไม่พลิก) แทนของเดิม คงสี/เส้น/สไตล์ทั้งหมด
+  const extendPath = (id: string, raw: RawAnchor[], closed: boolean) => {
+    const el = makePathEl(raw, closed)
+    if (!el) return
+    setDecos((ds) =>
+      ds.map((d) =>
+        d.id === id && d.type === 'path'
+          ? { ...d, anchors: el.anchors, closed, x: el.x, y: el.y, w: el.w, h: el.h, rot: 0, flipX: undefined, flipY: undefined }
+          : d,
+      ),
+    )
+    setSelectedIds([id])
+  }
   // แก้จุด path ทีละจุด (ลาก anchor/แขนโค้ง, เพิ่ม-ลบจุด)
   const editPath = (id: string, anchors: PathAnchor[]) =>
     setDecos((ds) => ds.map((d) => (d.id === id && d.type === 'path' ? { ...d, anchors } : d)))
@@ -8769,6 +8782,7 @@ export default function App({
                   resizeAspect,
                   penMode,
                   onAddPath: addPath,
+                  onExtendPath: extendPath,
                   onPenExit: () => setPenMode(false),
                   onEditPath: editPath,
                   onCrop: cropDeco,
