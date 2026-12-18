@@ -1,7 +1,7 @@
 // สไตล์/ฟอนต์ของ Editor โหลดพร้อม chunk นี้ — หน้าเบาใช้ shell.css ใน entry
 import './app.css'
 import './editorFonts'
-import { Suspense, createContext, lazy, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { Suspense, createContext, lazy, startTransition, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { FileImage, Image as ImageIcon, ImagePlus, Link2, LogOut, Minus, Plus, Share, X } from 'lucide-react'
 import { EditorVersionSwitch, EDITOR_VERSION_KEY, loadEditorVersion, type EditorVersion } from './components/editor-v2/EditorVersionSwitch'
@@ -2062,42 +2062,128 @@ function loadStore(storageKey: string, migrateLegacy: boolean): ProjectStoreSnap
   return { projects: [p], activeId: p.id, showDims: true }
 }
 
-// แผนภาพย่อ: แผ่นใหญ่ + กริดของกล่องที่วางได้ (ทิศตามผลของ computeImposition)
+// แบบจำลองการพิมพ์ (ผู้ใช้ขอ 18 ธ.ค. 2026 ให้เหมือนจริง + เห็นระยะห่างระหว่างชิ้น): แผ่นสีวัสดุ + ชิ้นงานเป็นรูปทรงไดคัทจริง
+// (แผงเติมสีพื้นงาน เส้นตัดเข้ม รอยพับจาง) วางตามกริดของ computeImposition — ระยะห่างจริงบนแผ่นใหญ่เล็กกว่า 1 px
+// จึงมีวงภาพขยายที่รอยต่อระหว่างชิ้น: กรอบชิ้น (เส้นประ) + เส้นบอกระยะห่าง/ระยะขอบแผ่น เป็นมม.
 function ImpositionDiagram({
   sheet,
-  pieceW,
-  pieceH,
+  dieline,
   layout,
   margin,
   gutter,
+  paper,
+  fill,
 }: {
   sheet: Sheet
-  pieceW: number
-  pieceH: number
+  dieline: Dieline
   layout: Layout
   margin: number
   gutter: number
+  paper: string
+  fill: string | null
 }) {
   const t = useT()
+  const uid = useId().replace(/:/g, '')
+  const pieceW = layout.rotated ? dieline.height : dieline.width
+  const pieceH = layout.rotated ? dieline.width : dieline.height
   const s = Math.min(200 / sheet.w, 260 / sheet.h)
   const W = sheet.w * s
   const H = sheet.h * s
-  const pw = pieceW * s
-  const ph = pieceH * s
-  const m = margin * s
-  const g = gutter * s
+  const ink = hexLuma(paper) < 0.35 ? '#e7f4f7' : '#154049'
+  const pieceFill = fill ?? paper
   const cells: { x: number; y: number }[] = []
-  for (let r = 0; r < layout.rows; r++) {
-    for (let c = 0; c < layout.cols; c++) {
-      cells.push({ x: m + c * (pw + g), y: m + r * (ph + g) })
-    }
-  }
-  return (
-    <svg className="imp-diagram" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={t('แผนภาพการวางบนแผ่น', 'Sheet layout diagram')}>
-      <rect x={0} y={0} width={W} height={H} fill="#f4f2ec" stroke="#c9bda2" strokeWidth={1} />
-      {cells.map((c, i) => (
-        <rect key={i} x={c.x} y={c.y} width={pw} height={ph} fill="#dbeef1" stroke="#2f8a99" strokeWidth={0.7} />
+  for (let r = 0; r < layout.rows; r++) for (let c = 0; c < layout.cols; c++) cells.push({ x: margin + c * (pieceW + gutter), y: margin + r * (pieceH + gutter) })
+  // ชิ้นเดียวในพิกัดแผ่นคลี่ (มม.) — หมุน 90° เมื่อ layout หมุน ให้กรอบเริ่มที่ (0,0) กว้าง pieceW
+  const pieceTf = layout.rotated ? `translate(${dieline.height} 0) rotate(90)` : undefined
+  const piece = (
+    <g id={`imp-piece-${uid}`} transform={pieceTf}>
+      {dieline.panels.map((p) => (
+        <path key={p.id} fillRule="evenodd" fill={pieceFill} stroke="none"
+          d={[p.outline, ...(p.holes ?? [])].map((ring) => ring.map((v, i) => `${i ? 'L' : 'M'}${v.x} ${v.y}`).join('') + 'Z').join('')} />
       ))}
+      {dieline.segments.map((sg, i) => (
+        <path key={i} d={sg.d} fill="none" stroke={ink} vectorEffect="non-scaling-stroke"
+          strokeWidth={sg.kind === 'cut' ? 0.9 : 0.6} opacity={sg.kind === 'cut' ? 1 : 0.45} strokeDasharray={sg.kind === 'crease' ? '3 2' : undefined} />
+      ))}
+    </g>
+  )
+  // จุดที่ขยาย: ช่วงที่ขอบชิ้นงานจริงชนกรอบชิ้น (ไม่ใช่มุมกรอบ — กล่องหลายแบบมุมเว้า เห็นแต่ที่ว่าง)
+  // แนวนอน = ขอบขวาชิ้นแรก ↔ ขอบซ้ายชิ้นถัดไป, แนวตั้ง = ขอบล่าง ↔ ขอบบน; ช่วงที่ชนทั้งสองฝั่งก่อน
+  const pts = dieline.panels.flatMap((p) => p.outline).map((v) => layout.rotated ? { x: dieline.height - v.y, y: v.x } : v)
+  const touch = (onEdge: (v: Vec2) => boolean, along: (v: Vec2) => number): [number, number] | null => {
+    const vs = pts.filter(onEdge).map(along)
+    return vs.length ? [Math.min(...vs), Math.max(...vs)] : null
+  }
+  const mid = (a: [number, number] | null, b: [number, number] | null, fallback: number) => {
+    if (a && b) { const lo = Math.max(a[0], b[0]), hi = Math.min(a[1], b[1]); if (hi >= lo) return (lo + hi) / 2 }
+    return a ? (a[0] + a[1]) / 2 : b ? (b[0] + b[1]) / 2 : fallback
+  }
+  const EPS = 0.05
+  const loupes: { fx: number; fy: number; vertical: boolean; value: number; title: string }[] = []
+  if (layout.cols >= 2) loupes.push({
+    fx: margin + pieceW + gutter / 2,
+    fy: margin + mid(touch((v) => v.x >= pieceW - EPS, (v) => v.y), touch((v) => v.x <= EPS, (v) => v.y), pieceH / 2),
+    vertical: false, value: gutter, title: t('ระยะห่างแนวนอน', 'Horizontal gap'),
+  })
+  if (layout.rows >= 2) loupes.push({
+    fx: margin + mid(touch((v) => v.y >= pieceH - EPS, (v) => v.x), touch((v) => v.y <= EPS, (v) => v.x), pieceW / 2),
+    fy: margin + pieceH + gutter / 2,
+    vertical: true, value: gutter, title: t('ระยะห่างแนวตั้ง', 'Vertical gap'),
+  })
+  if (!loupes.length) loupes.push({ fx: margin / 2, fy: margin + mid(touch((v) => v.x <= EPS, (v) => v.y), null, pieceH / 2), vertical: false, value: margin, title: t('ระยะขอบแผ่น', 'Sheet margin') })
+  const R = loupes.length > 1 ? 46 : 56 // รัศมีวงภาพขยาย (px)
+  const LABEL = 20 // ป้ายใต้วง
+  const GAP = 18 // ช่องระหว่างแผ่นกับวงขยาย
+  const totalW = W + GAP + 2 * R + 2
+  const totalH = Math.max(H, loupes.length * (2 * R + 2 + LABEL) + (loupes.length - 1) * 8)
+  const z = Math.max(s * 2, Math.min(9, 20 / Math.max(gutter, 0.5))) // px ต่อ มม. ในวงขยาย — ช่องระยะห่างกว้างราว 20 px
+  const fmt = (v: number) => `${Number.isInteger(v) ? v : v.toFixed(1)} ${t('มม.', 'mm')}`
+  const RED = '#e5484d'
+  return (
+    <svg className="imp-diagram" viewBox={`0 0 ${totalW} ${totalH}`} width={totalW} height={totalH} role="img"
+      aria-label={t(`แผนภาพการวางบนแผ่น ระยะห่างระหว่างชิ้น ${gutter} มม. ขอบแผ่น ${margin} มม.`, `Sheet layout diagram, ${gutter} mm gap between pieces, ${margin} mm sheet margin`)}>
+      <defs>
+        {piece}
+        <filter id={`imp-shadow-${uid}`} x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="1" stdDeviation="1.5" floodColor="#154049" floodOpacity="0.18" /></filter>
+        <marker id={`imp-arrow-${uid}`} viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L6 3L0 6Z" fill={RED} /></marker>
+      </defs>
+      {/* แผ่นพิมพ์ + เขตขอบแผ่น (เส้นประ) */}
+      <rect x={0} y={0} width={W} height={H} fill={paper} stroke="#c9d3d6" strokeWidth={0.8} filter={`url(#imp-shadow-${uid})`} />
+      <rect x={margin * s} y={margin * s} width={W - 2 * margin * s} height={H - 2 * margin * s} fill="none" stroke={ink} strokeOpacity={0.25} strokeWidth={0.6} strokeDasharray="2 2" />
+      <g transform={`scale(${s})`}>
+        {cells.map((c, i) => <use key={i} href={`#imp-piece-${uid}`} x={c.x} y={c.y} />)}
+      </g>
+      {loupes.map((l, k) => {
+        const cx = W + GAP + R
+        const cy = 1 + R + k * (2 * R + 2 + LABEL + 8)
+        const clip = `imp-loupe-${uid}-${k}`
+        // เส้นบอกระยะ: ข้ามช่องระหว่างกรอบชิ้นตรงกลางวง
+        const half = (l.value * z) / 2
+        const [x1, y1, x2, y2] = l.vertical ? [cx, cy - half, cx, cy + half] : [cx - half, cy, cx + half, cy]
+        const arrows = 2 * half > 8 ? `url(#imp-arrow-${uid})` : undefined
+        return <g key={k}>
+          <defs><clipPath id={clip}><circle cx={cx} cy={cy} r={R} /></clipPath></defs>
+          <circle cx={l.fx * s} cy={l.fy * s} r={5} fill="none" stroke={RED} strokeWidth={1.2} />
+          <path d={`M${l.fx * s + 5} ${l.fy * s}L${cx - R} ${cy}`} stroke={RED} strokeWidth={0.8} strokeDasharray="3 2" fill="none" />
+          <circle cx={cx} cy={cy} r={R} fill="#ffffff" />
+          <g clipPath={`url(#${clip})`}>
+            <g transform={`translate(${cx - l.fx * z} ${cy - l.fy * z}) scale(${z})`}>
+              <rect x={0} y={0} width={sheet.w} height={sheet.h} fill={paper} />
+              {cells.map((c, i) => <g key={i}>
+                <use href={`#imp-piece-${uid}`} x={c.x} y={c.y} />
+                <rect x={c.x} y={c.y} width={pieceW} height={pieceH} fill="none" stroke={ink} strokeOpacity={0.35} strokeWidth={0.8} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />
+              </g>)}
+            </g>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={RED} strokeWidth={1.4} markerStart={arrows} markerEnd={arrows} />
+            {/* ป้ายระยะ: ขอบตัวอักษรสีกระดาษ (กระดาษดำก็อ่านได้) — แนวตั้งวางขวาลูกศร ถ้าช่องแคบยกขึ้นเหนือช่อง ไม่ทับเส้นตัด */}
+            {l.vertical
+              ? <text x={cx + 7} y={2 * half >= 16 ? cy : cy - half - 9} dominantBaseline="central" fontSize={11} fontWeight={700} fill={RED} stroke={paper} strokeWidth={3} paintOrder="stroke">{fmt(l.value)}</text>
+              : <text x={cx} y={cy - 9} textAnchor="middle" fontSize={11} fontWeight={700} fill={RED} stroke={paper} strokeWidth={3} paintOrder="stroke">{fmt(l.value)}</text>}
+          </g>
+          <circle cx={cx} cy={cy} r={R} fill="none" stroke={RED} strokeWidth={1.2} />
+          <text x={cx} y={cy + R + 14} textAnchor="middle" fontSize={10.5} fill="#4d6a70">{l.title}</text>
+        </g>
+      })}
     </svg>
   )
 }
@@ -8600,8 +8686,9 @@ export default function App({
                     <>
                       <ImpositionDiagram
                         sheet={sheet}
-                        pieceW={imposition.rotated ? dieline.height : dieline.width}
-                        pieceH={imposition.rotated ? dieline.width : dieline.height}
+                        dieline={dieline}
+                        paper={mat.color}
+                        fill={fillColor}
                         layout={imposition}
                         margin={DEFAULT_OPT.margin}
                         gutter={gutter}
@@ -8923,7 +9010,7 @@ export default function App({
               custom: customSheet, onCustom: (c) => setCustomSheet({ w: clamp(c.w, 50, 2000), h: clamp(c.h, 50, 2000) }),
               material: t(mat.nameTh, mat.nameEn),
               diagram: imposition && imposition.count > 0
-                ? <ImpositionDiagram sheet={sheet} pieceW={imposition.rotated ? dieline.height : dieline.width} pieceH={imposition.rotated ? dieline.width : dieline.height} layout={imposition} margin={DEFAULT_OPT.margin} gutter={gutter} />
+                ? <ImpositionDiagram sheet={sheet} dieline={dieline} paper={mat.color} fill={fillColor} layout={imposition} margin={DEFAULT_OPT.margin} gutter={gutter} />
                 : <p className="hint warn">{t(`ชิ้นงาน (${Math.ceil(dieline.width)}×${Math.ceil(dieline.height)} มม.) ใหญ่กว่าแผ่นนี้ — ลองแผ่นใหญ่ขึ้นหรือลดระยะห่าง`, `The piece (${Math.ceil(dieline.width)}×${Math.ceil(dieline.height)} mm) is bigger than this sheet — try a larger sheet or a smaller gap`)}</p>,
               perSheet: imposition?.count ?? 0,
               sheetsNeeded: imposition && imposition.count > 0 ? sheetsNeeded(qty, imposition.count) : 0,

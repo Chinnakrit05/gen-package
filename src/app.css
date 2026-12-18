@@ -3464,6 +3464,8 @@ aside .art-actions .file-pick:only-child {
 }
 .imp-diagram {
   display: block;
+  max-width: 100%;
+  height: auto;
   margin: 12px auto 4px;
 }
 .imp-result {
