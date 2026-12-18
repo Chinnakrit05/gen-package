@@ -297,8 +297,8 @@ import {
 } from './components/icons'
 
 // จานสี (palette) ใช้ร่วมทุกช่องสี — เก็บระดับแอปใน localStorage แยกจากงาน
-// ปุ่มปากกา (Pen) ซ่อนไว้ — เข้าโหมดด้วยคีย์ลัด P แทน (ผู้ใช้ขอ 8 ธ.ค. 2026); true = โชว์ปุ่มใน V1 ด้วย
-const SHOW_PEN_TOOL = false
+// ปุ่มปากกา (Pen) โชว์ในแผงเพิ่มองค์ประกอบของ V1 (ผู้ใช้ขอ 18 ธ.ค. 2026; เดิมซ่อนไว้ 8 ธ.ค.) — V2 ยังเข้าด้วยคีย์ลัด P อย่างเดียว
+const SHOW_PEN_TOOL = true
 const PALETTE_KEY = 'gen-package-palette-v1'
 const isHex = (s: unknown): s is string => typeof s === 'string' && /^#[0-9a-fA-F]{6}$/.test(s)
 function loadPalette(): string[] {
@@ -7023,7 +7023,7 @@ export default function App({
                     <button
                       className={`ico-btn${penMode ? ' active' : ''}`}
                       disabled={aiBusy}
-                      title={t('ปากกา (Pen) — คลิกวางจุด/ลากสร้างโค้ง, คลิกจุดแรกเพื่อปิดรูป, Enter จบเส้น, Esc ยกเลิก', 'Pen — click to place points/drag for curves, click the first point to close, Enter to finish, Esc to cancel')}
+                      title={t('ปากกา (P) — คลิกวางจุด/ลากสร้างโค้ง · Shift ล็อกแนว 45° · คลิกจุดแรกปิดรูป · ดับเบิลคลิก/Enter จบเส้น · Backspace ลบจุดล่าสุด · Esc ยกเลิก', 'Pen (P) — click to place points/drag for curves · Shift locks to 45° · click the first point to close · double-click/Enter to finish · Backspace removes the last point · Esc cancels')}
                       aria-pressed={penMode}
                       onClick={() => (penMode ? setPenMode(false) : startPen())}
                     >

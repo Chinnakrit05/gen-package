@@ -1016,6 +1016,18 @@ export const DielineSVG = memo(function DielineSVG({
   const [penHover, setPenHover] = useState<{ x: number; y: number } | null>(null)
   const penDrag = useRef<{ idx: number; ax: number; ay: number; moved: boolean } | null>(null)
   const penClosing = useRef(false) // กำลังปิดวง (ลากได้เพื่อทำโค้งที่จุดปิด)
+  const penLastDown = useRef<{ t: number; x: number; y: number } | null>(null) // ตรวจดับเบิลคลิกเอง (pointer capture กิน dblclick)
+  // Shift = ล็อกแนวทุก 45° (แนวนอน/ตั้ง/ทแยง) จากจุดอ้างอิง — ใช้ทั้งวางจุดใหม่ (เทียบจุดก่อนหน้า) และลากแขนโค้ง (เทียบจุดของแขน)
+  // (ผู้ใช้ขอ 18 ธ.ค. 2026) มุมคิดบนพิกัดแผ่น ถูกต้องเมื่อหมุนมุมมองเป็นทวีคูณ 90°
+  const snap45 = (from: { x: number; y: number }, p: { x: number; y: number }) => {
+    const dx = p.x - from.x, dy = p.y - from.y
+    const len = Math.hypot(dx, dy)
+    if (len < 1e-9) return p
+    const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4)
+    // ฉายลงแนวที่ล็อก (ไม่ใช่คงความยาว) — ปลายตามเมาส์ในแนวนั้น แบบ Illustrator/Figma
+    const proj = dx * Math.cos(a) + dy * Math.sin(a)
+    return { x: from.x + Math.cos(a) * proj, y: from.y + Math.sin(a) * proj }
+  }
   const pxToMm = (px: number) => px / (svgRef.current?.getScreenCTM()?.a || 1)
   // ขนาดป้ายเตือนรูปความละเอียดต่ำ ≈ 11px บนจอ (hypot กันกรณีหมุนมุมมอง 90° ที่ a = 0)
   // อ่าน getScreenCTM (บังคับ layout) เฉพาะตอนมีป้ายให้วาด — ไม่ทำทุกครั้งที่ลากชิ้นงาน
@@ -1037,12 +1049,22 @@ export const DielineSVG = memo(function DielineSVG({
   }
 
   const penDown = (e: React.PointerEvent) => {
-    const p = toSheet(e.clientX, e.clientY)
-    if (!p) return
+    const raw = toSheet(e.clientX, e.clientY)
+    if (!raw) return
     e.stopPropagation()
     e.preventDefault()
     capture(e)
     const pts = pen ?? []
+    // ดับเบิลคลิก (กดซ้ำ < 400 มส. ขยับ < 6 px) = จบเป็นเส้นเปิด — คลิกแรกวางจุดไปแล้ว จึงไม่วางจุดซ้ำ
+    const now = performance.now()
+    const prevDown = penLastDown.current
+    penLastDown.current = { t: now, x: e.clientX, y: e.clientY }
+    if (prevDown && now - prevDown.t < 400 && Math.hypot(e.clientX - prevDown.x, e.clientY - prevDown.y) < 6 && pts.length >= 2) {
+      penLastDown.current = null
+      penCommit(false)
+      return
+    }
+    const p = e.shiftKey && pts.length ? snap45(pts[pts.length - 1], raw) : raw
     // คลิกใกล้จุดแรก (≥3 จุด) = ปิดรูป — ลากต่อได้เพื่อทำโค้งที่จุดปิด (จบตอนปล่อย)
     if (pts.length >= 3) {
       const f = pts[0]
@@ -1059,9 +1081,11 @@ export const DielineSVG = memo(function DielineSVG({
   }
 
   const penMove = (e: React.PointerEvent) => {
-    const p = toSheet(e.clientX, e.clientY)
-    if (!p) return
+    const raw = toSheet(e.clientX, e.clientY)
+    if (!raw) return
     const pd = penDrag.current
+    const last = pen && pen.length ? pen[pen.length - 1] : null
+    const p = !e.shiftKey ? raw : pd ? snap45({ x: pd.ax, y: pd.ay }, raw) : last ? snap45(last, raw) : raw
     if (pd) {
       const moved = Math.hypot(p.x - pd.ax, p.y - pd.ay) >= pxToMm(3)
       if (!moved && !pd.moved) return
@@ -1101,13 +1125,22 @@ export const DielineSVG = memo(function DielineSVG({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [penMode])
 
-  // คีย์ลัดระหว่างวาด: Enter/ดับเบิลคลิก = จบเส้นเปิด, Esc = ยกเลิก
+  // คีย์ลัดระหว่างวาด: Enter = จบเส้นเปิด (ดับเบิลคลิกตรวจใน penDown), Backspace/Delete = ลบจุดล่าสุด, Esc = ยกเลิก
   useEffect(() => {
     if (!penMode) return
     const onKey = (ev: KeyboardEvent) => {
+      const tg = ev.target as HTMLElement | null
+      if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return
       if (ev.key === 'Enter') {
         ev.preventDefault()
         penCommit(false)
+      } else if (ev.key === 'Backspace' || ev.key === 'Delete') {
+        // ลบจุดล่าสุดทีละจุด (ผู้ใช้ขอ 18 ธ.ค. 2026) — ไม่เหลือจุดก็อยู่ในโหมดปากกาต่อ; ไม่ให้ไปลบชิ้นงานที่เลือก
+        ev.preventDefault()
+        ev.stopImmediatePropagation()
+        if (!pen || penDrag.current) return
+        setPen(pen.length > 1 ? pen.slice(0, -1) : null)
+        penLastDown.current = null
       } else if (ev.key === 'Escape') {
         ev.preventDefault()
         setPen(null)
@@ -1117,8 +1150,9 @@ export const DielineSVG = memo(function DielineSVG({
         onPenExit?.()
       }
     }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    // capture: ก่อนคีย์ลัด Delete/Backspace ของ App (ลบชิ้นที่เลือก)
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [penMode, pen])
 
