@@ -18,7 +18,7 @@ import { NutritionEditor } from './components/editor-v2/NutritionEditor'
 import { ExportModal, type ExportFormatOption } from './components/editor-v2/ExportModal'
 import { TableEditor } from './components/editor-v2/TableEditor'
 import { addTableCol, addTableRow, removeTableCol, removeTableRow, refitTable, selectedTable, setTableColWidth, setTableRowHeight, setTableText, type TableGrid } from './core/tableOps'
-import { OUTLINE_WIDTH_RANGE, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
+import { OUTLINE_WIDTH_RANGE, OUTLINE_WIDTH_STEP, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
 import { ColorDotPicker, EditorColorPanel } from './components/editor-v2/EditorColorPanel'
@@ -1405,16 +1405,16 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
               <V2ColorDot label={t('สีขอบนอก', 'Outline color')} disabled={disabled} value={fxShape.outline.color} onChange={(hex) => setOutline({ color: hex })} />
             </div>
             <V2Slider label={fxShape.outline.width2 ? t('ความหนาชั้นใน', 'Inner width') : t('ความหนา', 'Width')} value={fxShape.outline.width}
-              min={OUTLINE_WIDTH_RANGE[0]} max={OUTLINE_WIDTH_RANGE[1]} step={0.5} unit={t(' มม.', ' mm')} disabled={disabled}
-              onChange={(v) => setOutline({ width: Math.round(v * 10) / 10 })} />
+              min={OUTLINE_WIDTH_RANGE[0]} max={OUTLINE_WIDTH_RANGE[1]} step={OUTLINE_WIDTH_STEP} unit={t(' มม.', ' mm')} disabled={disabled}
+              onChange={(v) => setOutline({ width: Math.round(v / OUTLINE_WIDTH_STEP) * OUTLINE_WIDTH_STEP })} />
             {fxShape.outline.width2 !== undefined && <>
               <div className="v2-ts-row">
                 <span>{t('สีขอบชั้นนอก', 'Outer color')}</span>
                 <V2ColorDot label={t('สีขอบชั้นนอก', 'Outer color')} disabled={disabled} value={fxShape.outline.color2 ?? '#154049'} onChange={(hex) => setOutline({ color2: hex })} />
               </div>
               <V2Slider label={t('ความหนาชั้นนอก', 'Outer width')} value={fxShape.outline.width2}
-                min={OUTLINE_WIDTH_RANGE[0]} max={OUTLINE_WIDTH_RANGE[1]} step={0.5} unit={t(' มม.', ' mm')} disabled={disabled}
-                onChange={(v) => setOutline({ width2: Math.round(v * 10) / 10 })} />
+                min={OUTLINE_WIDTH_RANGE[0]} max={OUTLINE_WIDTH_RANGE[1]} step={OUTLINE_WIDTH_STEP} unit={t(' มม.', ' mm')} disabled={disabled}
+                onChange={(v) => setOutline({ width2: Math.round(v / OUTLINE_WIDTH_STEP) * OUTLINE_WIDTH_STEP })} />
             </>}
             {fxShape.finish && <p className="hint v2-ts-note v2-ts-warn">{t('ชิ้นนี้ตั้งงานพิมพ์พิเศษไว้ — ขอบนอกจะไม่แสดงจนกว่าจะเอางานพิมพ์พิเศษออก', 'This item has a print finish — the outline is hidden until the finish is removed')}</p>}
           </>}

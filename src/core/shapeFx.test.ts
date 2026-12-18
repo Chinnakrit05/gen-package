@@ -64,6 +64,7 @@ describe('ขอบนอกแบบสติกเกอร์', () => {
     expect(parseShapeOutline({ width: 50, color: '#ffffff' })).toEqual({ width: 10, color: '#ffffff' })
     expect(parseShapeOutline({ width: 2, color: 'white' })).toBeUndefined()
     expect(parseShapeOutline({ width: 2, color: '#ffffff', width2: 1 })).toEqual({ width: 2, color: '#ffffff' }) // ไม่มี color2 = ชั้นเดียว
+    expect(parseShapeOutline({ width: 0.25, color: '#ffffff', width2: 0.1, color2: '#000000' })).toEqual({ width: 0.25, color: '#ffffff', width2: 0.25, color2: '#000000' }) // ต่ำสุด 0.25 ทีละ 0.25
     const dbl = rect({ outline: { width: 2, color: '#ffffff', width2: 1, color2: '#000000' } })
     expect(outlineRings(dbl)).toEqual([{ extent: 3, color: '#000000' }, { extent: 2, color: '#ffffff' }])
     expect(outlineExtent(dbl)).toBe(3)

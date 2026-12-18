@@ -107,14 +107,15 @@ export interface ShapeOutline {
   width2?: number // มี (> 0) = สองชั้น: ชั้นนอกสุดหนาเท่านี้ ถัดออกจากชั้นแรก
   color2?: string
 }
-export const OUTLINE_WIDTH_RANGE = [0.5, 10] as const
+export const OUTLINE_WIDTH_RANGE = [0.25, 10] as const
+export const OUTLINE_WIDTH_STEP = 0.25 // แถบเลื่อนขยับทีละ 0.25 มม. (ต่ำสุด 0.25 — บางกว่านี้พิมพ์ไม่ติด/สีเหลื่อมกลบ; ผู้ใช้ขอ 18 ธ.ค. 2026)
 
 export function parseShapeOutline(raw: unknown): ShapeOutline | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const o = raw as Record<string, unknown>
   const w = (v: unknown) => {
     const n = Number(v)
-    return Number.isFinite(n) && n > 0 ? Math.min(OUTLINE_WIDTH_RANGE[1], Math.max(OUTLINE_WIDTH_RANGE[0], Math.round(n * 10) / 10)) : 0
+    return Number.isFinite(n) && n > 0 ? Math.min(OUTLINE_WIDTH_RANGE[1], Math.max(OUTLINE_WIDTH_RANGE[0], Math.round(n * 100) / 100)) : 0
   }
   const width = w(o.width)
   if (!width || typeof o.color !== 'string' || !HEX.test(o.color)) return undefined
