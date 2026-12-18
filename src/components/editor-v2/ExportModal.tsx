@@ -201,7 +201,7 @@ export function ExportModal({
           </div>
           <div className="v2x-foot">
             <button type="button" className="v2x-go" disabled={disabled || toast === 'loading'} onClick={() => void runExport()}>
-              {t('ส่งออก', 'Export')} <Share size={18} aria-hidden="true" />{format.lock}
+              {t('ส่งออก', 'Export')} <Share size={18} absoluteStrokeWidth strokeWidth={2} aria-hidden="true" />{format.lock}
             </button>
           </div>
         </div>
