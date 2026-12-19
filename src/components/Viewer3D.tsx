@@ -29,7 +29,7 @@ import {
 } from '../core/artwork'
 import { computeMatrices, rollBeads } from '../core/fold'
 import { assignOuterFaceGroups, dropHingeEdges } from '../core/panelFaces'
-import { hingeInsets, mitredSlabGeometry } from '../core/panelMitre'
+import { mitredSlabGeometry, slabInsets } from '../core/panelMitre'
 import { DimBadge3D, type Dim3D } from './DimBadge3D'
 import { SceneLighting, type LightMode } from './SceneLighting'
 
@@ -322,7 +322,7 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
   const geoms = useMemo(() => {
     const d = Math.max(mat.thickness, 0.25)
     // ขอบที่เป็นรอยพับตัดเฉียง (mitre) ทั้งแผงแม่และแผงลูก — พับแล้วเนื้อไม่ซ้อน ไม่มีผิว/เส้นขอบทับกัน (panelMitre.ts)
-    const mitre = hingeInsets(dieline.panels, d)
+    const mitre = slabInsets(dieline.panels, d)
     return dieline.panels.map((p) => {
         const insets = mitre.get(p.id)
         let geo: THREE.BufferGeometry | null = insets ? mitredSlabGeometry(p.outline, p.holes ?? [], d, insets) : null

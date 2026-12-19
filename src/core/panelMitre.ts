@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { computeMatrices } from './fold'
 import type { Panel, Vec2 } from './types'
 
 // แผ่นหนาตัดเฉียง (mitre) ที่รอยพับ — แก้ "เส้นขอบทับกัน" ใน 3D (ผู้ใช้แจ้ง 18 ธ.ค. 2026)
@@ -84,6 +85,107 @@ export function hingeInsets(panels: Panel[], depth: number, tol = 1e-3): Map<str
     }
     mark(p, false)
     mark(parent, true)
+  }
+  return out
+}
+
+/**
+ * รอยต่อ "วางบนขอบ" ในสภาพพับเสร็จ: ฝา/ลิ้นนอกสุด (A) วางทับปลายผนัง (B) ที่เตี้ยลงเท่าความหนา ขอบ A เสมอผิวนอก B
+ * (ฝาเสียบ/0202/mailer/0427 — 18 ธ.ค. 2026) เดิมเป็นรอยต่อชนตรง: มองจากนอกเห็นขอบบนฝา + ขอบล่างฝา/ปลายผนังเป็นเส้นคู่ห่างกัน d
+ * (ผู้ใช้แจ้ง 19 ธ.ค. 2026) → ตัดเฉียงแบบรอยพับ: ผิวนอก B ยื่นขึ้น d ถึงระนาบผิวนอก A, ผิวใน A ร่นเข้า d
+ * → ชนกันที่ระนาบ 45° มุมนอกเหลือเส้นเดียว (เรขาคณิตคงที่ทุกจังหวะพับ ระหว่างพับเป็นแค่ขอบเฉียงเล็ก ๆ);
+ * ปลาย B ที่ทะลุความหนา A ถึงผิวนอก (ขอบแผงสุดท้ายของท่อชนผนังที่มีปีกกาว) ซ้อนเนื้อเป็นสี่เหลี่ยม d×d และปลาย B ร่วมระนาบผิวนอก A
+ * เป็นแถบกระพริบ → ร่นผิวใน B แทน (เหมือนรอยพับ 90°)
+ */
+export function restInsets(panels: Panel[], depth: number, tol = 0.02): Map<string, SlabInsets> {
+  const out = new Map<string, SlabInsets>()
+  const set = (id: string, i: number, v: number, face: keyof SlabInsets) => {
+    let m = out.get(id)
+    if (!m) out.set(id, (m = { inner: new Map(), outer: new Map() }))
+    m[face].set(i, v)
+  }
+  const mats = computeMatrices(panels, 1)
+  const related = (a: Panel, b: Panel) => a.parentId === b.id || b.parentId === a.id
+  // ขอบแต่ละเส้นในโลก: จุดปลายบนผิวนอก, ทิศขอบ, ทิศออกจากเนื้อแผงในระนาบแผง; แผง: ทิศผิวใน (+z ท้องถิ่น)
+  type WEdge = { i: number; a: THREE.Vector3; b: THREE.Vector3; dir: THREE.Vector3; outN: THREE.Vector3; len: number }
+  const info = new Map<string, { inN: THREE.Vector3; o: THREE.Vector3; edges: WEdge[] }>()
+  for (const p of panels) {
+    const m = mats.get(p.id)
+    if (!m || p.outline.length < 3) continue
+    const ring = p.outline.map(g)
+    const ccw = area(ring) > 0
+    const o = new THREE.Vector3(0, 0, 0).applyMatrix4(m)
+    const inN = new THREE.Vector3(0, 0, 1).transformDirection(m)
+    const edges: WEdge[] = []
+    for (let i = 0; i < ring.length; i++) {
+      const [x0, y0] = ring[i]
+      const [x1, y1] = ring[(i + 1) % ring.length]
+      const len = Math.hypot(x1 - x0, y1 - y0)
+      if (len < 1) continue
+      const dx = (x1 - x0) / len
+      const dy = (y1 - y0) / len
+      edges.push({
+        i, len,
+        a: new THREE.Vector3(x0, y0, 0).applyMatrix4(m),
+        b: new THREE.Vector3(x1, y1, 0).applyMatrix4(m),
+        dir: new THREE.Vector3(dx, dy, 0).transformDirection(m),
+        outN: new THREE.Vector3(ccw ? dy : -dy, ccw ? -dx : dx, 0).transformDirection(m),
+      })
+    }
+    info.set(p.id, { inN, o, edges })
+  }
+  for (const pb of panels) {
+    const B = info.get(pb.id)
+    if (!B) continue
+    for (const pa of panels) {
+      if (pa === pb || related(pa, pb)) continue
+      const A = info.get(pa.id)
+      if (!A) continue
+      for (const eb of B.edges) {
+        // A วางขวางปลาย B: ผิวใน A หันเข้าหาเนื้อ B และปลาย B อยู่บนระนาบผิวใน A (วางบนขอบ, s = d)
+        // หรือบนระนาบผิวนอก A (ปลาย B ทะลุความหนา A ถึงผิวนอก เช่นผนังข้างที่ขอบแผงหลังติดปีกกาว, s = 0)
+        if (A.inN.dot(eb.outN) > -0.999) continue
+        const sa = eb.a.clone().sub(A.o).dot(A.inN)
+        const sb = eb.b.clone().sub(A.o).dot(A.inN)
+        if (Math.abs(sa - sb) > tol) continue
+        const rest = Math.abs(sa - depth) < tol
+        if (!rest && Math.abs(sa) > tol) continue
+        const bOut = B.inN.clone().negate()
+        for (const ea of A.edges) {
+          if (Math.abs(ea.dir.dot(eb.dir)) < 0.999 || ea.outN.dot(bOut) < 0.999) continue
+          // ขอบ A อยู่บนระนาบผิวนอก B ตรงเหนือขอบ B ระยะ d
+          const onOuterB = (v: THREE.Vector3) => Math.abs(v.clone().sub(B.o).dot(bOut)) < tol
+          if (!onOuterB(ea.a) || !onOuterB(ea.b)) continue
+          const lift = ea.a.clone().sub(eb.a)
+          if (Math.abs(lift.dot(eb.outN) - (rest ? depth : 0)) > tol) continue
+          // ช่วงที่ทับกันตามแนวขอบ — ต้องคลุมขอบ B เกือบทั้งเส้น (ไม่งั้นส่วนที่ยื่นขึ้นโผล่เป็นสันเหนือขอบ) และครึ่งหนึ่งของขอบ A
+          const t = (v: THREE.Vector3) => v.clone().sub(eb.a).dot(eb.dir)
+          const lo = Math.max(0, Math.min(t(ea.a), t(ea.b)))
+          const hi = Math.min(eb.len, Math.max(t(ea.a), t(ea.b)))
+          if (hi - lo < 0.9 * eb.len || hi - lo < 0.5 * ea.len) continue
+          // วางบนขอบ: ผิวนอก B ยื่นขึ้น d / ทะลุ: ผิวใน B ร่น d — ทั้งคู่ผิวใน A ร่น d → ชนกันที่ระนาบ 45° เส้นเดียวที่มุมนอก
+          if (rest) set(pb.id, eb.i, -depth, 'outer')
+          else set(pb.id, eb.i, depth, 'inner')
+          set(pa.id, ea.i, depth, 'inner')
+        }
+      }
+    }
+  }
+  return out
+}
+
+/** ระยะร่นทั้งหมดของแผ่นหนา = รอยพับ (hingeInsets) + รอยต่อวางบนขอบ (restInsets) — ค่าที่ |มาก| กว่าชนะต่อขอบ */
+export function slabInsets(panels: Panel[], depth: number): Map<string, SlabInsets> {
+  const out = hingeInsets(panels, depth)
+  for (const [id, r] of restInsets(panels, depth)) {
+    let m = out.get(id)
+    if (!m) out.set(id, (m = { inner: new Map(), outer: new Map() }))
+    for (const face of ['inner', 'outer'] as const) {
+      for (const [i, v] of r[face]) {
+        const cur = m[face].get(i)
+        if (cur === undefined || Math.abs(v) > Math.abs(cur)) m[face].set(i, v)
+      }
+    }
   }
   return out
 }

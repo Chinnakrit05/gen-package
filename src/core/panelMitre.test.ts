@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { computeMatrices } from './fold'
-import { hingeInsets, insetRing, mitredSlabGeometry } from './panelMitre'
+import { hingeInsets, insetRing, mitredSlabGeometry, restInsets, slabInsets } from './panelMitre'
 import { getTemplate } from './templates'
 import { getMaterial } from './materials'
 import type { Panel } from './types'
@@ -81,11 +81,47 @@ describe('panelMitre', () => {
     expect(insetRing(thin, new Map([[0, 3]]))).toBeNull()
   })
 
-  it.each(['mailer', 'fefco-0427', 'tuck-end', 'fefco-0215', 'fefco-0202', 'rollover-mailer'])('%s: ทุกแผงสร้างแผ่นตัดเฉียงได้', (id) => {
+  it('ฝาวางบนขอบผนังที่เตี้ยลง (tuck-end): ผิวนอกผนังยื่นถึงผิวนอกฝา ผิวในฝาร่น → มุมนอกเส้นเดียว ไม่เป็นเส้นคู่ห่างเท่าความหนา', () => {
+    const tp = getTemplate('tuck-end')
+    const mat = getMaterial('corrugated-b')
+    const dl = tp.generate({ ...tp.defaults }, mat)
+    const t = Math.max(mat.thickness, 0.25)
+    const rest = restInsets(dl.panels, t)
+    // ผนังข้าง/หน้าใต้ฝาบน+ล่าง และฝาร่นผิวในสามขอบที่วางบนผนัง
+    expect(rest.get('side-left')?.outer.size).toBe(2)
+    expect(rest.get('front')?.outer.size).toBe(2)
+    expect(rest.get('tuck-top')?.inner.size).toBe(3)
+    const ins = slabInsets(dl.panels, t)
+    const M = computeMatrices(dl.panels, 1)
+    const world = (id: string) => {
+      const p = dl.panels.find((q) => q.id === id)!
+      return verts(mitredSlabGeometry(p.outline, [], t, ins.get(id)!)!, M.get(id)!)
+    }
+    const lid = world('tuck-top')
+    const wall = world('side-left')
+    const lidTop = Math.max(...lid.map((v) => v.y))
+    const wallX = Math.min(...wall.map((v) => v.x)) // ผิวนอกผนังข้างซ้าย
+    const wallOuterTop = Math.max(...wall.filter((v) => Math.abs(v.x - wallX) < 1e-3).map((v) => v.y))
+    expect(wallOuterTop).toBeCloseTo(lidTop, 3)
+    // ขอบฝาฝั่งผนังซ้าย: ผิวนอกถึงแนวผิวนอกผนัง ผิวในร่นเข้า t
+    const lidOuter = lid.filter((v) => Math.abs(v.y - lidTop) < 1e-3)
+    const lidInner = lid.filter((v) => Math.abs(v.y - (lidTop - t)) < 1e-3)
+    expect(Math.min(...lidOuter.map((v) => v.x))).toBeCloseTo(wallX, 3)
+    expect(Math.min(...lidInner.map((v) => v.x))).toBeCloseTo(wallX + t, 3)
+  })
+
+  it('ไม่มีรอยต่อวางบนขอบ = ไม่ร่นอะไรเพิ่ม (ถาดเปิดบน)', () => {
+    const tp = getTemplate('tray')
+    const mat = getMaterial('carton-300')
+    const dl = tp.generate({ ...tp.defaults }, mat)
+    for (const [, r] of restInsets(dl.panels, Math.max(mat.thickness, 0.25))) expect(r.outer.size).toBe(0)
+  })
+
+  it.each(['mailer', 'fefco-0427', 'tuck-end', 'reverse-tuck', 'display-box', 'fefco-0215', 'fefco-0202', 'rollover-mailer', 'rsc', 'lid-box', 'slide-box', 'tapered-lid-box', 'hanging-door-box', 'bottle-carrier', 'gable', 'sleeve', 'tray', 'fefco-0217'])('%s: ทุกแผงสร้างแผ่นตัดเฉียงได้', (id) => {
     const tp = getTemplate(id)
     const mat = getMaterial('corrugated-b')
     const dl = tp.generate({ ...tp.defaults }, mat)
-    const ins = hingeInsets(dl.panels, mat.thickness)
+    const ins = slabInsets(dl.panels, mat.thickness)
     expect(ins.size).toBeGreaterThan(0)
     for (const p of dl.panels) {
       const m = ins.get(p.id)
