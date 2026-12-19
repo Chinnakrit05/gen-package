@@ -1,0 +1,253 @@
+/* หน้าต่างลบพื้นหลัง (BgRemoveModal) — ใช้ทั้ง V1 (ปุ่มบนแถบแก้รูป) และ V2 (คีย์ลัด I); สีตามธีมผ่าน data-theme */
+.modal.bg-remove-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(640px, 94vw);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 20px;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 8px 28px rgb(21 64 73 / 25%);
+  color: #154049;
+}
+.bg-remove-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bg-remove-modal h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: inherit;
+  font-size: 18px;
+  font-weight: 700;
+}
+.bg-remove-modal .bg-remove-x {
+  display: grid;
+  padding: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.bg-remove-modal .bg-remove-x:hover {
+  background: #e7f4f7;
+}
+.bg-remove-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+/* พื้นลายหมากรุก = ส่วนที่โปร่งใส */
+.bg-remove-stage {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  max-height: min(56dvh, 460px);
+  padding: 12px;
+  border-radius: 12px;
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #dfe5e7 25%, transparent 25%),
+    linear-gradient(-45deg, #dfe5e7 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #dfe5e7 75%),
+    linear-gradient(-45deg, transparent 75%, #dfe5e7 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  overflow: hidden;
+}
+.bg-remove-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: calc(min(56dvh, 460px) - 24px);
+  object-fit: contain;
+  cursor: crosshair;
+  touch-action: none;
+}
+.bg-remove-loading,
+.bg-remove-error {
+  margin: 0;
+  font-size: 14px;
+}
+.bg-remove-error {
+  color: #c0392b;
+}
+.bg-remove-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.bg-remove-modal button {
+  width: auto;
+  font: inherit;
+  white-space: nowrap;
+  transition: background 0.12s ease;
+}
+.bg-remove-modal button:hover {
+  color: inherit;
+}
+.bg-remove-modal .bg-remove-auto,
+.bg-remove-modal .bg-remove-steps button,
+.bg-remove-modal .bg-remove-cancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid #5d848c;
+  border-radius: 999px;
+  background: #fff;
+  color: #154049;
+  font-size: 14px;
+  cursor: pointer;
+}
+.bg-remove-modal .bg-remove-auto:hover:not(:disabled),
+.bg-remove-modal .bg-remove-steps button:hover:not(:disabled),
+.bg-remove-modal .bg-remove-cancel:hover {
+  border-color: #5d848c;
+  background: #e7f4f7;
+}
+.bg-remove-modal button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.bg-remove-swatch {
+  width: 14px;
+  height: 14px;
+  border: 1px solid rgb(21 64 73 / 35%);
+  border-radius: 50%;
+}
+.bg-remove-tol {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.bg-remove-tol span {
+  white-space: nowrap;
+}
+.modal .bg-remove-tol input[type='range'] {
+  flex: 1;
+  width: auto;
+  min-width: 80px;
+  height: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  appearance: none;
+  background: linear-gradient(to right, #02c39a var(--fill, 0%), #dedede var(--fill, 0%));
+  cursor: pointer;
+}
+.bg-remove-tol input[type='range']::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  appearance: none;
+  background: #004d5c;
+}
+.bg-remove-tol input[type='range']::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: #004d5c;
+}
+.bg-remove-tol output {
+  min-width: 2.2em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.bg-remove-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.modal .bg-remove-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: #02c39a;
+}
+.bg-remove-steps {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.bg-remove-actions {
+  margin: 0;
+  justify-content: flex-end;
+}
+.bg-remove-modal .bg-remove-actions button {
+  flex: 0 0 auto;
+  min-width: 120px;
+  justify-content: center;
+}
+.bg-remove-modal .bg-remove-apply {
+  min-height: 34px;
+  padding: 6px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #154049;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bg-remove-modal .bg-remove-apply:hover:not(:disabled) {
+  background: #0f2f36;
+  color: #fff;
+}
+
+/* โหมดมืด — ใช้ data-theme เดียวกับ Editor (หน้าต่างอยู่ใต้ body ไม่ได้ตัวแปร --v2-*) */
+[data-theme='dark'] .modal.bg-remove-modal {
+  background: #203840;
+  color: #e7f4f7;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 45%);
+}
+[data-theme='dark'] .bg-remove-modal .bg-remove-x:hover,
+[data-theme='dark'] .bg-remove-modal .bg-remove-auto:hover:not(:disabled),
+[data-theme='dark'] .bg-remove-modal .bg-remove-steps button:hover:not(:disabled),
+[data-theme='dark'] .bg-remove-modal .bg-remove-cancel:hover {
+  background: #2b4a53;
+}
+[data-theme='dark'] .bg-remove-modal .bg-remove-auto,
+[data-theme='dark'] .bg-remove-modal .bg-remove-steps button,
+[data-theme='dark'] .bg-remove-modal .bg-remove-cancel {
+  border-color: #7fa3ab;
+  background: transparent;
+  color: #e7f4f7;
+}
+[data-theme='dark'] .bg-remove-modal .bg-remove-apply {
+  background: #02c39a;
+  color: #0e2328;
+}
+[data-theme='dark'] .bg-remove-modal .bg-remove-apply:hover:not(:disabled) {
+  background: #19d6ad;
+  color: #0e2328;
+}
+[data-theme='dark'] .bg-remove-tol input[type='range'] {
+  background: linear-gradient(to right, #02c39a var(--fill, 0%), #3c5a62 var(--fill, 0%));
+}
+[data-theme='dark'] .bg-remove-tol input[type='range']::-webkit-slider-thumb {
+  background: #e7f4f7;
+}
+[data-theme='dark'] .bg-remove-tol input[type='range']::-moz-range-thumb {
+  background: #e7f4f7;
+}

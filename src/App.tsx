@@ -93,6 +93,7 @@ import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
   FRAMES,
   framePath,
   type Deco,
+  type ImageEl,
   type TextEl,
   type FillImage,
   type GradientDef,
@@ -161,6 +162,7 @@ import { isFreshWork, standardSizeFor, VESSEL_STANDARD, type StdSize } from './c
 import { hasDesignWork } from './core/designWork'
 import { freshProjectFor, type NewWorkTarget } from './core/newWork'
 import { SwitchGuardModal } from './components/SwitchGuardModal'
+import { BgRemoveModal } from './components/BgRemoveModal'
 import { LegacyArtworkMatchDialog } from './components/LegacyArtworkMatchDialog'
 import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type VesselShape } from './core/vessel'
 import {
@@ -245,7 +247,7 @@ import type { LightMode } from './components/SceneLighting'
 import { useSoftProof } from './components/useSoftProof'
 import { useImageDpi } from './components/useImageDpi'
 import { useStickerContour } from './components/useStickerContour'
-import { GOOD_DPI, LOW_DPI, imageDrawMm, pixelsNeeded } from './core/imageDpi'
+import { GOOD_DPI, LOW_DPI, imageDrawMm, isVectorSrc, pixelsNeeded } from './core/imageDpi'
 import { CMYK_PROOF_PROFILE } from './core/cmykProofLut'
 import { AiTrigger, CopilotDrawer, type AiArtworkResult, type CopilotJob } from './components/CopilotDrawer'
 import { CopilotStage, type ArtworkSnapshot } from './components/CopilotStage'
@@ -293,6 +295,7 @@ import {
   IconDash,
   IconLock,
   IconUnlock,
+  IconBgRemove,
   IconPen,
 } from './components/icons'
 
@@ -3805,6 +3808,9 @@ export default function App({
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : null
   const selected = selectedId ? decos.find((d) => d.id === selectedId) ?? null : null
   const selIdx = selected ? decos.findIndex((d) => d.id === selectedId) : -1
+  // ลบพื้นหลังได้: รูป raster ที่ผู้ใช้ใส่เอง (ไม่ใช่ SVG/ลายจากไลบรารี) และไม่ล็อก; cloud ต้องออนไลน์ (รูปใหม่ต้องอัปโหลดตอนบันทึก)
+  const canEditImages = !(cloud && !cloud.online)
+  const bgRemovable = (d: Deco | null): d is ImageEl => !!d && d.type === 'image' && !d.preset && !d.locked && !isVectorSrc(d.src)
 
   // เลือกชิ้น (พร้อมทั้งกลุ่มของมัน) — additive = Shift/Ctrl คลิกเพื่อสลับเข้า/ออกชุดเลือก
   const selectDeco = (id: string | null, additive = false) => {
@@ -4030,6 +4036,8 @@ export default function App({
 
   // Pen tool: โหมดวาดเวกเตอร์ — กดปุ่มเข้าโหมด, วาดบน blueprint, เสร็จแล้วได้ path deco
   const [penMode, setPenMode] = useState(false)
+  // ลบพื้นหลังสีเรียบ (ไม้กายสิทธิ์) — id รูปที่เปิดหน้าต่างอยู่; V1 ปุ่มบนแถบแก้รูป, V2 คีย์ลัด I (ผู้ใช้ขอ 19 ธ.ค. 2026)
+  const [bgRemoveId, setBgRemoveId] = useState<string | null>(null)
   const startPen = () => {
     setSelectedIds([])
     setPenMode(true)
@@ -4351,6 +4359,7 @@ export default function App({
         return
       }
       if (typing) return
+      if (bgRemoveId) return // หน้าต่างลบพื้นหลังเปิดอยู่ — ไม่ให้คีย์ลบ/ลูกศร/สำเนาไปโดนชิ้นงานข้างหลัง
       if (mod && (e.key === 'd' || e.key === 'D')) {
         e.preventDefault()
         duplicateSelected()
@@ -4364,6 +4373,13 @@ export default function App({
         e.preventDefault()
         if (penMode) setPenMode(false)
         else { setMultiMode(false); startPen() }
+      } else if (e.code === 'KeyI' && !mod && !e.altKey && !e.shiftKey) {
+        // I = ลบพื้นหลังของรูปที่เลือก (V2 ยังไม่มีปุ่มบนจอ; V1 มีปุ่มบนแถบแก้รูปด้วย) — e.code ได้ทั้งแป้นไทย
+        const target = selected
+        if (!bgRemovable(target) || aiBusy || projectBusy || !canEditImages) return
+        e.preventDefault()
+        setPenMode(false)
+        setBgRemoveId(target.id)
       } else if (e.code === 'KeyV' && !mod && !e.altKey && !e.shiftKey && penMode) {
         // V = กลับเครื่องมือเลือก (แบบ Figma/Illustrator) — ออกจากโหมดปากกา เก็บเส้นที่วาดไว้
         e.preventDefault()
@@ -4387,7 +4403,7 @@ export default function App({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIds, selected, undoStack, redoStack, aiBusy, decos, templateId, materialId, W, D, H, handle, qty, fillColor, readOnly, showingLegacyArtworkPreview, multiMode, penMode, sideTab])
+  }, [selectedIds, selected, undoStack, redoStack, aiBusy, decos, templateId, materialId, W, D, H, handle, qty, fillColor, readOnly, showingLegacyArtworkPreview, multiMode, penMode, sideTab, bgRemoveId, projectBusy, canEditImages])
 
   // คัดลอก/ตัด/วางชิ้นงาน (Ctrl+C / Ctrl+X / Ctrl+V — ผู้ใช้แจ้ง 8 ธ.ค. 2026): ใช้เหตุการณ์ copy/cut/paste ของเบราว์เซอร์
   // (ไม่ใช่ keydown) จึงเขียน/อ่านคลิปบอร์ดระบบได้โดยไม่ต้องขอสิทธิ์ — ข้ามเมื่อพิมพ์อยู่ในช่อง/กล่องแก้ข้อความ (คัดลอกตัวอักษรตามปกติ)
@@ -4396,6 +4412,7 @@ export default function App({
   useEffect(() => {
     if (readOnly || showingLegacyArtworkPreview) return
     const busyTarget = () => {
+      if (document.querySelector('.bg-remove-modal')) return true // หน้าต่างลบพื้นหลังเปิดอยู่
       const a = document.activeElement as HTMLElement | null
       if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return true
       // มีตัวอักษรถูกลากเลือกบนหน้า (เช่นข้อความในแผง) = ให้เบราว์เซอร์คัดลอกตามปกติ
@@ -8105,6 +8122,19 @@ export default function App({
                               <span className="same-w-ghost" aria-hidden="true">{t('Original ratio', 'สัดส่วนเดิม')}</span>
                             </span>
                           </button>
+                          {!isV2 && bgRemovable(selected) && (
+                            // ลบพื้นหลังสีเรียบ (ไม้กายสิทธิ์) — V1 เท่านั้น; V2 ใช้คีย์ลัด I (ผู้ใช้ขอ 19 ธ.ค. 2026)
+                            <button
+                              type="button"
+                              className="tb-ic bg-remove-btn"
+                              title={t('ลบพื้นหลัง (I) — คลิกที่สีพื้นเพื่อลบสีที่ใกล้เคียง', 'Remove background (I) — click the background colour to remove similar colours')}
+                              aria-label={t('ลบพื้นหลัง', 'Remove background')}
+                              disabled={aiBusy || projectBusy || !canEditImages}
+                              onClick={() => { setPenMode(false); setBgRemoveId(selected.id) }}
+                            >
+                              <IconBgRemove size={18} />
+                            </button>
+                          )}
                         </div>
                         {imgDpi.dpiById.has(selected.id) &&
                           (() => {
@@ -8876,6 +8906,22 @@ export default function App({
         </main>
         {/* V1: Copilot เป็นแผงด้านขวา; V2 อยู่ในแผงซ้าย (ดู aside) */}
         {copilotOpen && !isV2 && renderCopilot('drawer')}
+        {bgRemoveId && (() => {
+          const target = decos.find((d) => d.id === bgRemoveId)
+          if (!target || target.type !== 'image') return null
+          return (
+            <BgRemoveModal
+              key={bgRemoveId}
+              src={target.src}
+              onClose={() => setBgRemoveId(null)}
+              onApply={(src) => {
+                // แทนรูปในชิ้นเดิมก้าวเดียว (undo กลับรูปเดิมได้) — ขนาด/ครอป/มาสก์คงเดิม
+                editDecos((ds) => ds.map((d) => (d.id === bgRemoveId && d.type === 'image' ? { ...d, src } : d)))
+                setBgRemoveId(null)
+              }}
+            />
+          )
+        })()}
         {switchGuard && (
           <SwitchGuardModal variant={isV2 ? 'v2-switch' : 'v1'}
             onConfirm={() => startNewWork(switchGuard)}

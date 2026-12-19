@@ -389,3 +389,17 @@ export function IconRedo({ size = 16 }: IconProps) {
     </svg>
   )
 }
+
+export function IconBgRemove({ size = 16 }: IconProps) {
+  // ลบพื้นหลัง (ไม้กายสิทธิ์): กรอบประ = พื้นหลังที่ถูกลบ, ไม้กายสิทธิ์พาดเข้ามา ปลายมีประกายสี่แฉก + ประกายเล็กข้างล่าง
+  return (
+    <svg {...base(size)}>
+      <path d="M3 10.5V5a2 2 0 0 1 2-2h5.5" strokeDasharray="2.2 2.4" />
+      <path d="M3 14v1.5M14 3h1.5" />
+      <path d="M4.5 20.5 14 11" strokeWidth={2.2} />
+      <path d="M14 11l1.6-1.6" strokeWidth={2.2} opacity={0.45} />
+      <path d="M18 3.5c.35 2 1 2.65 3 3-2 .35-2.65 1-3 3-.35-2-1-2.65-3-3 2-.35 2.65-1 3-3z" fill="currentColor" strokeWidth={1.2} />
+      <path d="M19.5 14v3M18 15.5h3" strokeWidth={1.5} />
+    </svg>
+  )
+}
