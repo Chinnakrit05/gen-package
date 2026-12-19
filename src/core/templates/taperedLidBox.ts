@@ -15,19 +15,26 @@ export function generateTaperedLidBox({ W, D, H }: BoxParams, { thickness: t }: 
   const sideAngle = 90 + Math.atan2(taper, height) * 180 / Math.PI
   const inset = t + 0.6
   const layer = t + 0.05
-  const lidDepth = depth - t - 0.55
+  // ฝากว้าง×ยาวเต็มปากกล่อง (ถึงผิวนอกผนังทุกด้าน) วางบนผนังหน้า/ข้างที่เตี้ยลง t — ปิดแล้วเรียบเสมอขอบ ไม่จมลงในปาก
+  // (ผู้ใช้ขอ 19 ธ.ค. 2026 — เดิมฝาแคบกว่าปากข้างละ t + 0.6 และสั้นกว่า t + 0.55 เห็นขอบผนังเป็นกรอบรอบฝา)
+  const lidDepth = depth
+  const low = (height - t) / height // สัดส่วนความสูงของผนังที่เตี้ยลง t (ผนังข้างเอียง → ร่นตามแนวเอียง)
+  const sideLen = sideHeight * low
   const lip = Math.min(15, H / 2)
-  const left = sideHeight
+  const left = sideLen
   const right = left + width
   const topLeft = left + taper
   const topRight = right - taper
-  const lidLeft = topLeft + inset
-  const lidRight = topRight - inset
+  const lowLeft = left + taper * low
+  const lowRight = right - taper * low
+  // ลิ้นเสียบยังแคบเท่าเดิม ให้สอดลงในปากระหว่างผนังข้าง
+  const tongueLeft = topLeft + inset
+  const tongueRight = topRight - inset
   const backTop = lidDepth + lip
   const backBase = backTop + height
   const frontBase = backBase + depth
-  const frontTop = frontBase + height
-  const sheetWidth = right + sideHeight
+  const frontTop = frontBase + height - t
+  const sheetWidth = right + sideLen
 
   // ผนังข้างเอียงเข้าหากันและพับปีกกาวด้านใน ก่อนตั้งผนังหน้า/หลังและปิดฝา
   const panels: Panel[] = [
@@ -38,15 +45,16 @@ export function generateTaperedLidBox({ W, D, H }: BoxParams, { thickness: t }: 
       hingeA: P(right, backBase), hingeB: P(right, frontBase), foldAngle: sideAngle, stage: 0 },
     { id: 'back', parentId: 'base', outline: [P(left, backBase), P(right, backBase), P(topRight, backTop), P(topLeft, backTop)],
       hingeA: P(left, backBase), hingeB: P(right, backBase), foldAngle: 90, stage: 2 },
-    { id: 'front', parentId: 'base', outline: [P(left, frontBase), P(right, frontBase), P(topRight, frontTop), P(topLeft, frontTop)],
+    { id: 'front', parentId: 'base', outline: [P(left, frontBase), P(right, frontBase), P(lowRight, frontTop), P(lowLeft, frontTop)],
       hingeA: P(left, frontBase), hingeB: P(right, frontBase), foldAngle: -90, stage: 2 },
-    { id: 'lid', parentId: 'back', outline: rect(lidLeft, lip, lidRight, backTop),
-      hingeA: P(lidLeft, backTop), hingeB: P(lidRight, backTop), foldAngle: 90, stage: 3 },
+    { id: 'lid', parentId: 'back', outline: rect(topLeft, lip, topRight, backTop),
+      hingeA: P(topLeft, backTop), hingeB: P(topRight, backTop), foldAngle: 90, stage: 3 },
     { id: 'tongue-lid', parentId: 'lid',
-      outline: [P(lidLeft + 3, lip), P(lidLeft + 7, 0), P(lidRight - 7, 0), P(lidRight - 3, lip)],
-      hingeA: P(lidLeft + 3, lip), hingeB: P(lidRight - 3, lip), foldAngle: 90, stage: 4, zOffset: layer, tuck: true },
+      outline: [P(tongueLeft + 3, lip), P(tongueLeft + 7, 0), P(tongueRight - 7, 0), P(tongueRight - 3, lip)],
+      hingeA: P(tongueLeft + 3, lip), hingeB: P(tongueRight - 3, lip), foldAngle: 90, stage: 4, zOffset: layer, tuck: true },
   ]
   for (const [side, a, b] of [['side-left', 3, left - 3], ['side-right', right + 3, sheetWidth - 3]] as const) {
+    // ปีกกาวยาวเกือบเต็มผนังข้าง (ผนังเตี้ยลง t แล้ว จึงสั้นลงตาม)
     for (const [edge, y, sign] of [['back', backBase, 1], ['front', frontBase, -1]] as const) {
       const tabEdge = y - 12 * sign
       panels.push({
@@ -61,7 +69,7 @@ export function generateTaperedLidBox({ W, D, H }: BoxParams, { thickness: t }: 
     dims: [
       { a: P(left, frontTop + 8), b: P(right, frontTop + 8), label: `W ${fmt(width)}` },
       { a: P(-8, backBase), b: P(-8, frontBase), label: `D ${fmt(depth)}` },
-      { a: P(sheetWidth + 8, frontBase), b: P(sheetWidth + 8, frontTop), label: `H ${fmt(height)}` },
+      { a: P(sheetWidth + 8, backTop), b: P(sheetWidth + 8, backBase), label: `H ${fmt(height)}` },
     ],
   }
 }

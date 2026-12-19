@@ -89,6 +89,13 @@ export function hingeInsets(panels: Panel[], depth: number, tol = 1e-3): Map<str
   return out
 }
 
+/** จุดหนึ่งบนเส้นตัดของระนาบ n1·x = c1 กับ n2·x = c2 (n ยาว 1) */
+function planesPoint(n1: THREE.Vector3, c1: number, n2: THREE.Vector3, c2: number): THREE.Vector3 {
+  const k = n1.dot(n2)
+  const den = 1 - k * k
+  return n1.clone().multiplyScalar((c1 - c2 * k) / den).addScaledVector(n2, (c2 - c1 * k) / den)
+}
+
 /**
  * รอยต่อ "วางบนขอบ" ในสภาพพับเสร็จ: ฝา/ลิ้นนอกสุด (A) วางทับปลายผนัง (B) ที่เตี้ยลงเท่าความหนา ขอบ A เสมอผิวนอก B
  * (ฝาเสียบ/0202/mailer/0427 — 18 ธ.ค. 2026) เดิมเป็นรอยต่อชนตรง: มองจากนอกเห็นขอบบนฝา + ขอบล่างฝา/ปลายผนังเป็นเส้นคู่ห่างกัน d
@@ -142,31 +149,40 @@ export function restInsets(panels: Panel[], depth: number, tol = 0.02): Map<stri
       const A = info.get(pa.id)
       if (!A) continue
       for (const eb of B.edges) {
-        // A วางขวางปลาย B: ผิวใน A หันเข้าหาเนื้อ B และปลาย B อยู่บนระนาบผิวใน A (วางบนขอบ, s = d)
-        // หรือบนระนาบผิวนอก A (ปลาย B ทะลุความหนา A ถึงผิวนอก เช่นผนังข้างที่ขอบแผงหลังติดปีกกาว, s = 0)
-        if (A.inN.dot(eb.outN) > -0.999) continue
-        const sa = eb.a.clone().sub(A.o).dot(A.inN)
-        const sb = eb.b.clone().sub(A.o).dot(A.inN)
-        if (Math.abs(sa - sb) > tol) continue
-        const rest = Math.abs(sa - depth) < tol
-        if (!rest && Math.abs(sa) > tol) continue
-        const bOut = B.inN.clone().negate()
+        // A วางขวางปลาย B: ผิวใน A หันเข้าหาเนื้อ B (ผนังเอียงได้ เช่นข้างกล่องชาทรงสอบ) และปลาย B แตะระนาบผิวใน A
+        // (วางบนขอบ) หรือผิวนอก A (ปลาย B ทะลุความหนา A ถึงผิวนอก เช่นผนังข้างที่ขอบแผงหลังติดปีกกาว)
+        if (A.inN.dot(eb.outN) > -0.5) continue
+        const lineDir = A.inN.clone().cross(B.inN)
+        if (lineDir.length() < 0.5 || Math.abs(lineDir.normalize().dot(eb.dir)) < 0.999) continue
+        const ebIn = [eb.a, eb.b].map((v) => v.clone().addScaledVector(B.inN, depth))
+        const sA = (v: THREE.Vector3) => v.clone().sub(A.o).dot(A.inN)
+        const touches = (pts: THREE.Vector3[]) =>
+          pts.every((v) => Math.abs(sA(v) - depth) < tol) || pts.every((v) => Math.abs(sA(v)) < tol)
+        if (!touches([eb.a, eb.b]) && !touches(ebIn)) continue
+        // เส้นมุมนอก = ผิวนอก A ∩ ผิวนอก B, เส้นมุมใน = ผิวใน A ∩ ผิวใน B — ทุกผิวร่น/ยื่นไปจบที่เส้นของตัวเอง → ระนาบรอยต่อผ่านสองเส้นนี้
+        const cA = A.o.dot(A.inN)
+        const cB = B.o.dot(B.inN)
+        const outerPt = planesPoint(A.inN, cA, B.inN, cB)
+        const innerPt = planesPoint(A.inN, cA + depth, B.inN, cB + depth)
+        const bOuter = eb.a.clone().sub(outerPt).dot(eb.outN)
+        const bInner = ebIn[0].clone().sub(innerPt).dot(eb.outN)
         for (const ea of A.edges) {
-          if (Math.abs(ea.dir.dot(eb.dir)) < 0.999 || ea.outN.dot(bOut) < 0.999) continue
-          // ขอบ A อยู่บนระนาบผิวนอก B ตรงเหนือขอบ B ระยะ d
-          const onOuterB = (v: THREE.Vector3) => Math.abs(v.clone().sub(B.o).dot(bOut)) < tol
-          if (!onOuterB(ea.a) || !onOuterB(ea.b)) continue
-          const lift = ea.a.clone().sub(eb.a)
-          if (Math.abs(lift.dot(eb.outN) - (rest ? depth : 0)) > tol) continue
+          if (Math.abs(ea.dir.dot(eb.dir)) < 0.999 || ea.outN.dot(B.inN) > -0.5) continue
+          // ขอบ A ต้องอยู่บนเส้นมุมนอกพอดี (ฝาคลุมถึงผิวนอก B)
+          const aOuter = ea.a.clone().sub(outerPt).dot(ea.outN)
+          if (Math.abs(aOuter) > tol || ea.b.clone().sub(outerPt).cross(lineDir).length() > tol) continue
+          const aInner = ea.a.clone().addScaledVector(A.inN, depth).sub(innerPt).dot(ea.outN)
+          const lim = 1.5 * depth + tol
+          if (Math.abs(bOuter) > lim || Math.abs(bInner) > lim || Math.abs(aInner) > lim) continue
           // ช่วงที่ทับกันตามแนวขอบ — ต้องคลุมขอบ B เกือบทั้งเส้น (ไม่งั้นส่วนที่ยื่นขึ้นโผล่เป็นสันเหนือขอบ) และครึ่งหนึ่งของขอบ A
           const t = (v: THREE.Vector3) => v.clone().sub(eb.a).dot(eb.dir)
           const lo = Math.max(0, Math.min(t(ea.a), t(ea.b)))
           const hi = Math.min(eb.len, Math.max(t(ea.a), t(ea.b)))
           if (hi - lo < 0.9 * eb.len || hi - lo < 0.5 * ea.len) continue
-          // วางบนขอบ: ผิวนอก B ยื่นขึ้น d / ทะลุ: ผิวใน B ร่น d — ทั้งคู่ผิวใน A ร่น d → ชนกันที่ระนาบ 45° เส้นเดียวที่มุมนอก
-          if (rest) set(pb.id, eb.i, -depth, 'outer')
-          else set(pb.id, eb.i, depth, 'inner')
-          set(pa.id, ea.i, depth, 'inner')
+          // วางบนขอบตั้งฉาก: ผิวนอก B ยื่น d, ผิวใน A ร่น d / ทะลุ: ผิวใน B ร่น d, ผิวใน A ร่น d
+          if (Math.abs(bOuter) > tol) set(pb.id, eb.i, bOuter, 'outer')
+          if (Math.abs(bInner) > tol) set(pb.id, eb.i, bInner, 'inner')
+          if (Math.abs(aInner) > tol) set(pa.id, ea.i, aInner, 'inner')
         }
       }
     }

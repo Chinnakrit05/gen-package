@@ -20,11 +20,19 @@ describe('tapered-lid-box', () => {
     const side = corners('side-left')
     const height = template.foldDepth(template.defaults, material)
 
+    const t = material.thickness
+    const lid = corners('lid')
     expect(taperedLidWidth(template.defaults.W)).toBeCloseTo(104)
-    expect(front[3].distanceTo(front[2])).toBeCloseTo(104 + 2 * material.thickness)
-    expect(back[3].distanceTo(side[0])).toBeCloseTo(0)
+    expect(back[3].distanceTo(back[2])).toBeCloseTo(104 + 2 * t)
+    // ผนังหน้า/ข้างเตี้ยลง t มุมบนยังชนกัน; ผนังหลัง (บานพับฝา) สูงเต็ม
     expect(front[3].distanceTo(side[3])).toBeCloseTo(0)
-    for (const corner of corners('lid')) expect(corner.z).toBeCloseTo(height)
+    expect(side[0].z).toBeCloseTo(height - t)
+    expect(front[3].z).toBeCloseTo(height - t)
+    expect(back[3].z).toBeCloseTo(height)
+    // ฝาเต็มปากกล่อง: กว้างเท่าขอบบนผนังหลัง ยาวถึงผิวนอกผนังหน้า เรียบเสมอขอบบน
+    for (const corner of lid) expect(corner.z).toBeCloseTo(height)
+    expect(Math.max(...lid.map(c => c.x)) - Math.min(...lid.map(c => c.x))).toBeCloseTo(104 + 2 * t)
+    expect(Math.min(...lid.map(c => c.y))).toBeCloseTo(front[0].y)
     expect(corners('tongue-lid')[1].y).toBeGreaterThan(front[0].y + material.thickness)
     expect(corners('tongue-lid')[1].z).toBeLessThan(height - 12)
     expect(segments.filter(segment => segment.kind === 'crease')).toHaveLength(10)
