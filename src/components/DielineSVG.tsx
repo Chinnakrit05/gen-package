@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
+import { delHandlePos } from './delHandle'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
 import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeUnderSVG, hasPattern, shapeSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
@@ -2576,16 +2577,19 @@ export const DielineSVG = memo(function DielineSVG({
                     }}
                   >
                     {(() => {
-                      const dx = d.x + w + hpx(DEL_GAP_PX)
-                      const dy = d.y - hpx(DEL_GAP_PX)
+                      // อยู่มุมขวาบน "บนจอ" เสมอ ไม่หมุนตามชิ้น/มุมมอง (ผู้ใช้ขอ 21 ธ.ค. 2026): มุมขวาบนของกรอบตั้งตรงที่ครอบกล่องหลังหมุน
+                      // แล้วแปลงกลับเป็นพิกัดในกลุ่มที่หมุนอยู่ — กากบาทหมุนกลับให้ตั้งตรง
+                      const { x: dx, y: dy } = delHandlePos(d.x, d.y, w, h, d.rot + rot, hpx(DEL_GAP_PX))
                       const r = hpx(DEL_R_PX)
                       const k = r * 0.5
                       return (
                         <>
                           <circle cx={dx} cy={dy} r={hpx(HANDLE_HIT_PX + 1)} fill="transparent" />
                           <circle cx={dx} cy={dy} r={r} fill={HANDLE_FILL} stroke={DEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-                          <line x1={dx - k} y1={dy - k} x2={dx + k} y2={dy + k} stroke={DEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-                          <line x1={dx - k} y1={dy + k} x2={dx + k} y2={dy - k} stroke={DEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                          <g transform={d.rot + rot ? `rotate(${-(d.rot + rot)} ${dx} ${dy})` : undefined}>
+                            <line x1={dx - k} y1={dy - k} x2={dx + k} y2={dy + k} stroke={DEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                            <line x1={dx - k} y1={dy + k} x2={dx + k} y2={dy - k} stroke={DEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                          </g>
                         </>
                       )
                     })()}
