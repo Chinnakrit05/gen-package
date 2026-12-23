@@ -7,6 +7,7 @@ import type { Dieline, DimMark, PaperSurface } from '../core/types'
 import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeUnderSVG, hasPattern, shapeSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
+import type { SheetRect } from '../core/placeInView'
 import { dimTextSize } from '../core/templates/shared'
 import { WATERMARK_ALPHA, watermarkTiles } from '../core/watermark'
 import { useT } from '../i18n'
@@ -532,8 +533,13 @@ function fitInsets(cs: CSSStyleDeclaration) {
   }
 }
 
+/** กด Shift ระหว่างหมุนชิ้นงาน = ล็อกองศาทีละเท่านี้ (ผู้ใช้ขอ 23 ธ.ค. 2026: 45 / 90 / 180) */
+const ROTATE_SNAP = 45
+
 /** แปลงจุดบนจอ (clientX/Y) → พิกัดแผ่นคลี่ มม. (ถอดซูม/เลื่อน/หมุนมุมมองแล้ว) */
 export type SheetPointFn = (clientX: number, clientY: number) => { x: number; y: number } | null
+/** มุมมองของ blueprint ที่ App ใช้วางชิ้นใหม่ — `visible` = ส่วนของแผ่นที่เห็นบนจอ ไม่รวมช่องใต้แถบเครื่องมือ (null = ยังไม่ได้วัดจอ) */
+export type SheetView = { toSheet: SheetPointFn; visible: () => SheetRect | null }
 
 export const DielineSVG = memo(function DielineSVG({
   dieline,
@@ -546,13 +552,14 @@ export const DielineSVG = memo(function DielineSVG({
   selectedIds = [],
   onSelect,
   onSelectOnly,
+  onPress,
   onSelectMany,
   onGroupTransform,
   multiSelect = false,
   multiSelectOn,
   onMultiSelectToggle,
   guideKey,
-  toSheetRef,
+  sheetViewRef,
   darkMarks = false,
   onMove,
   onRotate,
@@ -595,11 +602,12 @@ export const DielineSVG = memo(function DielineSVG({
   fillGrad?: GradientDef | null
   selectedIds?: string[]
   onSelect?: (id: string | null, additive?: boolean) => void
+  onPress?: (id: string, additive: boolean) => void // กดลงบนชิ้นทุกครั้ง แม้ชิ้นที่เลือกอยู่แล้ว (onSelect ไม่ยิง)
   onSelectOnly?: (id: string) => void // เลือกชิ้นเดียวโดยไม่ขยายเป็นทั้งกลุ่ม (ดับเบิลคลิกเข้าไปในกลุ่ม)
   onSelectMany?: (ids: string[], additive: boolean) => void // ลากเมาส์คลุมพื้นที่ว่าง = เลือกทุกชิ้นที่กรอบแตะ
   // ย่อขยาย/หมุนทั้งชุดที่เลือก (≥ 2 ชิ้น) — ค่าเทียบกับตอนเริ่มลากเสมอ; null = ปล่อยมือ
   onGroupTransform?: (op: SelectionTransform | null) => void
-  toSheetRef?: Ref<SheetPointFn> // ให้ App แปลงจุดบนจอ → พิกัดแผ่นคลี่ (วางไฟล์รูปที่ลากมา)
+  sheetViewRef?: Ref<SheetView> // ให้ App แปลงจุดบนจอ → พิกัดแผ่นคลี่ (วางไฟล์รูปที่ลากมา) และรู้ส่วนที่เห็นบนจอ (วางชิ้นที่เพิ่งเพิ่ม)
   guideKey?: string // จำเส้นไกด์ที่ลากเองในเบราว์เซอร์ต่อชิ้นงาน (id งาน) — ไม่ใส่ = ไม่จำ
   // โหมดมืด (V2): พื้น canvas เข้ม → เส้น/ตัวเลขของแบบ (ไม่ใช่ลาย) กลับความสว่างเป็นตรงข้าม คงเฉดสีเดิม
   darkMarks?: boolean
@@ -839,7 +847,7 @@ export const DielineSVG = memo(function DielineSVG({
     return { x: cx + Math.cos(r) * dx - Math.sin(r) * dy, y: cy + Math.sin(r) * dx + Math.cos(r) * dy }
   }
 
-  useImperativeHandle(toSheetRef, () => toSheet)
+  useImperativeHandle(sheetViewRef, () => ({ toSheet, visible: () => (svgPx.w > 0 && svgPx.h > 0 ? visRect : null) }))
 
   const capture = (e: React.PointerEvent) => {
     try {
@@ -937,6 +945,7 @@ export const DielineSVG = memo(function DielineSVG({
       !multiSelect && d.type === 'text' && selectedIds.length === 1 && selectedIds[0] === d.id ? d.id : null
     if (editing && editing !== d.id) setEditing(null)
     const additive = e.shiftKey || e.ctrlKey || e.metaKey || multiSelect
+    onPress?.(d.id, additive)
     if (additive) {
       onSelect?.(d.id, true) // Shift/Ctrl คลิก = สลับเข้า/ออกชุดเลือก (ไม่เริ่มลาก)
       e.preventDefault()
@@ -1515,7 +1524,7 @@ export const DielineSVG = memo(function DielineSVG({
     }
     if (g.mode === 'grot') {
       let deg = ((Math.atan2(p.y - g.cy, p.x - g.cx) - g.a0) * 180) / Math.PI
-      if (e.shiftKey) deg = Math.round(deg / 15) * 15 // Shift = ทีละ 15°
+      if (e.shiftKey) deg = Math.round(deg / ROTATE_SNAP) * ROTATE_SNAP // Shift = ล็อกทีละ 45°
       onGroupTransform?.({ kind: 'rotate', deg: Math.round(deg), cx: g.cx, cy: g.cy })
       return
     }
@@ -1662,7 +1671,8 @@ export const DielineSVG = memo(function DielineSVG({
     } else {
       const c = elCenter(d)
       // handle อยู่เหนือกล่อง → ชี้ขึ้น = 0 องศา จึงบวก 90
-      const deg = (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI + 90
+      let deg = (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI + 90
+      if (e.shiftKey) deg = Math.round(deg / ROTATE_SNAP) * ROTATE_SNAP // Shift = ล็อกที่ 0/45/90/135/180…
       onRotate?.(d.id, Math.round(deg))
     }
   }

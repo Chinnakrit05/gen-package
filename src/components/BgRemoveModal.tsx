@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { isLetterKey } from '../core/hotkey'
 import { useT } from '../i18n'
 import {
   BG_TOL_DEFAULT,
@@ -144,7 +145,7 @@ export function BgRemoveModal({ src, onApply, onClose }: BgRemoveModalProps) {
         e.stopPropagation()
         e.preventDefault()
         onCloseRef.current()
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+      } else if ((e.ctrlKey || e.metaKey) && isLetterKey(e, 'z')) {
         // Ctrl+Z ในหน้าต่างนี้ = ย้อนขั้นลบพื้น ไม่ย้อนงานทั้งชิ้น
         e.stopPropagation()
         e.preventDefault()

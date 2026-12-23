@@ -164,6 +164,8 @@ import { freshProjectFor, type NewWorkTarget } from './core/newWork'
 import { SwitchGuardModal } from './components/SwitchGuardModal'
 import { BgRemoveModal } from './components/BgRemoveModal'
 import { FileDropZone } from './components/FileDropZone'
+import { isLetterKey } from './core/hotkey'
+import { placeInView } from './core/placeInView'
 import { DROP_MAX_FILES, isSvgFile, pickImageFiles, placeDropped } from './core/fileDrop'
 import { LegacyArtworkMatchDialog } from './components/LegacyArtworkMatchDialog'
 import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type VesselShape } from './core/vessel'
@@ -243,7 +245,7 @@ const VesselViewer3D = lazy(() =>
 const PouchViewer3D = lazy(() =>
   import('./components/PouchViewer3D').then((m) => ({ default: m.PouchViewer3D })),
 )
-import { DielineSVG, type SheetPointFn } from './components/DielineSVG'
+import { DielineSVG, type SheetView } from './components/DielineSVG'
 import type { Dim3D } from './components/DimBadge3D'
 import type { LightMode } from './components/SceneLighting'
 import { useSoftProof } from './components/useSoftProof'
@@ -3834,6 +3836,17 @@ export default function App({
     if (grp.length) setGroups((g) => (g.props ? g : { ...g, props: true }))
     setSelectedIds((cur) => (additive ? [...new Set([...cur, ...grp])] : grp))
   }
+  // V2 แผง "เติมสีพื้นหลัง" เปิดอยู่แล้วคลิกชิ้นบนแบบ → แผงของชิ้นนั้นเอง (ผู้ใช้ขอ 23 ธ.ค. 2026): ข้อความ/รูปทรง/เส้น = แผงสี, รูป = แผงรูป,
+  // ที่เหลือ (ตารางโภชนาการ/หลายชิ้น) = แถบตกแต่ง — ตั้งแค่เครื่องมือ ไม่เปิดแผงที่ผู้ใช้ซ่อนไว้และไม่ปิด Copilot
+  const leaveBackgroundPanel = (ids: string[], additive: boolean) => {
+    if (!isV2 || v2Tool !== 'background' || !ids.length) return
+    const next = new Set([...(additive ? selectedIds : []), ...expandGroups(decos, ids)])
+    const only = next.size === 1 ? decos.find((d) => next.has(d.id)) : undefined
+    if (only?.type === 'text' || only?.type === 'shape' || only?.type === 'path') {
+      setV2ColorTarget('fill')
+      setV2Tool('color')
+    } else setV2Tool(only?.type === 'image' ? 'images' : 'elements')
+  }
   const isSelected = (id: string) => selectedIds.includes(id)
   const currentAi = histIdx >= 0 ? history[histIdx]?.ai : undefined
 
@@ -3929,6 +3942,9 @@ export default function App({
     }
   }
 
+  // ชิ้นที่กดเพิ่ม → กึ่งกลางส่วนของแบบที่เห็นบนจอ (ผู้ใช้ขอ 23 ธ.ค. 2026; เห็นทั้งแผ่นอยู่ = กลางหน้าโชว์ตามเดิม)
+  const sheetViewRef = useRef<SheetView | null>(null)
+  const inView = <T extends Deco>(els: T[]): T[] => (dieline ? placeInView(dieline, els, sheetViewRef.current?.visible() ?? null) : els)
   const addImage = async (file: File | undefined) => {
     if (!file || !dieline) return
     if (cloud && !cloud.online) {
@@ -3941,7 +3957,7 @@ export default function App({
     }
     try {
       const { src, aspect } = await loadImageFile(file)
-      const el = makeImageEl(dieline, src, aspect)
+      const [el] = inView([makeImageEl(dieline, src, aspect)])
       setDecos((ds) => [...ds, el])
       setSelectedIds([el.id])
     } catch {
@@ -3951,7 +3967,6 @@ export default function App({
 
   // ลากไฟล์รูปจากเครื่องมาวาง (FileDropZone; ผู้ใช้ขอ 23 ธ.ค. 2026) — หลายรูปพร้อมกันได้ วางลงงานก้าวเดียว (undo ครั้งเดียว)
   const [dropBusy, setDropBusy] = useState(false)
-  const toSheetRef = useRef<SheetPointFn | null>(null)
   const dropProjectRef = useRef(activeId)
   dropProjectRef.current = activeId
   const dropImages = async (files: File[], at: { clientX: number; clientY: number } | null) => {
@@ -3960,7 +3975,7 @@ export default function App({
       window.alert(t('ต้องออนไลน์ก่อนเพิ่มรูปใหม่ งานแก้ไขอื่นยังเก็บเป็น draft ได้', 'Go online to add new images. Other edits are still kept as a draft.'))
       return
     }
-    const point = at ? toSheetRef.current?.(at.clientX, at.clientY) ?? null : null // อ่านก่อน await — ซูม/เลื่อนระหว่างโหลดได้
+    const point = at ? sheetViewRef.current?.toSheet(at.clientX, at.clientY) ?? null : null // อ่านก่อน await — ซูม/เลื่อนระหว่างโหลดได้
     const { images, rejected, extra } = pickImageFiles(files)
     const svgs = cloud ? images.filter(isSvgFile) : []
     const failed: string[] = []
@@ -3981,7 +3996,8 @@ export default function App({
     }
     if (dropProjectRef.current !== project) return // สลับงานระหว่างโหลด — ไม่วางลงงานอื่น
     if (made.length) {
-      const placed = placeDropped(dieline, made, point)
+      const dropped = placeDropped(dieline, made, point)
+      const placed = point ? dropped : inView(dropped)
       setDecos((ds) => [...ds, ...placed])
       setSelectedIds(placed.map((d) => d.id))
       // วางตอนอยู่แท็บโมเดล/ส่งออก → พาไปหน้าตกแต่งให้เห็นรูปที่เพิ่งวาง
@@ -4000,7 +4016,7 @@ export default function App({
 
   const addText = () => {
     if (!dieline) return
-    const el = makeTextEl(dieline, t('ข้อความ', 'Text'))
+    const [el] = inView([makeTextEl(dieline, t('ข้อความ', 'Text'))])
     setDecos((ds) => [...ds, el])
     setSelectedIds([el.id])
   }
@@ -4016,7 +4032,7 @@ export default function App({
       const src = cloud
         ? await rasterizeTrustedPreset(p.id, presetColor, p.aspect)
         : presetDataUrl(p.svg(presetColor))
-      const el = { ...makeImageEl(dieline, src, p.aspect), preset: p.id, presetColor }
+      const [el] = inView([{ ...makeImageEl(dieline, src, p.aspect), preset: p.id, presetColor }])
       setDecos((ds) => [...ds, el])
       setSelectedIds([el.id])
     } catch (error) {
@@ -4080,7 +4096,7 @@ export default function App({
     if (!dieline) return
     const made = makeShapeEl(dieline, shape)
     const base = shape === 'polygon' && opts?.sides ? { ...made, sides: opts.sides, ...(opts.flat ? { flat: true } : {}) } : made
-    const el = isV2 ? { ...base, ...(shape === 'line' ? { stroke: '#00a896' } : { fill: '#00a896' }) } : base
+    const [el] = inView([isV2 ? { ...base, ...(shape === 'line' ? { stroke: '#00a896' } : { fill: '#00a896' }) } : base])
     setDecos((ds) => [...ds, el])
     setSelectedIds([el.id])
   }
@@ -4132,7 +4148,7 @@ export default function App({
 
   const addNutrition = () => {
     if (!dieline) return
-    const el = makeNutritionEl(dieline)
+    const [el] = inView([makeNutritionEl(dieline)])
     setDecos((ds) => [...ds, el])
     setSelectedIds([el.id])
   }
@@ -4387,7 +4403,7 @@ export default function App({
     )
 
   // คีย์ลัด: Ctrl+Z/Ctrl+Shift+Z undo/redo, Delete ลบ, Esc เลิกเลือก, ลูกศรเลื่อน, Ctrl+D สำเนา
-  // ข้ามเมื่อกำลังพิมพ์ในช่อง input/textarea (ไม่แย่งคีย์)
+  // ข้ามเมื่อกำลังพิมพ์ในช่อง input/textarea (ไม่แย่งคีย์); ตัวอักษรเทียบผ่าน isLetterKey — แป้นไทยใช้ได้ทุกคีย์
   useEffect(() => {
     if (readOnly || showingLegacyArtworkPreview) return
     const onKey = (e: KeyboardEvent) => {
@@ -4398,40 +4414,40 @@ export default function App({
       // (ผู้ใช้แจ้ง Ctrl+Z ในช่องชื่อชิ้นงานหน้าส่งออกไม่ทำงาน 11 ธ.ค. 2026); แถบเลื่อน/checkbox ยังใช้ undo ของงาน
       const textEntry = !!t && (t.tagName === 'TEXTAREA' || t.isContentEditable
         || (t.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes((t as HTMLInputElement).type)))
-      if (mod && textEntry && ['z', 'Z', 'y', 'Y'].includes(e.key)) return
-      if (mod && (e.key === 'z' || e.key === 'Z')) {
+      if (mod && textEntry && (isLetterKey(e, 'z') || isLetterKey(e, 'y'))) return
+      if (mod && isLetterKey(e, 'z')) {
         e.preventDefault()
         e.shiftKey ? redo() : undo()
         return
       }
-      if (mod && (e.key === 'y' || e.key === 'Y')) {
+      if (mod && isLetterKey(e, 'y')) {
         e.preventDefault()
         redo()
         return
       }
       if (typing) return
       if (bgRemoveId) return // หน้าต่างลบพื้นหลังเปิดอยู่ — ไม่ให้คีย์ลบ/ลูกศร/สำเนาไปโดนชิ้นงานข้างหลัง
-      if (mod && (e.key === 'd' || e.key === 'D')) {
+      if (mod && isLetterKey(e, 'd')) {
         e.preventDefault()
         duplicateSelected()
-      } else if (mod && (e.key === 'g' || e.key === 'G')) {
+      } else if (mod && isLetterKey(e, 'g')) {
         e.preventDefault()
         e.shiftKey ? ungroupSelected() : groupSelected() // Ctrl+G = จัดกลุ่ม, Ctrl+Shift+G = แยกกลุ่ม
-      } else if (e.code === 'KeyP' && !mod && !e.altKey && !e.shiftKey) {
-        // P = เข้า/ออกโหมดปากกา (ไม่มีปุ่มบนจอ — ผู้ใช้ขอ 8 ธ.ค. 2026); e.code จึงได้ทั้งแป้นไทย (ย) ด้วย
+      } else if (isLetterKey(e, 'p') && !mod && !e.altKey && !e.shiftKey) {
+        // P = เข้า/ออกโหมดปากกา (ไม่มีปุ่มบนจอ — ผู้ใช้ขอ 8 ธ.ค. 2026)
         // ใช้ได้เฉพาะตอน blueprint อยู่บนจอ (ไม่ใช่แท็บออกแบบ 3D) และ AI ไม่ได้กำลังทำงาน
         if (sideTab === 'design' || aiBusy) return
         e.preventDefault()
         if (penMode) setPenMode(false)
         else { setMultiMode(false); startPen() }
-      } else if (e.code === 'KeyI' && !mod && !e.altKey && !e.shiftKey) {
-        // I = ลบพื้นหลังของรูปที่เลือก (V2 ยังไม่มีปุ่มบนจอ; V1 มีปุ่มบนแถบแก้รูปด้วย) — e.code ได้ทั้งแป้นไทย
+      } else if (isLetterKey(e, 'i') && !mod && !e.altKey && !e.shiftKey) {
+        // I = ลบพื้นหลังของรูปที่เลือก (V2 ยังไม่มีปุ่มบนจอ; V1 มีปุ่มบนแถบแก้รูปด้วย)
         const target = selected
         if (!bgRemovable(target) || aiBusy || projectBusy || !canEditImages) return
         e.preventDefault()
         setPenMode(false)
         setBgRemoveId(target.id)
-      } else if (e.code === 'KeyV' && !mod && !e.altKey && !e.shiftKey && penMode) {
+      } else if (isLetterKey(e, 'v') && !mod && !e.altKey && !e.shiftKey && penMode) {
         // V = กลับเครื่องมือเลือก (แบบ Figma/Illustrator) — ออกจากโหมดปากกา เก็บเส้นที่วาดไว้
         e.preventDefault()
         setPenMode(false)
@@ -4516,7 +4532,7 @@ export default function App({
       const text = plain.replace(/\r\n?/g, '\n').trim()
       if (text) {
         e.preventDefault()
-        const el = withTextW(makeTextEl(dieline, text.slice(0, 2000)))
+        const [el] = inView([withTextW(makeTextEl(dieline, text.slice(0, 2000)))])
         editDecos((ds) => [...ds, el])
         setSelectedIds([el.id])
       }
@@ -5823,13 +5839,13 @@ export default function App({
           )}
           {isV2 && !readOnly && sideTab === 'artwork' && <>
             {v2Tool === 'elements' && <ElementLibrary disabled={aiBusy || projectBusy} onShape={addShape} onNutrition={addNutrition}
-              onTable={(cols, rows) => { if (!dieline) return; const els = makeTableGroup(dieline, cols, rows, { head: (i) => t(`หัวข้อ ${i}`, `Header ${i}`), cell: t('ข้อความ', 'Text') }); setDecos((ds) => [...ds, ...els]); setSelectedIds(els.map((e) => e.id)) }} onNext={() => chooseV2Tool('export')}
+              onTable={(cols, rows) => { if (!dieline) return; const els = inView(makeTableGroup(dieline, cols, rows, { head: (i) => t(`หัวข้อ ${i}`, `Header ${i}`), cell: t('ข้อความ', 'Text') })); setDecos((ds) => [...ds, ...els]); setSelectedIds(els.map((e) => e.id)) }} onNext={() => chooseV2Tool('export')}
               backgroundColor={fillColor} backgroundGrad={fillGrad} onBackground={() => openV2Color('background')}
-              onFreeShape={kind => { const deco = makeLibraryShape(dieline, kind); if (deco) { setDecos(ds => [...ds, deco]); setSelectedIds([deco.id]) } }} />}
+              onFreeShape={kind => { const made = makeLibraryShape(dieline, kind); if (made) { const [deco] = inView([made]); setDecos(ds => [...ds, deco]); setSelectedIds([deco.id]) } }} />}
             {v2Tool === 'text' && <div className="v2-insertion-panel">
               <h2>{t('ตัวอักษร', 'Text')}</h2><p className="hint">{t('เพิ่มข้อความ แล้วคลิกบนแบบเพื่อพิมพ์', 'Add text, then click it on the canvas to edit.')}</p>
               <button type="button" className="v2-add-text" disabled={aiBusy || projectBusy} onClick={addText}>{t('+ เพิ่มข้อความ', '+ Add text')}</button>
-              {FONTS.map(f => <button type="button" className="v2-font-sample" key={f.id} disabled={aiBusy || projectBusy} style={{ fontFamily: f.css }} onClick={() => { const el = withTextW({ ...makeTextEl(dieline, t('ข้อความของคุณ', 'Your text')), font: f.id }); setDecos(ds => [...ds, el]); setSelectedIds([el.id]) }}>{f.nameTh}<span style={{ fontFamily: f.css }}>{t('สร้างสรรค์ในแบบคุณ', 'Make it yours')}</span></button>)}
+              {FONTS.map(f => <button type="button" className="v2-font-sample" key={f.id} disabled={aiBusy || projectBusy} style={{ fontFamily: f.css }} onClick={() => { const [el] = inView([withTextW({ ...makeTextEl(dieline, t('ข้อความของคุณ', 'Your text')), font: f.id })]); setDecos(ds => [...ds, el]); setSelectedIds([el.id]) }}>{f.nameTh}<span style={{ fontFamily: f.css }}>{t('สร้างสรรค์ในแบบคุณ', 'Make it yours')}</span></button>)}
             </div>}
             {v2Tool === 'images' && <div className="v2-insertion-panel">
               <h2>{t('เพิ่มรูป', 'Images')}</h2><label className="v2-upload"><img src={studioAssets.imgIconButton4} alt="" /><strong>{t('อัปโหลดรูปภาพ', 'Upload an image')}</strong><span>{t('หรือลากไฟล์มาวางบนแบบได้เลย', 'or drop files onto the design')}</span><span>{cloud ? 'PNG, JPG' : 'PNG, JPG, SVG'}</span><input type="file" aria-label={t('อัปโหลดรูปภาพ', 'Upload an image')} accept={cloud ? 'image/png,image/jpeg' : 'image/*,.svg'} disabled={aiBusy || projectBusy || (cloud !== undefined && !cloud.online)} onChange={e => { void addImage(e.target.files?.[0]); e.target.value = '' }} /></label>
@@ -8850,7 +8866,7 @@ export default function App({
               <DielineSVG
                 studio={isV2}
                 guideKey={activeId}
-                toSheetRef={toSheetRef}
+                sheetViewRef={sheetViewRef}
                 darkMarks={isV2 && dark}
                 dieline={shownDieline}
                 showDims={showDims}
@@ -8864,7 +8880,8 @@ export default function App({
                   selectedIds,
                   onSelect: selectDeco,
                   onSelectOnly: (id: string) => setSelectedIds([id]),
-                  onSelectMany: selectMany,
+                  onSelectMany: (ids: string[], additive: boolean) => { leaveBackgroundPanel(ids, additive); selectMany(ids, additive) },
+                  onPress: (id: string, additive: boolean) => leaveBackgroundPanel([id], additive),
                   onGroupTransform: transformGroupSel,
                   multiSelect: multiMode === 'pick',
                   multiSelectOn: !!multiMode,
