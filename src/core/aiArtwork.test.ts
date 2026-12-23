@@ -4,14 +4,17 @@ import {
   ARTWORK_SCHEMA,
   checkArtworkPlan,
   compileArtworkPlan,
+  fitText,
   labelFrontZone,
   estimateTextWidth,
+  measureArtworkText,
   FRONT_GAP_MM,
   panelBoxes,
   parseArtworkPlan,
   sanitizeSvg,
+  textBlockSize,
 } from './aiArtwork'
-import { parseDecos, svgArtworkLayer } from './artwork'
+import { parseDecos, svgArtworkLayer, textAnchorX, withTextW } from './artwork'
 import { hexLabelAnchorPanels, hexLabelFrontZone, pouchAnchorPanels } from './artworkResize'
 import { getMaterial } from './materials'
 import { generatePouch } from './pouch'
@@ -138,6 +141,52 @@ describe('sanitizeSvg', () => {
     expect(sanitizeSvg('<div>x</div>')).toBeNull()
     expect(sanitizeSvg('<svg viewBox="0 0 10 10"><defs></defs></svg>')).toBeNull()
     expect(sanitizeSvg('<svg viewBox="0 0 10 10"><rect width="1" height="1"></svg>')).toBeNull() // ปิดแท็กไม่ครบ
+  })
+})
+
+describe('Copilot letter spacing', () => {
+  it.each([estimateTextWidth, measureArtworkText])('only adds tracking between graphemes, including spaces (%s)', measure => {
+    const width = (text: string, ls: number) => textBlockSize({ text, size: 5, ls }, measure).w
+    expect(width('ที่นี่', 20) - width('ที่นี่', 0)).toBeCloseTo(1)
+    expect(width('A B', 20) - width('A B', 0)).toBeCloseTo(2)
+    expect(width('A B', -10) - width('A B', 0)).toBeCloseTo(-1)
+    expect(width('A', 60)).toBe(width('A', 0))
+    expect(width('', -10)).toBeGreaterThanOrEqual(1)
+    expect(width('AA\nBBB', 20)).toBe(width('BBB', 20))
+  })
+
+  it('keeps the measured centre of each MUNA panel after the editor remeasures its lines', () => {
+    const boxes = panelBoxes(tuckEnd())
+    const cases = [
+      { panel: 'front', text: 'JASMINE SOAP', ls: 60, size: 3, weight: 400 },
+      { panel: 'side-left', text: 'NIGHT\nJASMINE', ls: 8, size: 6, weight: 700 },
+    ]
+    for (const sample of cases) {
+      const box = boxes.find(b => b.id === sample.panel)!
+      const p = parseArtworkPlan(plan([{
+        type: 'text', anchor: 'center', font: 'kanit', color: '#ffffff', x: box.w / 2, y: 20, ...sample,
+      }]))
+      if (!p.ok) throw new Error('parse')
+      const { decos: [d] } = compileArtworkPlan(p.plan, boxes, { measure: measureArtworkText, anchorPanels: true })
+      if (d.type !== 'text') throw new Error('expected text')
+      expect(d.text).toBe(sample.text)
+      expect(d.w).toBeCloseTo(withTextW(d).w, 8)
+      expect(textAnchorX(withTextW(d))).toBeCloseTo(box.x0 + box.w / 2, 8)
+      expect(d.panelAnchor?.u).toBeCloseTo(0.5, 8)
+    }
+  })
+
+  it('uses the same spacing at the wrap threshold and after shrinking', () => {
+    const e = { text: 'AB CD', size: 5, ls: 40 }
+    for (const measure of [estimateTextWidth, measureArtworkText]) {
+      const width = textBlockSize(e, measure).w
+      expect(fitText(e, width, 20, measure).text).toBe('AB CD')
+      expect(fitText(e, width - 0.1, 20, measure).text).toBe('AB\nCD')
+      const small = fitText(e, width - 0.1, 6, measure)
+      expect(small.size).toBeLessThan(e.size)
+      expect(small.text).toBe(e.text)
+      expect(small.w).toBeCloseTo(textBlockSize({ ...e, size: small.size }, measure).w)
+    }
   })
 })
 

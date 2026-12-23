@@ -9,7 +9,7 @@
 // โมดูลนี้ pure (ไม่แตะ DOM) ใช้ได้ทั้ง server (ตรวจ/ประมาณความกว้าง) และ client (วัดด้วย canvas จริง)
 import type { Dieline } from './types'
 import type { Deco, FillImage, GradientDef, ImageEl, NutriRow, PathAnchor, ShapeEl, ShapeKind, TextEl } from './artwork'
-import { FONTS, FRAMES, hasCorners, isFrameId, parseStrokeDash, SHAPE_RADIUS_MAX, shapeRadiusMax } from './artwork'
+import { FONTS, FRAMES, graphemes, hasCorners, isFrameId, parseStrokeDash, SHAPE_RADIUS_MAX, shapeRadiusMax, textLineWidth, textSpacing } from './artwork'
 import { captureArtworkPanelAnchor, type ArtworkAnchorPanel } from './artworkResize'
 import { FINISHES, type FinishKind } from './finish'
 import { IMAGE_ADJUST_KEYS, IMAGE_TONE_CHOICES, parseImageAdjust, parseImageBorder, parseImageTone } from './imageStyle'
@@ -593,11 +593,15 @@ export function describeArtIssues(issues: ArtIssue[]): string {
 
 // ---------- ประมาณ/วัดขนาดข้อความ ----------
 
-export type MeasureText = (text: string, size: number, font?: string, weight?: number) => number
+// Measure a complete line, including tracking. The editor keeps kerning at zero
+// tracking and measures raw grapheme advances (including narrow spaces) otherwise.
+export type MeasureText = (text: string, size: number, font?: string, weight?: number, ls?: number) => number
+export const measureArtworkText: MeasureText = (text, size, font, weight, ls) =>
+  textLineWidth({ size, font, weight, ls }, text)
 
 const THAI_MARK = /[ัิ-ฺ็-๎]/
 // ประมาณความกว้างบรรทัดเมื่อไม่มี canvas (server): ไทยฐาน ~0.58em, ละติน ~0.55em, ช่องว่าง 0.3em, สระบน/วรรณยุกต์ 0
-export function estimateTextWidth(text: string, size: number, _font?: string, weight?: number): number {
+export function estimateTextWidth(text: string, size: number, _font?: string, weight?: number, ls?: number): number {
   let w = 0
   for (const ch of text) {
     if (ch === ' ') w += 0.3
@@ -608,13 +612,13 @@ export function estimateTextWidth(text: string, size: number, _font?: string, we
     else if (/[.,:;'!|]/.test(ch)) w += 0.28
     else w += 0.55
   }
-  return Math.max(1, w * size * (weight === 700 ? 1.06 : 1))
+  const gaps = ls ? Math.max(0, graphemes(text).length - 1) : 0
+  return Math.max(1, w * size * (weight === 700 ? 1.06 : 1) + gaps * textSpacing({ size, ls }))
 }
 
 export function textBlockSize(e: Pick<ArtText, 'text' | 'size' | 'font' | 'weight' | 'lh' | 'ls'>, measure: MeasureText): { w: number; h: number } {
   const lines = e.text.split('\n')
-  const ls = e.ls ? 1 + e.ls / 100 : 1
-  const w = Math.max(...lines.map((ln) => measure(ln, e.size, e.font, e.weight) * ls))
+  const w = Math.max(...lines.map((ln) => measure(ln, e.size, e.font, e.weight, e.ls)))
   return { w, h: lines.length * e.size * (e.lh ?? 1.25) }
 }
 
@@ -658,10 +662,9 @@ export function fitText(
   maxH: number,
   measure: MeasureText,
 ): { text: string; size: number; w: number; h: number } {
-  const ls = e.ls ? 1 + e.ls / 100 : 1
   let size = Math.max(ART_MIN_TEXT_MM, e.size)
   for (;;) {
-    const line = (ln: string) => measure(ln, size, e.font, e.weight) * ls
+    const line = (ln: string) => measure(ln, size, e.font, e.weight, e.ls)
     const text = wrapText(e.text, maxW, line)
     const dim = textBlockSize({ ...e, text, size }, measure)
     if ((dim.w <= maxW + 1e-6 && dim.h <= maxH + 1e-6) || size <= ART_MIN_TEXT_MM) return { text, size, ...dim }
@@ -737,7 +740,7 @@ function planSpan(o: ArtElement, maxW: number, measure: MeasureText): [number, n
 }
 
 export interface CompileArtworkOptions {
-  measure?: MeasureText // client ส่ง measureText จริง (canvas); ไม่ส่ง = ประมาณ
+  measure?: MeasureText // client ส่ง measureArtworkText (canvas); ไม่ส่ง = ประมาณ
   assets?: Record<string, ArtAsset> // asset id → รูปที่ผู้ใช้อัปโหลด
   idPrefix?: string
   safe?: number

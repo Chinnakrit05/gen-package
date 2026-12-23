@@ -275,8 +275,9 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
   อ่านฝาจากขอบด้านหน้า สลับกว้างสูงเมื่อหมุน 90° และแปลงกรอบรูเจาะ/งานเดิมไปมุมเดียวกันก่อนส่งให้ AI
   ตรวจการวางในมุมอ่านตรงทั้ง client และ server แล้ว client หมุนทั้งตำแหน่งและมุมของชิ้นใหม่กลับลงแผ่นคลี่ก่อนแปลงภาพและบันทึกจุดยึด
   ทุกชิ้นอ้าง `panel` id + x,y มม. จากมุมซ้ายบนของกรอบแผง (`panelBoxes(dieline)` + บทบาทจาก `panelRole(id)` เดาจาก convention ชื่อแผง:
-  glue = ห้ามพิมพ์); `compileArtworkPlan(plan, panels, { measure, assets })` แปลงเป็น Deco จริง: วัดความกว้างข้อความ (client ส่ง `measureText`
-  จริง, server ใช้ `estimateTextWidth`), ตัดบรรทัดที่ขอบคำด้วย `Intl.Segmenter` แล้วค่อยลดขนาด (`fitText`, ไม่ต่ำกว่า `ART_MIN_TEXT_MM` 2.5),
+  glue = ห้ามพิมพ์) และ `compileArtworkPlan(plan, panels, { measure, assets })` แปลงเป็น Deco จริง
+  client ส่ง `measureArtworkText` ใช้ `textLineWidth` เช่นเดียวกับ Editor ส่วน server ใช้ `estimateTextWidth`
+  ทั้งคู่คิดช่องไฟ `ls` ระหว่างกลุ่มอักษรของแต่ละบรรทัดก่อนคำนวณจุดยึด ตัดบรรทัดที่ขอบคำด้วย `Intl.Segmenter` แล้วค่อยลดขนาด (`fitText`, ไม่ต่ำกว่า `ART_MIN_TEXT_MM` 2.5),
   ดันเข้ากรอบ/ย่อชิ้นที่ล้นแผง (เว้นขอบ `ART_SAFE_MM` 3 ยกเว้น shape/path ชนขอบได้), ตัดชิ้นบนปีกกาว, ตัด `curve` ออกจากข้อความไทย
 - ภาชนะทรงกระบอกอ่านตรงได้แค่ ~1/3 รอบ (±60°): `labelFrontZone(panels, W)` (ฉลากพันรอบ = กึ่งกลางเส้นรอบวง เพราะ UV เริ่มกลางหลัง,
   ฉลากแผ่นหน้า = กึ่งกลางแผ่น) — CopilotDrawer ส่งเป็น `front` ไปกับคำขอ (server เขียนช่วง/ความกว้างลง prompt; ค่าผิดถูกเมิน) และให้ compile:

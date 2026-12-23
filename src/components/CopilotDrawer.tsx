@@ -7,11 +7,11 @@ import { ArrowUp, Camera, ChevronLeft, ChevronRight, History, Image as ImageIcon
 import { AI_MODEL_CHOICES, aiModelLabel, type AiModelChoice, type AiUsageReport } from '../../shared/contracts/aiModels'
 import { requestArtworkPlan, requestBoxSpec, type AiBoxSpec, type ArtworkImageInput, type ArtworkRequestInput, type CurrentSpec } from '../core/ai'
 import { approxThb, formatUsd, modelPriceLabel, usageRows } from '../core/aiUsage'
-import { compileArtworkPlan, labelFrontZone, parseArtworkPlan, type ArtAsset, type ArtIssue } from '../core/aiArtwork'
+import { compileArtworkPlan, labelFrontZone, measureArtworkText, parseArtworkPlan, type ArtAsset, type ArtIssue } from '../core/aiArtwork'
 import { artworkContext, type ArtworkPouch } from '../core/artworkContext'
 import { artworkOrientation } from '../core/artworkOrientation'
 import { reviewArtwork } from '../core/artworkReview'
-import { loadImageFile, loadTextFont, measureText, type Deco, type FillImage } from '../core/artwork'
+import { loadImageFile, loadTextFont, type Deco, type FillImage } from '../core/artwork'
 import { hexLabelFrontZone, type ArtworkAnchorPanel } from '../core/artworkResize'
 import type { Dieline } from '../core/types'
 import { useT } from '../i18n'
@@ -341,7 +341,7 @@ export function CopilotDrawer({
     await Promise.all(parsed.plan.elements.filter((el) => el.type === 'text').map((el) => loadTextFont(el.font, el.weight ?? 400, el.text)))
     const plan = append ? { ...parsed.plan, fillColor: null, background: null } : parsed.plan
     const options = {
-      measure: measureText,
+      measure: measureArtworkText,
       regions: context.regions,
       assets,
       front,

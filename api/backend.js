@@ -62035,7 +62035,7 @@ function describeArtIssues(issues) {
   return issues.map((i) => `- [${i.severity}] ${i.message}`).join("\n");
 }
 var THAI_MARK = /[ัิ-ฺ็-๎]/;
-function estimateTextWidth(text, size, _font, weight) {
+function estimateTextWidth(text, size, _font, weight, ls) {
   let w = 0;
   for (const ch of text) {
     if (ch === " ") w += 0.3;
@@ -62046,12 +62046,12 @@ function estimateTextWidth(text, size, _font, weight) {
     else if (/[.,:;'!|]/.test(ch)) w += 0.28;
     else w += 0.55;
   }
-  return Math.max(1, w * size * (weight === 700 ? 1.06 : 1));
+  const gaps = ls ? Math.max(0, graphemes(text).length - 1) : 0;
+  return Math.max(1, w * size * (weight === 700 ? 1.06 : 1) + gaps * textSpacing({ size, ls }));
 }
 function textBlockSize(e, measure) {
   const lines = e.text.split("\n");
-  const ls = e.ls ? 1 + e.ls / 100 : 1;
-  const w = Math.max(...lines.map((ln) => measure(ln, e.size, e.font, e.weight) * ls));
+  const w = Math.max(...lines.map((ln) => measure(ln, e.size, e.font, e.weight, e.ls)));
   return { w, h: lines.length * e.size * (e.lh ?? 1.25) };
 }
 var segmenter2;
@@ -62083,10 +62083,9 @@ function wrapText(text, maxW, measureLine) {
   return out.join("\n");
 }
 function fitText(e, maxW, maxH, measure) {
-  const ls = e.ls ? 1 + e.ls / 100 : 1;
   let size = Math.max(ART_MIN_TEXT_MM, e.size);
   for (; ; ) {
-    const line = (ln) => measure(ln, size, e.font, e.weight) * ls;
+    const line = (ln) => measure(ln, size, e.font, e.weight, e.ls);
     const text = wrapText(e.text, maxW, line);
     const dim = textBlockSize({ ...e, text, size }, measure);
     if (dim.w <= maxW + 1e-6 && dim.h <= maxH + 1e-6 || size <= ART_MIN_TEXT_MM) return { text, size, ...dim };
