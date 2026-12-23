@@ -49,6 +49,7 @@ import { getMaterial } from './materials'
 import { dielinePDFBytes } from './pdf'
 import { dimTextSize } from './templates/shared'
 import { computeGuides } from './guides'
+import { pathToPolylines } from './dxf'
 
 const mat = getMaterial('pouch-foil')
 
@@ -634,5 +635,31 @@ describe('pouch: รูแขวน (euro-hole) — dieline ตัด + 3D เ�
 
   it('ไม่เปิดรูแขวน = ไม่มีรู', () => {
     expect(generatePouch({ W: 120, D: 60, H: 180 }, mat, { style: 'stand' }).hangHoles).toEqual([])
+  })
+})
+
+describe('pouch: เส้นตัด/รอยพับวงกลมในไฟล์ส่งออก', () => {
+  const mat = getMaterial('pouch-foil')
+  // PDF/DXF/ใบสเปก/เส้นไกด์ แตก path ด้วย pathToPolylines ซึ่งรับแต่คำสั่ง absolute — รูแขวนเคยเขียนด้วย `a` แบบ relative
+  // จึงกลายเป็นวงโค้งใหญ่ไปที่พิกัด (8, 0) เลยขอบแผ่นในไฟล์ PDF ทั้งที่ blueprint/3D (SVG ตีความ relative ถูก) ปกติ
+  it.each(POUCH_STYLES.filter((s) => s.id !== 'spout').map((s) => s.id))('%s: รูแขวน/วาล์วเป็นวงกลมรัศมีจริงในแผ่น', (style) => {
+    const pouch = generatePouch({ W: 120, D: 60, H: 180 }, mat, { style, addons: { hangHole: true, valve: true } })
+    const p = pouch.label
+    for (const s of p.segments) expect(s.d).not.toMatch(/[mlhvcsqtaz]/)
+    expect(pouch.hangHoles.some((h) => h.cut)).toBe(true)
+    for (const h of pouch.hangHoles.filter((h) => h.cut)) {
+      const ring = p.segments
+        .flatMap((s) => pathToPolylines(s.d))
+        .find((poly) => poly.some((q) => Math.abs(Math.hypot(q.x - h.x, q.y - h.y) - h.r) < 1e-6))
+      expect(ring).toBeDefined()
+      for (const q of ring!) expect(Math.hypot(q.x - h.x, q.y - h.y)).toBeCloseTo(h.r, 3)
+    }
+    for (const poly of p.segments.flatMap((s) => pathToPolylines(s.d)))
+      for (const q of poly) {
+        expect(q.x).toBeGreaterThanOrEqual(-1e-6)
+        expect(q.x).toBeLessThanOrEqual(p.width + 1e-6)
+        expect(q.y).toBeGreaterThanOrEqual(-1e-6)
+        expect(q.y).toBeLessThanOrEqual(p.height + 1e-6)
+      }
   })
 })

@@ -352,6 +352,7 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
 - three ต้อง >= 0.185 — r175 มีบั๊ก ExtrudeGeometry ไม่สร้างฝาหน้า-หลังเมื่อ bevelEnabled:false (กล่องกลายเป็น wireframe)
 - เปลี่ยนเวอร์ชัน dependency แล้วต้องลบ `node_modules/.vite` แล้วรีสตาร์ท dev server ไม่งั้น pre-bundle เก่าค้าง
 - พิกัดแผ่นคลี่: x ขวา y ลง หน่วย mm; แปลงเป็น 3D ที่ (x, -y, 0)
+- path ใน `Dieline.segments` ต้องใช้คำสั่ง absolute (M/L/Q/A/Z ตัวใหญ่) เท่านั้น — `pathToPolylines` (PDF/DXF/ใบสเปก/เส้นไกด์) และ `placePath` (แผ่นสติกเกอร์) อ่านตัวเล็กเป็น absolute; blueprint/3D (SVG) ตีความ relative ถูกจึงไม่เห็นบั๊ก (รูแขวนถุงเคยเป็น `a` relative → วงโค้งใหญ่เลยแผ่นใน PDF; วงกลมใช้ `circlePath` ใน shared.ts; เทสต์ท้าย pouch.test)
 - ฟอนต์ไทย self-host ผ่าน `@fontsource/*` (import ใน main.tsx, ไม่พึ่ง Google CDN); ข้อความเลือกได้หลายฟอนต์ (registry `FONTS` ใน artwork.ts: noto/sarabun/prompt/kanit) + น้ำหนัก 400/700 — เพิ่มฟอนต์ใหม่ต้องทำ 3 จุด: import css ใน main.tsx, เพิ่มใน `FONTS`, และ `ensureThaiFont` โหลดให้; ก่อน rasterize ลง canvas (renderArtworkCanvas/ใบสเปก) ต้อง `await ensureThaiFont()` เพราะ fontsource โหลด subset ต่อน้ำหนักแบบ lazy — ถ้าไม่รอ canvas จะ fallback ทำให้ไทยในไฟล์ export เพี้ยน;
   texture 3D (`useArtTexture`) วาดทันทีไม่รอ แล้ววาดซ้ำเมื่อฟอนต์ของข้อความโหลดเสร็จ (`textFontsKey`/`fontsReady` ใน artwork.ts → `fontTick`)
   ไม่งั้นข้อความใน 3D ค้างเป็นฟอนต์สำรองจนกว่าจะแก้งาน

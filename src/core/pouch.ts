@@ -1,5 +1,5 @@
 import type { BoxParams, Dieline, DimMark, FaceRegion, Material, Panel, Segment, Vec2 } from './types'
-import { P, fmt, rect, roundedRectPath, roundedRectPts } from './templates/shared'
+import { P, circlePath, fmt, rect, roundedRectPath, roundedRectPts } from './templates/shared'
 
 // ถุงฟิล์มซีลขอบ : วัสดุกลุ่ม form==='pouch' — มีหลายรูปแบบ (PouchStyle)
 //
@@ -382,8 +382,6 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
   const cut = (d: string): Segment => ({ kind: 'cut', d })
   const crease = (d: string): Segment => ({ kind: 'crease', d })
   const vfold = (x: number) => crease(`M ${x} 0 L ${x} ${filmH}`)
-  const circlePath = (cx: number, cy: number, r: number) =>
-    `M ${cx - r} ${cy} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0`
   // ตำแหน่งจริงตามแนวกว้างของแต่ละช่วงฟิล์มในถุงที่ขึ้นรูป (X = x0 + dir·(u − a)) — ไดคัทหลังซีลตัดทะลุทุกชั้นที่ตำแหน่งเดียวกัน
   // ใช้ทั้งขอบฟันปลาและรอยบาก (หลังกลับด้าน, จีบพับแบนในซีล, หลังสองซีกของซองหลังกลาง, ลิ้นกาวทับขอบหน้า)
   const g = sideGusset
