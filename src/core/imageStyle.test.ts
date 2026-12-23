@@ -90,6 +90,13 @@ describe('เส้นรอบตัวรูป (ขอบสติกเก�
     for (const v of out) expect(Math.abs(v - (10 + d))).toBeLessThan(0.12)
     for (const v of hole) expect(Math.abs(v - (5 - d))).toBeLessThan(0.12)
   })
+  it('outer = เฉพาะรอบนอก (เส้นขอบโลโก้) ไม่เอารูและเศษจุดเล็ก', () => {
+    const a = Uint8Array.from(alpha)
+    for (let y = 4; y < 7; y++) for (let x = 4; x < 7; x++) a[y * n + x] = 255
+    const rs = radii(traceExtent(fieldFromAlpha(a, n, n, s, -20, -20), 0, 1, true))
+    expect(rs).toHaveLength(1)
+    for (const v of rs[0]) expect(Math.abs(v - 10)).toBeLessThan(0.12)
+  })
   it('กรอบสี่เหลี่ยม: มุมด้านในไม่ถูกตัดเบี้ยว', () => {
     const a = new Uint8Array(n * n)
     for (let y = 50; y < 350; y++) for (let x = 50; x < 350; x++) if (Math.min(x - 50, y - 50, 349 - x, 349 - y) < 10) a[y * n + x] = 255

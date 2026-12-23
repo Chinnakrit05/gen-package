@@ -1,4 +1,4 @@
-import { distanceTo, gaussianBlur, marchingSquares, simplifyLoop, chaikinLoop } from './stickerContour'
+import { distanceTo, gaussianBlur, marchingSquares, simplifyLoop, chaikinLoop, loopArea } from './stickerContour'
 import { isVectorSrc } from './imageDpi'
 import { applyColorStages, colorStagesKey, type ColorMatrix } from './imageStyle'
 
@@ -124,15 +124,21 @@ interface Field { dist: Float32Array; mask: Uint8Array; w: number; h: number; s:
 const fields = new Map<string, Field>()
 const paths = new Map<string, string>()
 
-/** mask → path ขยายออก `extent` มม. (พิกัด = (พิกเซล + ½)/s + origin) เก็บรูในไว้ เติมแบบ evenodd — pure, ทดสอบได้ */
-export function traceExtent(f: Field, extent: number, unit = 1): string {
+/** mask → path ขยายออก `extent` มม. (พิกัด = (พิกเซล + ½)/s + origin) เก็บรูในไว้ เติมแบบ evenodd — pure, ทดสอบได้
+ * outer = เฉพาะเส้นรอบนอก (ไม่เอารูด้านใน/เศษจุดเล็กที่ค้างจากการลบพื้นหลัง) — ใช้กับเส้นขอบรูป */
+export function traceExtent(f: Field, extent: number, unit = 1, outer = false): string {
   // ศูนย์กลางพิกเซลที่ติดอยู่ลึกจากขอบจริงครึ่งพิกเซล → เส้นที่ระยะ d = extent·s + ½
   const field = extent > 0
     ? f.dist.map((d) => extent * f.s + 0.5 - d)
     : gaussianBlur(f.mask, f.w, f.h, 0.7)
   const minPts = 6
-  return marchingSquares(field, f.w, f.h, extent > 0 ? 0 : 0.5)
-    .filter((l) => l.length >= minPts)
+  let loops = marchingSquares(field, f.w, f.h, extent > 0 ? 0 : 0.5).filter((l) => l.length >= minPts)
+  if (outer && loops.length) {
+    const areas = loops.map(loopArea) // เส้นนอกกับเส้นรูเดินคนละทิศ → เครื่องหมายพื้นที่ต่างกัน
+    const big = areas.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a))
+    loops = loops.filter((_, i) => areas[i] / big > 0.001)
+  }
+  return loops
     .map((l) => simplifyLoop(chaikinLoop(splitLong(simplifyLoop(l, 0.35), 3), 2), 0.08))
     .map((l) => `M ${l.map((p) => `${r3(((p.x + 0.5) / f.s + f.ox) * unit)} ${r3(((p.y + 0.5) / f.s + f.oy) * unit)}`).join(' L ')} Z`)
     .join(' ')
@@ -160,12 +166,12 @@ export function fieldFromAlpha(alpha: ArrayLike<number>, w: number, h: number, s
  */
 export function silhouettePath(
   src: string, geo: string, half: { x: number; y: number }, extent: number, unit: number,
-  paint: (ctx: CanvasRenderingContext2D, s: number) => void,
+  paint: (ctx: CanvasRenderingContext2D, s: number) => void, outer = false,
 ): string {
   // กรอบเผื่อปัดเป็นขั้น → เลื่อนแถบความหนา/ย่อขยายแล้วใช้ field เดิม
   const pad = Math.ceil((extent + 1) / 8) * 8
   const fk = `${idOf(src)}|${geo}|${pad}`
-  const pk = `${fk}|${extent}|${unit}`
+  const pk = `${fk}|${extent}|${unit}|${outer}`
   const done = paths.get(pk)
   if (done !== undefined) return done
   let f = fields.get(fk)
@@ -189,19 +195,21 @@ export function silhouettePath(
     fields.set(fk, f)
     if (fields.size > 12) fields.delete(fields.keys().next().value as string)
   }
-  const d = traceExtent(f, extent, unit)
+  const d = traceExtent(f, extent, unit, outer)
   paths.set(pk, d)
   if (paths.size > 200) paths.delete(paths.keys().next().value as string)
   return d
 }
 
-// ---- รูปทึบทั้งกรอบไหม (JPEG/ภาพถ่ายที่ยังไม่ลบพื้นหลัง) — ใช้เตือนก่อนทำสีเดียว/ขอบสติกเกอร์ ----
+// ---- รูปทึบทั้งกรอบไหม (JPEG/ภาพถ่ายที่ยังไม่ลบพื้นหลัง) — ใช้เตือนก่อนทำขอบสติกเกอร์ และเลือกว่าเส้นขอบเดินตามกรอบหรือตามตัวรูป ----
 const opaque = new Map<number, boolean>()
 export async function isOpaqueImage(src: string): Promise<boolean> {
+  return opaqueOf(src, (await loadStyledImage(src)) ?? undefined)
+}
+export function opaqueOf(src: string, img: CanvasImageSource | undefined): boolean {
   const id = idOf(src)
   const hit = opaque.get(id)
   if (hit !== undefined) return hit
-  const img = await loadStyledImage(src)
   let out = false
   const made = img && newCanvas(256, 256)
   if (img && made) {

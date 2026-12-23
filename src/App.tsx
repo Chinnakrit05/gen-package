@@ -111,7 +111,7 @@ import { DECO_CLIP_MIME, decodeDecoClip, decoClipText, encodeDecoClip, pasteCopi
 import { applyCutouts, CUTOUT_MARGIN, CUTOUT_MIN, type CutoutStatus } from './core/cutouts'
 import { CutoutIcon } from './components/editor-v2/CutoutIcon'
 import { ImageBorderIcon, ImageToneIcon, type ImageBorderStyleId } from './components/editor-v2/ImageStyleIcons'
-import { DUO_DEFAULT, IMAGE_ADJUST_KEYS, IMAGE_ADJUST_RANGE, IMAGE_BORDER_RANGE, IMAGE_BORDER_STEP, IMAGE_TONE_KINDS, SOLID_DEFAULT, duoPairs, type ImageAdjustKey, type ImageBorder, type ImageTone, type ImageToneKind } from './core/imageStyle'
+import { DUO_DEFAULT, IMAGE_ADJUST_KEYS, IMAGE_ADJUST_RANGE, IMAGE_BORDER_RANGE, IMAGE_BORDER_STEP, IMAGE_TONE_KINDS, duoPairs, type ImageAdjustKey, type ImageBorder, type ImageTone, type ImageToneKind } from './core/imageStyle'
 import { isOpaqueImage } from './core/imageStyleRender'
 import { TEXT_FX_KINDS, TEXT_FX_RANGE, LETTER_SPACING_RANGE, MIN_PRINT_LINE_MM, lightenHex, resolveTextFx, textFxAutoColor, textFxReach, type TextFx, type TextFxKind } from './core/textFx'
 import { BLEED_MAX, BLEED_MIN, BLEED_MM, clampBleed, computeGuides, guidesSVGLayer, type Guides } from './core/guides'
@@ -1177,16 +1177,19 @@ const IMAGE_BORDER_LABELS: Record<ImageBorderStyleId, { th: string; en: string }
   none: { th: 'ไม่มี', en: 'None' }, solid: { th: 'ทึบ', en: 'Solid' }, dash: { th: 'ประยาว', en: 'Long dash' }, short: { th: 'ประสั้น', en: 'Short dash' }, dot: { th: 'จุด', en: 'Dotted' },
 }
 
-// แท็บสไตล์ของรูปภาพ (ผู้ใช้ขอ 23 ธ.ค. 2026): สีและโทน · ปรับละเอียด · ขอบสติกเกอร์ · เงาและแสง · เส้นขอบกรอบรูป
+// ฟิลเตอร์ที่ให้เลือก — "สีเดียว" ถอดออกจากแผง (ผู้ใช้ขอ 23 ธ.ค. 2026: โลโก้ที่มีลายข้างในกลายเป็นก้อนสีทึบ มองไม่เห็นอะไร); งานที่ตั้งไว้แล้วยังวาดได้
+const TONE_CHOICES = IMAGE_TONE_KINDS.filter((k) => k !== 'solid')
+
+// แท็บสไตล์ของรูปภาพ (ผู้ใช้ขอ 23 ธ.ค. 2026): ลบพื้นหลัง · สีและโทน · ปรับละเอียด · ขอบสติกเกอร์ · เงาและแสง · เส้นขอบกรอบรูป
 // ขอบสติกเกอร์/เงาเป็นหัวข้อเดียวกับรูปร่าง (ส่งเข้ามาจาก V2StylePanel)
-function V2ImageStyle({ image, disabled, colors, lightPaper, canRemoveBg, patch, outline, shadow }: {
-  image: ImageEl; disabled: boolean; colors: string[]; lightPaper: boolean; canRemoveBg: boolean
+function V2ImageStyle({ image, disabled, colors, lightPaper, canRemoveBg, onRemoveBg, patch, outline, shadow }: {
+  image: ImageEl; disabled: boolean; colors: string[]; lightPaper: boolean; canRemoveBg: boolean; onRemoveBg: () => void
   patch: (fn: (d: Deco) => Deco) => void; outline: React.ReactNode; shadow: React.ReactNode
 }) {
   const t = useT()
   const edit = (fn: (d: ImageEl) => ImageEl) => patch((d) => (d.type === 'image' ? fn(d) : d))
   const tone = image.tone
-  // รูปทึบเต็มกรอบ (ภาพถ่าย/JPEG): สีเดียวและขอบตามรูปจะได้เป็นทรงกรอบ — บอกให้ลบพื้นหลังก่อน
+  // รูปทึบเต็มกรอบ (ภาพถ่าย/JPEG): ขอบตามรูปจะได้เป็นทรงกรอบ — บอกให้ลบพื้นหลังก่อน
   const [opaque, setOpaque] = useState(false)
   useEffect(() => {
     let dead = false
@@ -1198,8 +1201,7 @@ function V2ImageStyle({ image, disabled, colors, lightPaper, canRemoveBg, patch,
   const chooseTone = (k: ImageToneKind | null) => edit((d) => {
     if (!k) { const { tone: _t, ...rest } = d; return rest }
     if (d.tone?.kind === k) return d
-    const next: ImageTone = k === 'duo' ? { kind: k, color: pairs[0][0], color2: pairs[0][1] }
-      : k === 'solid' ? { kind: k, color: lightPaper ? SOLID_DEFAULT : '#ffffff' } : { kind: k }
+    const next: ImageTone = k === 'duo' ? { kind: k, color: pairs[0][0], color2: pairs[0][1] } : { kind: k }
     return { ...d, tone: next }
   })
   const setTone = (v: Partial<ImageTone>) => edit((d) => (d.tone ? { ...d, tone: { ...d.tone, ...v } } : d))
@@ -1218,11 +1220,18 @@ function V2ImageStyle({ image, disabled, colors, lightPaper, canRemoveBg, patch,
   })
   const setBorder = (v: Partial<ImageBorder>) => edit((d) => (d.border ? { ...d, border: { ...d.border, ...v } } : d))
   const boxy = opaque && !hasImageMask(image)
-  const bgHint = canRemoveBg ? t('ลบพื้นหลังก่อน (กด I)', 'remove its background first (press I)') : t('ใช้รูป PNG พื้นหลังโปร่งใส', 'use a PNG with a transparent background')
+  const bgHint = canRemoveBg ? t('กดปุ่มลบพื้นหลังด้านบนก่อน', 'use Remove background above first') : t('ใช้รูป PNG พื้นหลังโปร่งใส', 'use a PNG with a transparent background')
   return <>
+    {!image.preset && !isVectorSrc(image.src) && <>
+      <h4>{t('พื้นหลัง', 'Background')}</h4>
+      <button type="button" className="v2-ts-action" disabled={disabled || !canRemoveBg} onClick={onRemoveBg}
+        title={t('ลบพื้นหลัง (I) — คลิกที่สีพื้นเพื่อลบสีที่ใกล้เคียง', 'Remove background (I) — click the background colour to remove similar colours')}>
+        <IconBgRemove size={20} /><span>{t('ลบพื้นหลัง', 'Remove background')}</span>
+      </button>
+    </>}
     <h4>{t('สีและโทน', 'Color & tone')}</h4>
     <div className="v2-ts-grid" role="radiogroup" aria-label={t('สีและโทน', 'Color & tone')}>
-      {([null, ...IMAGE_TONE_KINDS] as (ImageToneKind | null)[]).map((k) => {
+      {([null, ...TONE_CHOICES] as (ImageToneKind | null)[]).map((k) => {
         const l = TONE_LABELS[k ?? 'none']
         const sample: ImageTone | null = !k ? null : tone?.kind === k ? tone : k === 'duo' ? { kind: k, color: pairs[0][0], color2: pairs[0][1] } : { kind: k }
         return (
@@ -1246,11 +1255,6 @@ function V2ImageStyle({ image, disabled, colors, lightPaper, canRemoveBg, patch,
         <V2ColorDot label={t('สีส่วนมืด', 'Shadows')} disabled={disabled} value={tone.color ?? DUO_DEFAULT[0]} onChange={(hex) => setTone({ color: hex })} /></div>
       <div className="v2-ts-row"><span>{t('สีส่วนสว่าง', 'Highlights')}</span>
         <V2ColorDot label={t('สีส่วนสว่าง', 'Highlights')} disabled={disabled} value={tone.color2 ?? DUO_DEFAULT[1]} onChange={(hex) => setTone({ color2: hex })} /></div>
-    </>}
-    {tone?.kind === 'solid' && <>
-      <div className="v2-ts-row"><span>{t('สีของรูป', 'Image color')}</span>
-        <V2ColorDot label={t('สีของรูป', 'Image color')} disabled={disabled} value={tone.color ?? SOLID_DEFAULT} onChange={(hex) => setTone({ color: hex })} /></div>
-      {opaque && <p className="hint v2-ts-note v2-ts-warn">{t(`รูปนี้มีพื้นหลังทึบ จึงเป็นสีเดียวเต็มกรอบ — ${bgHint}`, `This image has a solid background, so the whole frame is filled — ${bgHint}`)}</p>}
     </>}
     {tone?.kind !== 'solid' && <>
       <h4>{t('ปรับละเอียด', 'Adjust')}</h4>
@@ -1282,15 +1286,19 @@ function V2ImageStyle({ image, disabled, colors, lightPaper, canRemoveBg, patch,
         <V2ColorDot label={t('สีเส้นขอบ', 'Border color')} disabled={disabled} value={image.border.color} onChange={(hex) => setBorder({ color: hex })} /></div>
       <V2Slider label={t('ความหนา', 'Width')} value={image.border.w} min={IMAGE_BORDER_RANGE[0]} max={IMAGE_BORDER_RANGE[1]} step={IMAGE_BORDER_STEP} unit={t(' มม.', ' mm')}
         disabled={disabled} onChange={(v) => setBorder({ w: Math.round(v / IMAGE_BORDER_STEP) * IMAGE_BORDER_STEP })} />
-      <p className="hint v2-ts-note">{t('เส้นเดินตามกรอบรูป (วงกลม มุมมน ดาว …) — เปลี่ยนทรงกรอบได้ที่ปุ่ม ••• บนแถบเครื่องมือ', 'The border follows the image frame (circle, rounded, star …) — change the frame from ••• on the toolbar')}</p>
+      <p className="hint v2-ts-note">{hasImageMask(image)
+        ? t('เส้นเดินตามกรอบรูป — เปลี่ยนทรงกรอบได้ที่ปุ่ม ••• บนแถบเครื่องมือ', 'The border follows the image frame — change the frame from ••• on the toolbar')
+        : opaque ? t(`รูปมีพื้นหลังทึบ เส้นจึงเป็นสี่เหลี่ยม — ถ้าอยากให้เดินตามรูป ${bgHint}`, `This image has a solid background, so the border is a rectangle — to follow the picture, ${bgHint}`)
+        : t('เส้นเดินตามรูปร่างจริงของรูป', 'The border follows the picture’s real shape')}</p>
     </>}
   </>
 }
 
-function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTab, booleanReady, onBoolean, cutoutAllowed, cutoutStatus, paperColor, usedColors, canRemoveBg }: {
+function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTab, booleanReady, onBoolean, cutoutAllowed, cutoutStatus, paperColor, usedColors, canRemoveBg, onRemoveBg }: {
   /** สีบนแบบ (คู่สีดูโอโทน) + รูปที่เลือกใช้ไม้กายสิทธิ์ลบพื้นหลังได้ไหม */
   usedColors: string[]
   canRemoveBg: boolean
+  onRemoveBg: () => void
   /** สีพื้นแพ็กเกจ — ขอบนอกเริ่มเป็นขาวแบบสติกเกอร์ ยกเว้นพื้นสว่าง/ไม่มีสี (ขาวบนขาวมองไม่เห็น) */
   paperColor: string | null
   /** งานนี้เจาะรูได้ไหม (กล่อง/นามบัตร) + ผลตรวจของชิ้นที่เลือก (ไม่มี = ไม่ได้ตั้งเจาะ) */
@@ -1617,7 +1625,7 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
         </>}
       </>}
       {imageSel && tab === 'style' && (selected?.type === 'image'
-        ? <V2ImageStyle image={selected} disabled={disabled} colors={usedColors} lightPaper={lightPaper} canRemoveBg={canRemoveBg} patch={patch}
+        ? <V2ImageStyle image={selected} disabled={disabled} colors={usedColors} lightPaper={lightPaper} canRemoveBg={canRemoveBg} onRemoveBg={onRemoveBg} patch={patch}
             outline={outlineSection} shadow={fxSection} />
         : <p className="hint">{t('สไตล์รูปภาพตั้งทีละรูป — เลือกรูปเดียว', 'Image styles are set one at a time — select a single image')}</p>)}
       {selected && tab === 'style' && !text && !shapeSel && !imageSel && <p className="hint">{t('สไตล์ใช้กับข้อความ รูปร่าง และรูปภาพ — ใช้แท็บการพิมพ์กับชิ้นนี้', 'Styles apply to text, shapes and images — use the Print tab for this item')}</p>}
@@ -6065,7 +6073,8 @@ export default function App({
               tab={v2StyleTab} onTab={setV2StyleTab} onClose={() => chooseV2Tool('elements')} patch={patchSelected}
               booleanReady={canShapeBoolean(decos, selectedIds)} onBoolean={booleanSelected}
               cutoutAllowed={cutoutAllowed} cutoutStatus={selected ? cutoutStatus.get(selected.id) : undefined} paperColor={fillColor}
-              usedColors={usedColors.filter((c): c is string => typeof c === 'string')} canRemoveBg={canEditImages && bgRemovable(selected)} />}
+              usedColors={usedColors.filter((c): c is string => typeof c === 'string')} canRemoveBg={canEditImages && bgRemovable(selected)}
+              onRemoveBg={() => { if (selected) { setPenMode(false); setBgRemoveId(selected.id) } }} />}
             {v2Tool === 'layers' && <EditorLayersPanel decos={decos} selectedIds={selectedIds} disabled={aiBusy || projectBusy}
               lockAspect={lockAspect} onLockAspect={setLockAspect} onSelect={selectDeco}
               onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}

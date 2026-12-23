@@ -4,7 +4,7 @@ export { TEXT_STROKE_MUL } from './textFx'
 import { finishDef, isFinishKind, printsCmyk, type FinishKind } from './finish'
 import { outlineExtent, outlineRings, parseShapeFx, parseShapeOutline, parseShapePattern, patternTile, type ShapePattern, resolveShapeFx, shapeFxOffset, shapeFxReach, type ResolvedShapeFx, type ShapeFx, type ShapeOutline } from './shapeFx'
 import { IMAGE_BORDER_RANGE, imageColorStages, imageToneFilterId, imageToneFilterSVG, parseImageAdjust, parseImageBorder, parseImageTone, type ImageAdjust, type ImageBorder, type ImageTone } from './imageStyle'
-import { bakeTonedSrc, loadStyledImage, silhouettePath, styledImage, tonedImage } from './imageStyleRender'
+import { bakeTonedSrc, loadStyledImage, opaqueOf, silhouettePath, styledImage, tonedImage } from './imageStyleRender'
 import { EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, edgeDepthMm, edgeRing, ringPerimeter, type ShapeEdge, type ShapeEdgeKind } from './shapeEdge'
 
 export interface ArtworkPanelAnchor {
@@ -1456,11 +1456,20 @@ export function imageMaskSVG(e: ImageEl): string {
 export const resolveImageFx = (e: ImageEl): ResolvedShapeFx | null =>
   resolveShapeFx({ fill: e.tone?.kind === 'solid' && e.tone.color ? e.tone.color : '#ffffff', stroke: 'none', strokeW: 0, fx: e.fx, finish: e.finish })
 /** ต้องรู้เส้นรอบตัวรูปจริงไหม (ต้องถอดรหัสรูปก่อนวาดแบบ SVG) */
-export const needsSilhouette = (e: Deco): e is ImageEl => e.type === 'image' && (!!e.outline || !!e.fx) && !e.finish
+export const needsSilhouette = (e: Deco): e is ImageEl => e.type === 'image' && (((!!e.outline || !!e.fx) && !e.finish) || (!!e.border && !hasImageMask(e)))
+
+// เส้นขอบรูปที่ไม่ได้ใส่กรอบ/มาสก์ แต่พื้นหลังโปร่งใส (โลโก้วงกลม/ลบพื้นหลังแล้ว) เดินตามรอบนอกของตัวรูป ไม่ใช่กรอบสี่เหลี่ยม
+// (ผู้ใช้แจ้ง 23 ธ.ค. 2026) — '' = ใช้กรอบ/มาสก์ตามเดิม
+function imageContour(e: ImageEl, img: CanvasImageSource | undefined = styledImage(e.src)): string {
+  if (!e.border || hasImageMask(e) || !img || opaqueOf(e.src, img)) return ''
+  return imageSilhouette({ ...e, border: undefined }, 0, img, true)
+}
 
 // path เส้นรอบตัวรูป (alpha ∩ มาสก์ ∪ เส้นขอบกรอบ) ขยายออก extent มม. — พิกัดกึ่งกลางชิ้น ใช้ร่วม SVG/canvas
-function imageSilhouette(e: ImageEl, extent: number, img: CanvasImageSource | undefined = styledImage(e.src)): string {
+function imageSilhouette(e: ImageEl, extent: number, img: CanvasImageSource | undefined = styledImage(e.src), outer = false): string {
   if (!img) return ''
+  // เส้นขอบที่เดินตามตัวรูป = ตัวรูปขยายออกครึ่งความหนาเส้น
+  if (e.border && imageContour(e, img)) return imageSilhouette({ ...e, border: undefined }, extent + e.border.w / 2, img, outer)
   // ขนาดมาตรฐานด้านยาว 100 ปัด 0.1 (= 0.1% ของชิ้น) — ความกว้าง/สูงที่ปัดตอนลากย่อขยายจึงยังตรงแคชเดิม
   const unit = Math.max(e.w, e.h) / 100
   const n1 = (v: number) => Math.round((v / unit) * 10) / 10
@@ -1471,7 +1480,7 @@ function imageSilhouette(e: ImageEl, extent: number, img: CanvasImageSource | un
   }
   const b = (plain.border?.w ?? 0) / 2
   const geo = [plain.w, plain.h, e.aspect, e.fit, e.cropX, e.cropY, e.cropZoom, plain.radius, e.circle, e.maskShape, e.maskSides, e.frame, b].join(',')
-  return silhouettePath(e.src, geo, { x: plain.w / 2 + b, y: plain.h / 2 + b }, extent / unit, unit, (ctx, s) => drawImageBody(ctx, img, plain, s))
+  return silhouettePath(e.src, geo, { x: plain.w / 2 + b, y: plain.h / 2 + b }, extent / unit, unit, (ctx, s) => drawImageBody(ctx, img, plain, s), outer)
 }
 
 /** ชั้นใต้รูป (เงา/เรืองแสง + ขอบสติกเกอร์) — blueprint กับไฟล์ SVG ใช้สตริงเดียวกัน; '' ถ้ายังไม่ได้โหลดรูป (loadImageStyles) */
@@ -1495,11 +1504,14 @@ export function imageDefsSVG(e: ImageEl): string {
 export const imageFilterUrl = (e: ImageEl): string | undefined =>
   imageColorStages(e).length ? `url(#${imageToneFilterId(e.id)})` : undefined
 
-/** เส้นขอบกรอบรูป (วาดทับรูป คร่อมเส้นมาสก์) */
+/** เส้นขอบรูป (วาดทับรูป คร่อมเส้นมาสก์ หรือรอบนอกตัวรูปเมื่อพื้นหลังโปร่งใส) */
 export function imageBorderSVG(e: ImageEl): string {
   const b = e.border
   if (!b) return ''
-  return imageFrameTag(e, ` fill="none" stroke="${b.color}" stroke-width="${b.w}"${dashAttr({ dash: b.dash, strokeW: b.w })} stroke-linejoin="${sharpFrame(e) ? 'round' : 'miter'}"`)
+  const line = ` fill="none" stroke="${b.color}" stroke-width="${b.w}"${dashAttr({ dash: b.dash, strokeW: b.w })}`
+  const d = imageContour(e)
+  if (d) return `<path d="${d}" transform="translate(${fmt(e.x + e.w / 2)} ${fmt(e.y + e.h / 2)})"${line} stroke-linejoin="round"/>`
+  return imageFrameTag(e, `${line} stroke-linejoin="${sharpFrame(e) ? 'round' : 'miter'}"`)
 }
 const sharpFrame = (e: ImageEl) => !!e.maskShape || (isFrameId(e.frame) && e.frame !== 'none')
 
@@ -1567,8 +1579,18 @@ function drawImageBody(ctx: CanvasRenderingContext2D, img: CanvasImageSource, e:
   const b = e.border
   drawImagePixels(ctx, img, e, s)
   if (!b) return
+  const d = imageContour(e, img)
   ctx.save()
   ctx.strokeStyle = b.color
+  if (d) {
+    ctx.scale(s, s)
+    ctx.lineWidth = b.w
+    ctx.lineJoin = 'round'
+    setCanvasDash(ctx, { dash: b.dash, strokeW: b.w }, 1)
+    ctx.stroke(new Path2D(d))
+    ctx.restore()
+    return
+  }
   ctx.lineWidth = b.w * s
   ctx.lineJoin = sharpFrame(e) ? 'round' : 'miter'
   setCanvasDash(ctx, { dash: b.dash, strokeW: b.w }, s)
