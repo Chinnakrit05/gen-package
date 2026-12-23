@@ -2,6 +2,8 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { AdminAiCheck, AdminAiCheckStatus } from '../../../shared/contracts/admin'
 import type { ServerConfig } from '../../config'
 import { isAnthropicBillingError } from '../ai/providerFailure'
+import type { AiFallbackInput } from '../../../shared/contracts/aiProviders'
+import { OpenAiResponseError, requestOpenAiResponse } from '../ai/openAiResponses'
 
 // Reuse a recent result within this server instance to avoid duplicate paid
 // requests when staff check at the same time or click again immediately.
@@ -40,6 +42,32 @@ export async function probeAnthropicAi(config: ServerConfig['ai']): Promise<Admi
     status = providerStatus(error)
   }
   return { status, model: config.model, checkedAt: new Date().toISOString() }
+}
+
+export async function probeFallbackAi(input: AiFallbackInput): Promise<AdminAiCheck> {
+  if (input.provider === 'anthropic') {
+    const result = await probeAnthropicAi({ anthropicApiKey: input.token, model: input.model })
+    return { ...result, provider: input.provider }
+  }
+  let status: AdminAiCheckStatus = 'provider_unavailable'
+  try {
+    const result = await requestOpenAiResponse(input.token, {
+      model: input.model, max_output_tokens: 16, input: 'Reply with OK.',
+    }, 8_000)
+    if (result.stop === 'completed' && result.text.trim()) status = 'available'
+  } catch (error) {
+    if (error instanceof OpenAiResponseError) {
+      switch (error.kind) {
+        case 'authentication': status = 'invalid_key'; break
+        case 'permission': status = 'permission_denied'; break
+        case 'model': status = 'model_unavailable'; break
+        case 'billing': status = 'billing_limit'; break
+        case 'rate-limit': status = 'rate_limited'; break
+        case 'request': status = 'request_rejected'; break
+      }
+    }
+  }
+  return { status, provider: input.provider, model: input.model, checkedAt: new Date().toISOString() }
 }
 
 export function createAdminAiCheck(config: ServerConfig['ai']) {

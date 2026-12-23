@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { canManageAdminAi, type AdminAiCheck } from '../../shared/contracts/admin'
+import { AI_PROVIDERS, isAiFallbackModel } from '../../shared/contracts/aiProviders'
 import type { SupabaseAdminRepository } from '../adapters/supabase/adminRepository'
 import type { Actor } from '../modules/identity/actor'
 import type { ActorAuthenticationOptions } from '../modules/identity/sessionService'
@@ -68,10 +69,20 @@ export async function serveAdminRoute(route: NonNullable<ReturnType<typeof match
    const { revision } = input.strict().parse(body)
    return { status: 200, data: await fallback.remove(actor.userId, revision) }
   }
-  const { revision, token } = input.extend({
-   token: z.string().trim().max(512).regex(/^sk-ant-api[A-Za-z0-9_-]{16,}$/),
+  const tokenSchema = z.string().trim().max(512)
+  const legacy = input.extend({ token: tokenSchema.regex(/^sk-ant-api[A-Za-z0-9_-]{16,}$/) }).strict().safeParse(body)
+  if (legacy.success) {
+   return { status: 200, data: await fallback.save(actor.userId, legacy.data.revision, legacy.data.token) }
+  }
+  const { revision, provider, model, token } = input.extend({
+   provider: z.enum(AI_PROVIDERS), model: z.string().max(150), token: tokenSchema,
   }).strict().parse(body)
-  return { status: 200, data: await fallback.save(actor.userId, revision, token) }
+  if (!isAiFallbackModel(provider, model)) {
+   throw new HttpError(422, 'VALIDATION_ERROR', 'โมเดลนี้ยังไม่รองรับกับผู้ให้บริการที่เลือก')
+  }
+  const keyPattern = provider === 'anthropic' ? /^sk-ant-api[A-Za-z0-9_-]{16,}$/ : /^sk-(?!ant-|admin-)[A-Za-z0-9_-]{16,}$/
+  if (!keyPattern.test(token)) throw new HttpError(422, 'VALIDATION_ERROR', 'รูปแบบ API key ไม่ตรงกับผู้ให้บริการที่เลือก')
+  return { status: 200, data: await fallback.save(actor.userId, revision, { provider, model, token }) }
  }
  if (route.kind === 'users') { const q = adminUserQuery.parse(query); return { status: 200, data: await repository.users(actor.userId, q.q, q.cursor ?? null) } }
  if (route.kind === 'userStatus') return { status: 200, data: await repository.userStatus(actor.userId, z.string().uuid().parse(route.params[0]), adminUserStatusSchema.parse(await request.readBody())) }

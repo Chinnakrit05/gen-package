@@ -18,15 +18,15 @@ All Admin HTTP endpoints except the scope-only context endpoint require a verifi
 
 ## AI connection check
 
-Open **ตรวจสถานะ AI** from the staff menu. Platform supplier reviewers and staff with the `operations` scope can run the check after MFA. It sends a fixed prompt to the configured Anthropic model with a maximum of 16 output tokens. It can use Anthropic quota but does not debit any PackIt workspace.
+Open **ตรวจสถานะ AI** from the staff menu. Supplier reviewers and staff with either `operations` or `ai_credentials` can run the primary check after MFA. **เปิด Anthropic Billing** links to the provider's balance page, which requires access to the corresponding Claude Console organization.
 
 The result shows the configured model, status and check time. The server returns no credential, provider error details or generated text. A warm server instance can reuse the most recent primary result for 15 seconds. A successful result verifies a short inference request with the configured key and model.
 
-Staff with `ai_credentials` or `operations` and MFA can add, replace, test or remove one Anthropic fallback key. Use `ai_credentials` for staff who only need the AI tool. PackIt tests a replacement before activating it, records changes in the Admin audit log and encrypts the credential before storing it in Supabase. A check can use Anthropic quota. The primary key remains configured on the server.
+Staff with `ai_credentials` or `operations` and MFA can add, replace, test or remove one fallback key. Choose Anthropic or OpenAI and a supported model. PackIt tests the selected model before activating the key and stores the provider, model and key together in an encrypted record. Checks send a fixed prompt with a maximum of 16 output tokens. They can use provider quota and leave PackIt workspace credits intact. Credential changes are recorded in the Admin audit log. The primary key remains configured on the server.
 
 For cloud box specification and artwork requests, PackIt tries the fallback if the primary is absent or Anthropic rejects it for authentication, permission or billing before generating a result. It does not switch keys after a timeout, a rate limit, a refusal or a paid artwork round. One PackIt credit reservation covers the request.
 
-To activate the fallback store in an environment, apply `20261223003200_ai_fallback_credential.sql`, set the server-only secret `PACKIT_AI_FALLBACK_ENCRYPTION_KEY` to a dedicated 32-byte value encoded as 64 hexadecimal characters, and deploy the application. `openssl rand -hex 32` generates a suitable value. Keep that value in the deployment's secret store. If it is replaced or lost, enter the fallback API key again because existing ciphertext cannot be read with a different encryption key.
+To activate the fallback store in an environment, apply `20261223003200_ai_fallback_credential.sql` and `20261223003300_ai_fallback_provider_model.sql`, set the server-only secret `PACKIT_AI_FALLBACK_ENCRYPTION_KEY` to a dedicated 32-byte value encoded as 64 hexadecimal characters, and deploy the application. An existing store only needs the latter migration before deploying this update. Existing Anthropic keys continue to use the configured server model until replaced. Keep the encryption key in the deployment's secret store. If it is replaced or lost, enter the fallback API key again.
 
 ## Support privacy
 

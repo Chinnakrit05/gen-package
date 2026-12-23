@@ -1,3 +1,5 @@
+import type { AiProvider } from './aiProviders'
+
 /** Platform roles are provisioned separately from supplier ownership and review. */
 export const MARKETPLACE_ADMIN_SCOPES = ['operations', 'support', 'support_supervisor', 'auditor', 'user_moderator', 'ai_credentials'] as const
 export type MarketplaceAdminScope = typeof MARKETPLACE_ADMIN_SCOPES[number]
@@ -11,12 +13,20 @@ export type AdminAiCheckStatus = 'available' | 'not_configured' | 'invalid_key'
   | 'request_rejected' | 'provider_unavailable'
 export interface AdminAiCheck {
   status: AdminAiCheckStatus
+  provider?: AiProvider
   model: string | null
   checkedAt: string
 }
 export type AdminAiFallbackState =
   | { storageEnabled: false }
-  | { storageEnabled: true; configured: boolean; revision: string; updatedAt: string | null }
+  | {
+      storageEnabled: true
+      configured: boolean
+      revision: string
+      updatedAt: string | null
+      provider?: AiProvider | null
+      model?: string | null
+    }
 export interface AdminDashboard { suppliers: Record<string, number>; requests: number; orders: Record<string, number>; openCases: number; overdueConfirmations: number }
 export interface AdminSearchItem { id: string; kind: 'supplier' | 'request' | 'order'; title: string; status: string }
 export interface AdminPage<T> { items: T[]; nextCursor: string | null }

@@ -136,4 +136,15 @@ describe('scoped Admin HTTP boundaries', () => {
   await remove.run('DELETE')
   expect(remove.ai.fallback.remove).toHaveBeenCalledWith(id, id)
  })
+ it('validates that the selected model and credential belong to the chosen provider', async () => {
+  const openai = { provider: 'openai', model: 'gpt-5.4-mini', token: 'sk-fixture-api-key-for-tests' }
+  const valid = setup('/api/v1/admin/ai-fallback', true, { revision: id, ...openai })
+  await valid.run('PUT')
+  expect(valid.ai.fallback.save).toHaveBeenCalledWith(id, id, openai)
+  for (const invalid of [{ ...openai, model: 'claude-opus-5-5' }, { ...openai, token: 'sk-ant-api-fixture-fallback-only' }]) {
+   const s = setup('/api/v1/admin/ai-fallback', true, { revision: id, ...invalid })
+   await expect(s.run('PUT')).rejects.toMatchObject({ status: 422 })
+   expect(s.ai.fallback.save).not.toHaveBeenCalled()
+  }
+ })
 })

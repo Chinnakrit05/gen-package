@@ -1,12 +1,13 @@
 import type { AdminAiCheck, AdminAiFallbackState, AdminAuditEvent, AdminDashboard, AdminPage, AdminSearchItem, CloseSupportCaseInput, CreateSupportCaseInput, MarketplaceAdminContext, SupportAccessInput, SupportAccessResult, SupportCase, SupportFileDownload } from '../../../shared/contracts/admin'
+import type { AiFallbackInput } from '../../../shared/contracts/aiProviders'
 import { commerceRead, commerceWrite } from './commerce'
 const cursorQuery = (cursor: string | null) => cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''
 export const getAdminContext = (base: string, token: string, signal?: AbortSignal) => commerceRead<MarketplaceAdminContext>(base, token, '/admin/context', signal)
 export const runAdminAiCheck = (base: string, token: string) => commerceWrite<AdminAiCheck>(base, token, '/admin/ai-check', {})
 export const getAdminAiFallback = (base: string, token: string, signal?: AbortSignal) => commerceRead<AdminAiFallbackState>(base, token, '/admin/ai-fallback', signal)
 export const runAdminAiFallbackCheck = (base: string, token: string) => commerceWrite<AdminAiCheck>(base, token, '/admin/ai-fallback/check', {})
-export const saveAdminAiFallback = (base: string, accessToken: string, revision: string, token: string) =>
-  commerceWrite<AdminAiFallbackState>(base, accessToken, '/admin/ai-fallback', { revision, token }, 'PUT')
+export const saveAdminAiFallback = (base: string, accessToken: string, revision: string, input: AiFallbackInput) =>
+  commerceWrite<AdminAiFallbackState>(base, accessToken, '/admin/ai-fallback', { revision, ...input }, 'PUT')
 export const removeAdminAiFallback = (base: string, accessToken: string, revision: string) =>
   commerceWrite<AdminAiFallbackState>(base, accessToken, '/admin/ai-fallback', { revision }, 'DELETE')
 export const getAdminDashboard = (base: string, token: string, signal?: AbortSignal) => commerceRead<AdminDashboard>(base, token, '/admin/dashboard', signal)

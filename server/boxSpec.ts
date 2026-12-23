@@ -147,7 +147,7 @@ ${COMMON_ITEMS.map((i) => `- ${i.label}${i.fragile ? ' (เปราะ)' : ''}`
 // claude CLI: ข้อความเดิมทุกตัวอักษร (ต่อท้ายด้วย JSON_INSTRUCTION)
 const SYSTEM = systemPrompt('โดยเรียก tool box_spec เสมอ', 'reasoning')
 // Claude API: structured outputs บังคับ JSON ตาม BOX_SPEC_SCHEMA — ช่องคำอธิบายชื่อ explanation (ดูเหตุผลที่ schema)
-const API_SYSTEM = systemPrompt('โดยตอบเป็น JSON ตาม schema ที่ระบบกำหนดเสมอ', 'explanation')
+export const API_SYSTEM = systemPrompt('โดยตอบเป็น JSON ตาม schema ที่ระบบกำหนดเสมอ', 'explanation')
 
 // สเปกที่โมเดลต้องตอบ (output_config.format) — ใช้ชื่อ explanation แทน reasoning เพราะช่อง JSON ชื่อ
 // reasoning/thinking เป็นตัวกระตุ้น refusal หมวด reasoning_extraction ที่พบบ่อย (Opus/Sonnet 5.5: คิดเงินแม้ไม่มี output
@@ -420,7 +420,7 @@ export function mockSpec(prompt: string, current?: CurrentSpec, image?: RefImage
   )
 }
 
-function buildUserContent(prompt: string, current?: CurrentSpec): string {
+export function buildUserContent(prompt: string, current?: CurrentSpec): string {
   return current
     ? `สเปกปัจจุบัน: template=${current.template}, วัสดุ=${current.materialId}, ด้านใน W×D×H = ${current.W}×${current.D}×${current.H} มม., รูหิ้ว=${current.handle ? 'มี' : 'ไม่มี'}\n\nข้อความล่าสุดจากลูกค้า: ${prompt}`
     : prompt
@@ -520,9 +520,8 @@ function parseBoxSpecMessage(msg: BoxSpecMessage): BoxSpecWithUsage {
     // ตกไป no_output ด้านล่าง
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new BoxSpecResponseError('no_output')
-  const { explanation, ...fields } = raw as Record<string, unknown>
   return {
-    spec: sanitize({ ...fields, reasoning: explanation }, false),
+    spec: parseGeneratedBoxSpec(raw as Record<string, unknown>),
     model: msg.model,
     // usage ระดับบนคือรอบที่ตอบ — รอบที่ถูกปฏิเสธก่อน fallback อยู่ใน usage.iterations ไม่ได้รวมตรงนี้
     usage: {
@@ -532,6 +531,11 @@ function parseBoxSpecMessage(msg: BoxSpecMessage): BoxSpecWithUsage {
       cacheCreationTokens: msg.usage.cache_creation_input_tokens ?? 0,
     },
   }
+}
+
+export function parseGeneratedBoxSpec(raw: Record<string, unknown>): BoxSpecResult {
+  const { explanation, ...fields } = raw
+  return sanitize({ ...fields, reasoning: explanation }, false)
 }
 
 // legacy /api/box-spec และ server/handler.ts ใช้ askClaude (ทิ้ง usage); cloud ใช้ askClaudeWithUsage

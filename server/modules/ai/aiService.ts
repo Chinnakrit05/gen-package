@@ -46,7 +46,7 @@ export interface AiArtworkOutput {
 }
 
 export interface AiService {
-  generateBoxSpec(apiKey: string, input: AiBoxSpecInput): Promise<AiBoxSpecOutput>
+  generateBoxSpec(apiKey: string, input: AiBoxSpecInput, model?: string): Promise<AiBoxSpecOutput>
   // model = รุ่นที่ผู้ทดสอบเลือก (ช่วงพัฒนา) — ไม่ส่ง = รุ่นของ server (BOX_SPEC_MODEL)
   generateArtwork(apiKey: string, input: AiArtworkInput, model?: string): Promise<AiArtworkOutput>
 }
@@ -86,9 +86,9 @@ export class AnthropicAiService implements AiService {
     private readonly artworkLimits: { timeoutMs: number; maxRetries: number; budgetMs: number } = CLOUD_ARTWORK_LIMITS,
   ) {}
 
-  async generateBoxSpec(apiKey: string, input: AiBoxSpecInput): Promise<AiBoxSpecOutput> {
+  async generateBoxSpec(apiKey: string, input: AiBoxSpecInput, model = this.model): Promise<AiBoxSpecOutput> {
     try {
-      return await askClaudeWithUsage(apiKey, this.model, input.prompt, input.current, input.image, this.limits)
+      return await askClaudeWithUsage(apiKey, model, input.prompt, input.current, input.image, this.limits)
     } catch (error) {
       // ตอบกลับมาแต่ไม่มีสเปก: refusal แยกข้อความให้ผู้ใช้ปรับคำขอ; JSON ถูกตัด/ไม่มี JSON ถือเป็น provider ล้ม
       if (error instanceof BoxSpecResponseError) {

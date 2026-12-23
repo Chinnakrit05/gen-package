@@ -22,6 +22,7 @@ import type { MarketplaceRepository } from '../modules/marketplace/marketplaceRe
 import { AssetService } from '../modules/assets/assetService'
 import { AiProviderError, AnthropicAiService, type AiService, type AiUsage } from '../modules/ai/aiService'
 import { AiFallback, prepareAiCall } from '../modules/ai/aiFallback'
+import { OpenAiService } from '../modules/ai/openAiService'
 import { parseArtworkRequest, type ArtworkRequest } from '../aiArtwork'
 import { parseCurrent, parseImage } from '../boxSpec'
 import {
@@ -361,7 +362,9 @@ export function createApiRouter(config: ServerConfig, dependencies: ApiRouterDep
   const aiFallback = config.supabase && config.aiFallbackEncryptionKey
     ? new AiFallback(createAiFallbackRepository(config.supabase), config.aiFallbackEncryptionKey, aiModel, config.ai?.anthropicApiKey ?? null)
     : undefined
-  const loadFallbackKey = () => aiFallback?.readKey() ?? Promise.resolve(null)
+  const primaryAi = config.ai ? { provider: 'anthropic' as const, token: config.ai.anthropicApiKey } : null
+  const loadFallbackCredential = () => aiFallback?.readCredential() ?? Promise.resolve(null)
+  const openAi = new OpenAiService()
   const adminAiDiagnostic = marketplaceRepository ? {
     isSupplierReviewer: async (actor: Actor) => (await marketplaceRepository.context(actor)).isSupplierReviewer,
     check: createAdminAiCheck(config.ai),
@@ -582,14 +585,17 @@ export function createApiRouter(config: ServerConfig, dependencies: ApiRouterDep
         } catch (error) {
           throw new HttpError(422, 'VALIDATION_ERROR', `คำขอออกแบบหน้าตาไม่ถูกต้อง (${error instanceof Error ? error.message : 'body'})`)
         }
-        const generateWithKey = await prepareAiCall(config.ai?.anthropicApiKey ?? null, loadFallbackKey)
+        const generateWithCredential = await prepareAiCall(primaryAi, loadFallbackCredential)
 
         // รุ่นที่ผู้ทดสอบเลือก + สรุปโทเคน/ค่าใช้จ่าย เฉพาะช่วงพัฒนา — production ใช้รุ่นของ server และไม่ส่งค่าใช้จ่าย
         const modelChoice = isAiModelChoiceEnabled(config)
         const { value, credits } = await chargedAiCall(
           { billingService, actor, workspaceId: input.workspaceId, operationId: input.operationId, kind: 'artwork', requestId, route: AI_ARTWORK_ROUTE, hasImage: request.images.length > 0 },
           async () => {
-            const generated = await generateWithKey(key => aiService.generateArtwork(key, request, modelChoice ? request.model : undefined))
+            const generated = await generateWithCredential(credential => {
+              const service = credential.provider === 'openai' ? openAi : aiService
+              return service.generateArtwork(credential.token, request, credential.model ?? (modelChoice ? request.model : undefined))
+            })
             return { value: generated, model: generated.model, usage: generated.usage }
           },
         )
@@ -625,16 +631,19 @@ export function createApiRouter(config: ServerConfig, dependencies: ApiRouterDep
         }
         // ตรวจคีย์ AI ของ server หลัง auth + validate (ไม่เปิดเผยสถานะ config ให้ผู้ไม่ได้ login)
         // และก่อนจองเครดิต เพื่อไม่หักเครดิตทั้งที่เรียก provider ไม่ได้
-        const generateWithKey = await prepareAiCall(config.ai?.anthropicApiKey ?? null, loadFallbackKey)
+        const generateWithCredential = await prepareAiCall(primaryAi, loadFallbackCredential)
 
         const { value: spec, credits } = await chargedAiCall(
           { billingService, actor, workspaceId: input.workspaceId, operationId: input.operationId, kind: 'spec', requestId, route: AI_ROUTE, hasImage: image !== undefined },
           async () => {
-            const generated = await generateWithKey(key => aiService.generateBoxSpec(key, {
-              prompt: input.prompt.trim(),
-              ...(current ? { current } : {}),
-              ...(image ? { image } : {}),
-            }))
+            const generated = await generateWithCredential(credential => {
+              const service = credential.provider === 'openai' ? openAi : aiService
+              return service.generateBoxSpec(credential.token, {
+                prompt: input.prompt.trim(),
+                ...(current ? { current } : {}),
+                ...(image ? { image } : {}),
+              }, credential.model)
+            })
             return { value: generated.spec, model: generated.model, usage: generated.usage }
           },
         )

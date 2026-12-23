@@ -60674,6 +60674,79 @@ function isAnthropicBillingError(error62) {
   return error62.status === 402 || error62.status === 400 && /credit balance|spend limit|billing/i.test(error62.message);
 }
 
+// server/modules/ai/openAiResponses.ts
+var outputBlock = external_exports.object({ type: external_exports.string(), text: external_exports.string().optional() });
+var responseSchema = external_exports.object({
+  status: external_exports.string(),
+  model: external_exports.string(),
+  output: external_exports.array(external_exports.object({ type: external_exports.string(), content: external_exports.array(outputBlock).optional() })),
+  incomplete_details: external_exports.object({ reason: external_exports.string().optional() }).nullish(),
+  usage: external_exports.object({
+    input_tokens: external_exports.number().int().nonnegative(),
+    input_tokens_details: external_exports.object({ cached_tokens: external_exports.number().int().nonnegative() }).optional(),
+    output_tokens: external_exports.number().int().nonnegative()
+  }).nullish()
+});
+var errorSchema = external_exports.object({ error: external_exports.object({ code: external_exports.string().nullish() }) });
+function openAiImage(image) {
+  return { type: "input_image", image_url: `data:${image.mediaType};base64,${image.data}`, detail: "auto" };
+}
+var OpenAiResponseError = class extends Error {
+  constructor(kind) {
+    super(kind);
+    this.kind = kind;
+    this.name = "OpenAiResponseError";
+  }
+};
+function httpError(status, payload) {
+  const parsed = errorSchema.safeParse(payload);
+  const code = parsed.success ? parsed.data.error.code : null;
+  if (status === 401) return new OpenAiResponseError("authentication");
+  if (status === 402 || code === "insufficient_quota" || code === "billing_hard_limit_reached") return new OpenAiResponseError("billing");
+  if (code === "model_not_found" || status === 404) return new OpenAiResponseError("model");
+  if (status === 403) return new OpenAiResponseError("permission");
+  if (status === 429) return new OpenAiResponseError("rate-limit");
+  if (status === 400 || status === 422) return new OpenAiResponseError("request");
+  return new OpenAiResponseError("provider");
+}
+async function requestOpenAiResponse(token, request, timeoutMs) {
+  const signal = AbortSignal.timeout(timeoutMs);
+  let response;
+  let payload;
+  try {
+    response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      redirect: "error",
+      signal,
+      body: JSON.stringify({ ...request, store: false, reasoning: { effort: "none" } })
+    });
+    payload = await response.json().catch(() => null);
+  } catch {
+    throw new OpenAiResponseError(signal.aborted ? "timeout" : "provider");
+  }
+  if (signal.aborted) throw new OpenAiResponseError("timeout");
+  if (!response.ok) throw httpError(response.status, payload);
+  const parsed = responseSchema.safeParse(payload);
+  if (!parsed.success) throw new OpenAiResponseError("provider");
+  const result = parsed.data;
+  const blocks = result.output.flatMap((item) => item.type === "message" ? item.content ?? [] : []);
+  const refusal = blocks.some((block) => block.type === "refusal") || result.incomplete_details?.reason === "content_filter";
+  const stop = refusal ? "refusal" : result.status === "completed" ? "completed" : result.incomplete_details?.reason === "max_output_tokens" ? "max_tokens" : "failed";
+  const cachedTokens = Math.min(result.usage?.input_tokens ?? 0, result.usage?.input_tokens_details?.cached_tokens ?? 0);
+  return {
+    model: result.model,
+    text: blocks.map((block) => block.type === "output_text" ? block.text ?? "" : "").join(""),
+    stop,
+    usage: result.usage ? {
+      inputTokens: result.usage.input_tokens - cachedTokens,
+      outputTokens: result.usage.output_tokens,
+      cacheReadTokens: cachedTokens,
+      cacheCreationTokens: 0
+    } : null
+  };
+}
+
 // server/modules/admin/aiCheck.ts
 var RESULT_TTL_MS = 15e3;
 function providerStatus(error62) {
@@ -60715,6 +60788,45 @@ async function probeAnthropicAi(config2) {
     status = providerStatus(error62);
   }
   return { status, model: config2.model, checkedAt: (/* @__PURE__ */ new Date()).toISOString() };
+}
+async function probeFallbackAi(input2) {
+  if (input2.provider === "anthropic") {
+    const result = await probeAnthropicAi({ anthropicApiKey: input2.token, model: input2.model });
+    return { ...result, provider: input2.provider };
+  }
+  let status = "provider_unavailable";
+  try {
+    const result = await requestOpenAiResponse(input2.token, {
+      model: input2.model,
+      max_output_tokens: 16,
+      input: "Reply with OK."
+    }, 8e3);
+    if (result.stop === "completed" && result.text.trim()) status = "available";
+  } catch (error62) {
+    if (error62 instanceof OpenAiResponseError) {
+      switch (error62.kind) {
+        case "authentication":
+          status = "invalid_key";
+          break;
+        case "permission":
+          status = "permission_denied";
+          break;
+        case "model":
+          status = "model_unavailable";
+          break;
+        case "billing":
+          status = "billing_limit";
+          break;
+        case "rate-limit":
+          status = "rate_limited";
+          break;
+        case "request":
+          status = "request_rejected";
+          break;
+      }
+    }
+  }
+  return { status, provider: input2.provider, model: input2.model, checkedAt: (/* @__PURE__ */ new Date()).toISOString() };
 }
 function createAdminAiCheck(config2) {
   let recent;
@@ -60942,9 +61054,8 @@ function parseBoxSpecMessage(msg) {
   } catch {
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new BoxSpecResponseError("no_output");
-  const { explanation, ...fields } = raw;
   return {
-    spec: sanitize({ ...fields, reasoning: explanation }, false),
+    spec: parseGeneratedBoxSpec(raw),
     model: msg.model,
     // usage ระดับบนคือรอบที่ตอบ — รอบที่ถูกปฏิเสธก่อน fallback อยู่ใน usage.iterations ไม่ได้รวมตรงนี้
     usage: {
@@ -60954,6 +61065,10 @@ function parseBoxSpecMessage(msg) {
       cacheCreationTokens: msg.usage.cache_creation_input_tokens ?? 0
     }
   };
+}
+function parseGeneratedBoxSpec(raw) {
+  const { explanation, ...fields } = raw;
+  return sanitize({ ...fields, reasoning: explanation }, false);
 }
 async function askClaudeWithUsage(apiKey, model, prompt, current, image, limits) {
   const client = new Anthropic({
@@ -62259,9 +62374,9 @@ var AnthropicAiService = class {
     this.limits = limits;
     this.artworkLimits = artworkLimits;
   }
-  async generateBoxSpec(apiKey, input2) {
+  async generateBoxSpec(apiKey, input2, model = this.model) {
     try {
-      return await askClaudeWithUsage(apiKey, this.model, input2.prompt, input2.current, input2.image, this.limits);
+      return await askClaudeWithUsage(apiKey, model, input2.prompt, input2.current, input2.image, this.limits);
     } catch (error62) {
       if (error62 instanceof BoxSpecResponseError) {
         throw new AiProviderError(error62.reason === "refusal" ? "refusal" : "provider", error62);
@@ -62293,7 +62408,30 @@ var AnthropicAiService = class {
 
 // server/modules/ai/aiFallback.ts
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-var purpose = Buffer.from("packit:anthropic:fallback:v1");
+
+// shared/contracts/aiProviders.ts
+var AI_PROVIDERS = ["anthropic", "openai"];
+var AI_FALLBACK_MODELS = {
+  anthropic: AI_MODEL_CHOICES,
+  openai: [
+    { id: "gpt-5.4-mini", label: "GPT-5.4 mini" },
+    { id: "gpt-5.4", label: "GPT-5.4" }
+  ]
+};
+function isAiFallbackModel(provider, model) {
+  return AI_FALLBACK_MODELS[provider].some((choice) => choice.id === model);
+}
+
+// server/modules/ai/aiFallback.ts
+var purposes = {
+  v1: Buffer.from("packit:anthropic:fallback:v1"),
+  v2: Buffer.from("packit:ai:fallback:v2")
+};
+var credentialSchema = external_exports.object({
+  provider: external_exports.enum(AI_PROVIDERS),
+  model: external_exports.string().min(1).max(150),
+  token: external_exports.string().min(1).max(512)
+}).strict();
 var AiFallback = class {
   constructor(repository, encryptionKey, model, primaryKey) {
     this.repository = repository;
@@ -62302,51 +62440,68 @@ var AiFallback = class {
     this.wrappingKey = Buffer.from(encryptionKey, "hex");
   }
   wrappingKey;
-  seal(token) {
+  seal(value, version4) {
     const nonce = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", this.wrappingKey, nonce);
-    cipher.setAAD(purpose);
-    const encrypted = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
-    return ["v1", nonce.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
+    cipher.setAAD(purposes[version4]);
+    const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+    return [version4, nonce.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
   }
   open(stored) {
     if (!stored.ciphertext) return null;
     try {
       const parts = stored.ciphertext.split(".");
-      if (parts.length !== 4 || parts[0] !== "v1") throw new Error();
+      const version4 = parts[0];
+      if (parts.length !== 4 || version4 !== "v1" && version4 !== "v2") throw new Error();
       const [nonce, tag, encrypted] = parts.slice(1).map((part) => Buffer.from(part, "base64url"));
       if (nonce.length !== 12 || tag.length !== 16) throw new Error();
       const decipher = createDecipheriv("aes-256-gcm", this.wrappingKey, nonce);
-      decipher.setAAD(purpose);
+      decipher.setAAD(purposes[version4]);
       decipher.setAuthTag(tag);
-      return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+      const value = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+      return version4 === "v1" ? { provider: "anthropic", model: this.model, token: value } : credentialSchema.parse(JSON.parse(value));
     } catch {
       throw new HttpError(503, "CONFIGURATION_ERROR", "\u0E40\u0E1B\u0E34\u0E14\u0E04\u0E35\u0E22\u0E4C AI \u0E2A\u0E33\u0E23\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49 \u0E01\u0E23\u0E38\u0E13\u0E32\u0E15\u0E23\u0E27\u0E08\u0E04\u0E35\u0E22\u0E4C\u0E40\u0E02\u0E49\u0E32\u0E23\u0E2B\u0E31\u0E2A\u0E02\u0E2D\u0E07\u0E40\u0E0B\u0E34\u0E23\u0E4C\u0E1F\u0E40\u0E27\u0E2D\u0E23\u0E4C");
     }
   }
   metadata(row) {
-    return { storageEnabled: true, configured: row.ciphertext !== null, revision: row.revision, updatedAt: row.updatedAt };
+    let value = null;
+    try {
+      value = this.open(row);
+    } catch (error62) {
+      if (!(error62 instanceof HttpError)) throw error62;
+    }
+    return {
+      storageEnabled: true,
+      configured: row.ciphertext !== null,
+      revision: row.revision,
+      updatedAt: row.updatedAt,
+      provider: value?.provider ?? null,
+      model: value?.model ?? null
+    };
   }
   async status() {
     return this.metadata(await this.repository.read());
   }
-  async readKey() {
+  async readCredential() {
     return this.open(await this.repository.read());
   }
   async check() {
-    const token = await this.readKey();
-    return probeAnthropicAi(token ? { anthropicApiKey: token, model: this.model } : null);
+    const input2 = await this.readCredential();
+    return input2 ? probeFallbackAi(input2) : probeAnthropicAi(null);
   }
-  async save(actorId, revision, token) {
-    if (token === this.primaryKey) throw new HttpError(422, "VALIDATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C\u0E2A\u0E33\u0E23\u0E2D\u0E07\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19\u0E04\u0E19\u0E25\u0E30\u0E04\u0E35\u0E22\u0E4C\u0E01\u0E31\u0E1A\u0E04\u0E35\u0E22\u0E4C\u0E2B\u0E25\u0E31\u0E01");
+  async save(actorId, revision, input2) {
+    const credential = typeof input2 === "string" ? { token: input2, provider: "anthropic", model: this.model } : input2;
+    if (credential.token === this.primaryKey) throw new HttpError(422, "VALIDATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C\u0E2A\u0E33\u0E23\u0E2D\u0E07\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19\u0E04\u0E19\u0E25\u0E30\u0E04\u0E35\u0E22\u0E4C\u0E01\u0E31\u0E1A\u0E04\u0E35\u0E22\u0E4C\u0E2B\u0E25\u0E31\u0E01");
     if ((await this.repository.read()).revision !== revision) {
       throw new HttpError(409, "REVISION_CONFLICT", "\u0E04\u0E35\u0E22\u0E4C\u0E2A\u0E33\u0E23\u0E2D\u0E07\u0E21\u0E35\u0E01\u0E32\u0E23\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E41\u0E1B\u0E25\u0E07 \u0E01\u0E23\u0E38\u0E13\u0E32\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E25\u0E48\u0E32\u0E2A\u0E38\u0E14");
     }
-    const checked = await probeAnthropicAi({ anthropicApiKey: token, model: this.model });
+    const checked = await probeFallbackAi(credential);
     if (checked.status !== "available") {
       throw new HttpError(422, "VALIDATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C\u0E2A\u0E33\u0E23\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E1C\u0E48\u0E32\u0E19\u0E01\u0E32\u0E23\u0E17\u0E14\u0E2A\u0E2D\u0E1A", { status: checked.status });
     }
-    const saved = await this.repository.write(actorId, revision, this.seal(token));
+    const ciphertext = typeof input2 === "string" ? this.seal(input2, "v1") : this.seal(JSON.stringify(credential), "v2");
+    const saved = await this.repository.write(actorId, revision, ciphertext);
     return this.metadata(saved);
   }
   async remove(actorId, revision) {
@@ -62366,11 +62521,94 @@ async function prepareAiCall(primary, loadFallback) {
     } catch (error62) {
       if (!(error62 instanceof AiProviderError) || !error62.mayUseFallback) throw error62;
       const fallback = await loadFallback().catch(() => null);
-      if (!fallback || fallback === primary) throw error62;
+      if (!fallback || fallback.token === primary.token) throw error62;
       return run(fallback);
     }
   };
 }
+
+// server/modules/ai/openAiService.ts
+function generationError(error62) {
+  if (error62 instanceof AiProviderError) return error62;
+  if (error62 instanceof ArtworkResponseError && error62.reason === "refusal") return new AiProviderError("refusal");
+  if (error62 instanceof ArtworkAttemptTimeout || error62 instanceof ArtworkDeadlineError) return new AiProviderError("timeout");
+  if (error62 instanceof OpenAiResponseError) {
+    switch (error62.kind) {
+      case "authentication":
+      case "permission":
+      case "billing":
+      case "rate-limit":
+      case "timeout":
+        return new AiProviderError(error62.kind);
+    }
+  }
+  return new AiProviderError("provider");
+}
+var OpenAiService = class {
+  async generateBoxSpec(token, input2, model = "gpt-5.4-mini") {
+    try {
+      const response = await requestOpenAiResponse(token, {
+        model,
+        instructions: API_SYSTEM,
+        input: [{
+          role: "user",
+          content: [
+            { type: "input_text", text: buildUserContent(input2.prompt, input2.current) },
+            ...input2.image ? [openAiImage(input2.image)] : []
+          ]
+        }],
+        max_output_tokens: 2048,
+        text: { format: { type: "json_schema", name: "box_spec", strict: true, schema: BOX_SPEC_SCHEMA } }
+      }, 5e4);
+      if (response.stop === "refusal") throw new AiProviderError("refusal");
+      const spec = response.stop === "completed" ? extractJson(response.text) : null;
+      if (!spec) throw new AiProviderError("provider");
+      return { spec: parseGeneratedBoxSpec(spec), model: response.model, usage: response.usage };
+    } catch (error62) {
+      throw generationError(error62);
+    }
+  }
+  async generateArtwork(token, input2, model = "gpt-5.4-mini") {
+    const deadline = Date.now() + 13e4;
+    let report = null;
+    const ask = async (messages, compact) => {
+      const remaining = deadline - Date.now();
+      if (remaining < 1e4) throw new ArtworkDeadlineError();
+      const converted = messages.map((message) => ({
+        role: message.role,
+        content: typeof message.content === "string" ? message.content : message.content.map((block) => {
+          if (block.type === "text") return { type: "input_text", text: block.text };
+          if (block.type === "image" && block.source.type === "base64") {
+            return openAiImage({ mediaType: block.source.media_type, data: block.source.data });
+          }
+          throw new AiProviderError("internal");
+        })
+      }));
+      const response = await requestOpenAiResponse(token, {
+        model,
+        input: converted,
+        instructions: ARTWORK_SYSTEM + JSON_INSTRUCTION2,
+        max_output_tokens: compact ? 5e3 : 1e4,
+        text: { format: { type: "json_object" } }
+      }, Math.min(remaining, 65e3)).catch((error62) => {
+        if (error62 instanceof OpenAiResponseError && error62.kind === "timeout") throw new ArtworkAttemptTimeout();
+        throw error62;
+      });
+      if (response.usage) report = addAiUsage(report, response.model, response.usage);
+      if (response.stop === "refusal") throw new ArtworkResponseError("refusal", "\u0E42\u0E21\u0E40\u0E14\u0E25\u0E1B\u0E0F\u0E34\u0E40\u0E2A\u0E18\u0E04\u0E33\u0E02\u0E2D");
+      if (response.stop === "max_tokens") throw new ArtworkResponseError("max_tokens", "\u0E04\u0E33\u0E15\u0E2D\u0E1A\u0E16\u0E39\u0E01\u0E15\u0E31\u0E14\u0E01\u0E48\u0E2D\u0E19\u0E08\u0E1A");
+      if (response.stop !== "completed") throw new AiProviderError("provider");
+      return { raw: extractJson(response.text), text: response.text, model: response.model };
+    };
+    try {
+      const result = await designArtwork(ask, input2);
+      if (!result.plan) throw new AiProviderError("provider");
+      return { result, model: result.model || model, usage: report, report };
+    } catch (error62) {
+      throw generationError(error62);
+    }
+  }
+};
 
 // server/modules/assets/validation.ts
 var assetIdSchema = external_exports.uuid();
@@ -63038,10 +63276,22 @@ async function serveAdminRoute(route, request, repository, aiDiagnostic) {
       const { revision: revision2 } = input2.strict().parse(body);
       return { status: 200, data: await fallback.remove(actor.userId, revision2) };
     }
-    const { revision, token } = input2.extend({
-      token: external_exports.string().trim().max(512).regex(/^sk-ant-api[A-Za-z0-9_-]{16,}$/)
+    const tokenSchema = external_exports.string().trim().max(512);
+    const legacy = input2.extend({ token: tokenSchema.regex(/^sk-ant-api[A-Za-z0-9_-]{16,}$/) }).strict().safeParse(body);
+    if (legacy.success) {
+      return { status: 200, data: await fallback.save(actor.userId, legacy.data.revision, legacy.data.token) };
+    }
+    const { revision, provider, model, token } = input2.extend({
+      provider: external_exports.enum(AI_PROVIDERS),
+      model: external_exports.string().max(150),
+      token: tokenSchema
     }).strict().parse(body);
-    return { status: 200, data: await fallback.save(actor.userId, revision, token) };
+    if (!isAiFallbackModel(provider, model)) {
+      throw new HttpError(422, "VALIDATION_ERROR", "\u0E42\u0E21\u0E40\u0E14\u0E25\u0E19\u0E35\u0E49\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E23\u0E2D\u0E07\u0E23\u0E31\u0E1A\u0E01\u0E31\u0E1A\u0E1C\u0E39\u0E49\u0E43\u0E2B\u0E49\u0E1A\u0E23\u0E34\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E40\u0E25\u0E37\u0E2D\u0E01");
+    }
+    const keyPattern = provider === "anthropic" ? /^sk-ant-api[A-Za-z0-9_-]{16,}$/ : /^sk-(?!ant-|admin-)[A-Za-z0-9_-]{16,}$/;
+    if (!keyPattern.test(token)) throw new HttpError(422, "VALIDATION_ERROR", "\u0E23\u0E39\u0E1B\u0E41\u0E1A\u0E1A API key \u0E44\u0E21\u0E48\u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A\u0E1C\u0E39\u0E49\u0E43\u0E2B\u0E49\u0E1A\u0E23\u0E34\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E40\u0E25\u0E37\u0E2D\u0E01");
+    return { status: 200, data: await fallback.save(actor.userId, revision, { provider, model, token }) };
   }
   if (route.kind === "users") {
     const q = adminUserQuery.parse(query);
@@ -63277,31 +63527,31 @@ var AI_ROUTE = "POST /api/v1/ai/box-spec";
 var AI_ARTWORK_ROUTE = "POST /api/v1/ai/artwork";
 function aiRouteError(error62, requestId, route) {
   if (error62 instanceof HttpError) return error62;
-  let httpError;
+  let httpError2;
   if (error62 instanceof AiProviderError && error62.kind === "authentication") {
-    httpError = new HttpError(503, "CONFIGURATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C AI \u0E02\u0E2D\u0E07 server \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07");
+    httpError2 = new HttpError(503, "CONFIGURATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C AI \u0E02\u0E2D\u0E07 server \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07");
   } else if (error62 instanceof AiProviderError && error62.kind === "permission") {
-    httpError = new HttpError(503, "CONFIGURATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C AI \u0E02\u0E2D\u0E07 server \u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49");
+    httpError2 = new HttpError(503, "CONFIGURATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C AI \u0E02\u0E2D\u0E07 server \u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49");
   } else if (error62 instanceof AiProviderError && error62.kind === "billing") {
-    httpError = new HttpError(503, "AI_PROVIDER_UNAVAILABLE", "\u0E40\u0E04\u0E23\u0E14\u0E34\u0E15\u0E2B\u0E23\u0E37\u0E2D\u0E27\u0E07\u0E40\u0E07\u0E34\u0E19\u0E02\u0E2D\u0E07\u0E1A\u0E23\u0E34\u0E01\u0E32\u0E23 AI \u0E44\u0E21\u0E48\u0E40\u0E1E\u0E35\u0E22\u0E07\u0E1E\u0E2D");
+    httpError2 = new HttpError(503, "AI_PROVIDER_UNAVAILABLE", "\u0E40\u0E04\u0E23\u0E14\u0E34\u0E15\u0E2B\u0E23\u0E37\u0E2D\u0E27\u0E07\u0E40\u0E07\u0E34\u0E19\u0E02\u0E2D\u0E07\u0E1A\u0E23\u0E34\u0E01\u0E32\u0E23 AI \u0E44\u0E21\u0E48\u0E40\u0E1E\u0E35\u0E22\u0E07\u0E1E\u0E2D");
   } else if (error62 instanceof AiProviderError && error62.kind === "rate-limit") {
-    httpError = new HttpError(429, "AI_RATE_LIMITED", "\u0E40\u0E23\u0E35\u0E22\u0E01 AI \u0E16\u0E35\u0E48\u0E40\u0E01\u0E34\u0E19\u0E44\u0E1B \u0E23\u0E2D\u0E2A\u0E31\u0E01\u0E04\u0E23\u0E39\u0E48\u0E41\u0E25\u0E49\u0E27\u0E25\u0E2D\u0E07\u0E43\u0E2B\u0E21\u0E48");
+    httpError2 = new HttpError(429, "AI_RATE_LIMITED", "\u0E40\u0E23\u0E35\u0E22\u0E01 AI \u0E16\u0E35\u0E48\u0E40\u0E01\u0E34\u0E19\u0E44\u0E1B \u0E23\u0E2D\u0E2A\u0E31\u0E01\u0E04\u0E23\u0E39\u0E48\u0E41\u0E25\u0E49\u0E27\u0E25\u0E2D\u0E07\u0E43\u0E2B\u0E21\u0E48");
   } else if (error62 instanceof AiProviderError && error62.kind === "timeout") {
-    httpError = new HttpError(504, "AI_PROVIDER_UNAVAILABLE", "AI \u0E43\u0E0A\u0E49\u0E40\u0E27\u0E25\u0E32\u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E40\u0E01\u0E34\u0E19\u0E01\u0E33\u0E2B\u0E19\u0E14 \u0E25\u0E2D\u0E07\u0E43\u0E2B\u0E21\u0E48\u0E2D\u0E35\u0E01\u0E04\u0E23\u0E31\u0E49\u0E07");
+    httpError2 = new HttpError(504, "AI_PROVIDER_UNAVAILABLE", "AI \u0E43\u0E0A\u0E49\u0E40\u0E27\u0E25\u0E32\u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E40\u0E01\u0E34\u0E19\u0E01\u0E33\u0E2B\u0E19\u0E14 \u0E25\u0E2D\u0E07\u0E43\u0E2B\u0E21\u0E48\u0E2D\u0E35\u0E01\u0E04\u0E23\u0E31\u0E49\u0E07");
   } else if (error62 instanceof AiProviderError && error62.kind === "refusal") {
-    httpError = new HttpError(502, "AI_PROVIDER_UNAVAILABLE", "AI \u0E44\u0E21\u0E48\u0E23\u0E31\u0E1A\u0E04\u0E33\u0E02\u0E2D\u0E19\u0E35\u0E49 \u0E25\u0E2D\u0E07\u0E1B\u0E23\u0E31\u0E1A\u0E04\u0E33\u0E2D\u0E18\u0E34\u0E1A\u0E32\u0E22\u0E41\u0E25\u0E49\u0E27\u0E2A\u0E48\u0E07\u0E43\u0E2B\u0E21\u0E48");
+    httpError2 = new HttpError(502, "AI_PROVIDER_UNAVAILABLE", "AI \u0E44\u0E21\u0E48\u0E23\u0E31\u0E1A\u0E04\u0E33\u0E02\u0E2D\u0E19\u0E35\u0E49 \u0E25\u0E2D\u0E07\u0E1B\u0E23\u0E31\u0E1A\u0E04\u0E33\u0E2D\u0E18\u0E34\u0E1A\u0E32\u0E22\u0E41\u0E25\u0E49\u0E27\u0E2A\u0E48\u0E07\u0E43\u0E2B\u0E21\u0E48");
   } else {
-    httpError = new HttpError(502, "AI_PROVIDER_UNAVAILABLE", "\u0E1A\u0E23\u0E34\u0E01\u0E32\u0E23 AI \u0E02\u0E31\u0E14\u0E02\u0E49\u0E2D\u0E07 \u0E25\u0E2D\u0E07\u0E43\u0E2B\u0E21\u0E48\u0E2D\u0E35\u0E01\u0E04\u0E23\u0E31\u0E49\u0E07");
+    httpError2 = new HttpError(502, "AI_PROVIDER_UNAVAILABLE", "\u0E1A\u0E23\u0E34\u0E01\u0E32\u0E23 AI \u0E02\u0E31\u0E14\u0E02\u0E49\u0E2D\u0E07 \u0E25\u0E2D\u0E07\u0E43\u0E2B\u0E21\u0E48\u0E2D\u0E35\u0E01\u0E04\u0E23\u0E31\u0E49\u0E07");
   }
   logServerEvent("error", "ai_provider_error", {
     requestId,
     route,
-    status: httpError.status,
-    code: httpError.code,
+    status: httpError2.status,
+    code: httpError2.code,
     kind: error62 instanceof AiProviderError ? error62.kind : "unexpected",
     error: error62 instanceof AiProviderError ? error62.providerMessage : errorMessageForLog(error62)
   });
-  return httpError;
+  return httpError2;
 }
 async function chargedAiCall(ctx, call) {
   const reservation = await ctx.billingService.reserveAiCredit(ctx.actor, ctx.workspaceId, ctx.operationId, ctx.kind);
@@ -63363,7 +63613,9 @@ function createApiRouter(config2, dependencies = {}) {
   const marketplaceRepository = config2.marketplaceSuppliersEnabled ? dependencies.marketplaceRepository === void 0 ? config2.supabase && createSupabaseMarketplaceRepository(config2.supabase) : dependencies.marketplaceRepository : null;
   const adminRepository = config2.marketplaceSuppliersEnabled && config2.supabase ? createSupabaseAdminRepository(config2.supabase) : null;
   const aiFallback = config2.supabase && config2.aiFallbackEncryptionKey ? new AiFallback(createAiFallbackRepository(config2.supabase), config2.aiFallbackEncryptionKey, aiModel, config2.ai?.anthropicApiKey ?? null) : void 0;
-  const loadFallbackKey = () => aiFallback?.readKey() ?? Promise.resolve(null);
+  const primaryAi = config2.ai ? { provider: "anthropic", token: config2.ai.anthropicApiKey } : null;
+  const loadFallbackCredential = () => aiFallback?.readCredential() ?? Promise.resolve(null);
+  const openAi = new OpenAiService();
   const adminAiDiagnostic = marketplaceRepository ? {
     isSupplierReviewer: async (actor) => (await marketplaceRepository.context(actor)).isSupplierReviewer,
     check: createAdminAiCheck(config2.ai),
@@ -63401,8 +63653,8 @@ function createApiRouter(config2, dependencies = {}) {
         const body = { data, requestId };
         sendJson(res, 200, body, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A session \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A session \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63419,8 +63671,8 @@ function createApiRouter(config2, dependencies = {}) {
         const data = await sessionService.getMe(actor);
         sendJson(res, 200, { data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E1A\u0E31\u0E0D\u0E0A\u0E35\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E1A\u0E31\u0E0D\u0E0A\u0E35\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63443,8 +63695,8 @@ function createApiRouter(config2, dependencies = {}) {
         }, adminRepository, adminAiDiagnostic);
         sendJson(res, result.status, { data: result.data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : error63 instanceof ZodError ? new HttpError(422, "VALIDATION_ERROR", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07") : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : error63 instanceof ZodError ? new HttpError(422, "VALIDATION_ERROR", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07") : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63467,8 +63719,8 @@ function createApiRouter(config2, dependencies = {}) {
         }, conversationRepository);
         sendJson(res, result.status, { data: result.data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : error63 instanceof ZodError ? new HttpError(422, "VALIDATION_ERROR", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07") : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : error63 instanceof ZodError ? new HttpError(422, "VALIDATION_ERROR", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07") : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63491,8 +63743,8 @@ function createApiRouter(config2, dependencies = {}) {
         }, commerceRepository);
         sendJson(res, result.status, { data: result.data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : error63 instanceof ZodError ? new HttpError(422, "VALIDATION_ERROR", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07") : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : error63 instanceof ZodError ? new HttpError(422, "VALIDATION_ERROR", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07") : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63520,8 +63772,8 @@ function createApiRouter(config2, dependencies = {}) {
         }, marketplaceRepository);
         sendJson(res, result.status, { data: result.data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23 Marketplace \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23 Marketplace \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63545,8 +63797,8 @@ function createApiRouter(config2, dependencies = {}) {
         const data = await billingService.listAiHistory(actor, workspaceId, cursor ?? null, limit2);
         sendJson(res, 200, { data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E1B\u0E23\u0E30\u0E27\u0E31\u0E15\u0E34\u0E01\u0E32\u0E23\u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19 AI \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E1B\u0E23\u0E30\u0E27\u0E31\u0E15\u0E34\u0E01\u0E32\u0E23\u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19 AI \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63568,20 +63820,23 @@ function createApiRouter(config2, dependencies = {}) {
         } catch (error63) {
           throw new HttpError(422, "VALIDATION_ERROR", `\u0E04\u0E33\u0E02\u0E2D\u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E32\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07 (${error63 instanceof Error ? error63.message : "body"})`);
         }
-        const generateWithKey = await prepareAiCall(config2.ai?.anthropicApiKey ?? null, loadFallbackKey);
+        const generateWithCredential = await prepareAiCall(primaryAi, loadFallbackCredential);
         const modelChoice = isAiModelChoiceEnabled(config2);
         const { value, credits } = await chargedAiCall(
           { billingService, actor, workspaceId: input2.workspaceId, operationId: input2.operationId, kind: "artwork", requestId, route: AI_ARTWORK_ROUTE, hasImage: request.images.length > 0 },
           async () => {
-            const generated = await generateWithKey((key) => aiService.generateArtwork(key, request, modelChoice ? request.model : void 0));
+            const generated = await generateWithCredential((credential) => {
+              const service = credential.provider === "openai" ? openAi : aiService;
+              return service.generateArtwork(credential.token, request, credential.model ?? (modelChoice ? request.model : void 0));
+            });
             return { value: generated, model: generated.model, usage: generated.usage };
           }
         );
         const usage = modelChoice && value.report ? { usage: value.report } : {};
         sendJson(res, 200, { data: { ...value.result, ...usage, credits }, requestId }, requestId);
       } catch (error63) {
-        const httpError = aiRouteError(error63, requestId, AI_ARTWORK_ROUTE);
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = aiRouteError(error63, requestId, AI_ARTWORK_ROUTE);
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63605,22 +63860,25 @@ function createApiRouter(config2, dependencies = {}) {
         if (input2.image !== void 0 && !image) {
           throw new HttpError(422, "VALIDATION_ERROR", "\u0E23\u0E39\u0E1B\u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07\u0E2B\u0E23\u0E37\u0E2D\u0E43\u0E2B\u0E0D\u0E48\u0E40\u0E01\u0E34\u0E19\u0E44\u0E1B");
         }
-        const generateWithKey = await prepareAiCall(config2.ai?.anthropicApiKey ?? null, loadFallbackKey);
+        const generateWithCredential = await prepareAiCall(primaryAi, loadFallbackCredential);
         const { value: spec, credits } = await chargedAiCall(
           { billingService, actor, workspaceId: input2.workspaceId, operationId: input2.operationId, kind: "spec", requestId, route: AI_ROUTE, hasImage: image !== void 0 },
           async () => {
-            const generated = await generateWithKey((key) => aiService.generateBoxSpec(key, {
-              prompt: input2.prompt.trim(),
-              ...current ? { current } : {},
-              ...image ? { image } : {}
-            }));
+            const generated = await generateWithCredential((credential) => {
+              const service = credential.provider === "openai" ? openAi : aiService;
+              return service.generateBoxSpec(credential.token, {
+                prompt: input2.prompt.trim(),
+                ...current ? { current } : {},
+                ...image ? { image } : {}
+              }, credential.model);
+            });
             return { value: generated.spec, model: generated.model, usage: generated.usage };
           }
         );
         sendJson(res, 200, { data: { ...spec, credits }, requestId }, requestId);
       } catch (error63) {
-        const httpError = aiRouteError(error63, requestId, AI_ROUTE);
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = aiRouteError(error63, requestId, AI_ROUTE);
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63670,8 +63928,8 @@ function createApiRouter(config2, dependencies = {}) {
         res.setHeader("allow", "GET, POST");
         throw new HttpError(405, "METHOD_NOT_ALLOWED", "Method \u0E19\u0E35\u0E49\u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A endpoint \u0E44\u0E21\u0E48\u0E44\u0E14\u0E49");
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23\u0E01\u0E31\u0E1A\u0E42\u0E1B\u0E23\u0E40\u0E08\u0E01\u0E15\u0E4C\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23\u0E01\u0E31\u0E1A\u0E42\u0E1B\u0E23\u0E40\u0E08\u0E01\u0E15\u0E4C\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63690,8 +63948,8 @@ function createApiRouter(config2, dependencies = {}) {
         const data = await projectService.importLegacy(actor, input2);
         sendJson(res, 200, { data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E22\u0E49\u0E32\u0E22\u0E42\u0E1B\u0E23\u0E40\u0E08\u0E01\u0E15\u0E4C\u0E40\u0E14\u0E34\u0E21\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E22\u0E49\u0E32\u0E22\u0E42\u0E1B\u0E23\u0E40\u0E08\u0E01\u0E15\u0E4C\u0E40\u0E14\u0E34\u0E21\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63716,8 +63974,8 @@ function createApiRouter(config2, dependencies = {}) {
           sendJson(res, 200, { data, requestId }, requestId);
         }
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23\u0E01\u0E31\u0E1A\u0E44\u0E1F\u0E25\u0E4C\u0E23\u0E39\u0E1B\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23\u0E01\u0E31\u0E1A\u0E44\u0E1F\u0E25\u0E4C\u0E23\u0E39\u0E1B\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63750,8 +64008,8 @@ function createApiRouter(config2, dependencies = {}) {
           sendJson(res, data.state === "validating" ? 202 : 200, { data, requestId }, requestId);
         }
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23\u0E01\u0E31\u0E1A\u0E44\u0E1F\u0E25\u0E4C\u0E23\u0E39\u0E1B\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23\u0E01\u0E31\u0E1A\u0E44\u0E1F\u0E25\u0E4C\u0E23\u0E39\u0E1B\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63778,13 +64036,13 @@ function createApiRouter(config2, dependencies = {}) {
         const data = await billingService.getEntitlements(actor, query.workspaceId);
         sendJson(res, 200, { data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : unexpectedError(
+        const httpError2 = error63 instanceof HttpError ? error63 : unexpectedError(
           requestId,
           "GET /api/v1/billing/entitlements",
           error63,
           new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E01\u0E32\u0E23\u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08")
         );
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63803,13 +64061,13 @@ function createApiRouter(config2, dependencies = {}) {
         const data = await billingService.createOrder(actor, input2);
         sendJson(res, 201, { data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : unexpectedError(
+        const httpError2 = error63 instanceof HttpError ? error63 : unexpectedError(
           requestId,
           "POST /api/v1/billing/orders",
           error63,
           new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E2A\u0E23\u0E49\u0E32\u0E07\u0E04\u0E33\u0E2A\u0E31\u0E48\u0E07\u0E0B\u0E37\u0E49\u0E2D\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08")
         );
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63832,13 +64090,13 @@ function createApiRouter(config2, dependencies = {}) {
         const data = await billingService.devFulfilOrder(actor, orderId, requestId);
         sendJson(res, 200, { data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : unexpectedError(
+        const httpError2 = error63 instanceof HttpError ? error63 : unexpectedError(
           requestId,
           "POST /api/v1/billing/orders/:id/dev-fulfil",
           error63,
           new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E08\u0E33\u0E25\u0E2D\u0E07\u0E01\u0E32\u0E23\u0E0A\u0E33\u0E23\u0E30\u0E40\u0E07\u0E34\u0E19\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08")
         );
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63857,13 +64115,13 @@ function createApiRouter(config2, dependencies = {}) {
         const items = await projectService.thumbnails(actor, input2.workspaceId, input2.projectIds);
         sendJson(res, 200, { data: { items }, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : unexpectedError(
+        const httpError2 = error63 instanceof HttpError ? error63 : unexpectedError(
           requestId,
           "POST /api/v1/projects/thumbnails",
           error63,
           new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E20\u0E32\u0E1E\u0E22\u0E48\u0E2D\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08")
         );
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63884,13 +64142,13 @@ function createApiRouter(config2, dependencies = {}) {
         const data = await projectService.putThumbnail(actor, projectId, input2);
         sendJson(res, 200, { data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : unexpectedError(
+        const httpError2 = error63 instanceof HttpError ? error63 : unexpectedError(
           requestId,
           "PUT /api/v1/projects/:id/thumbnail",
           error63,
           new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E20\u0E32\u0E1E\u0E22\u0E48\u0E2D\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08")
         );
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63910,13 +64168,13 @@ function createApiRouter(config2, dependencies = {}) {
         const data = await billingService.authorizeExport(actor, projectId, format);
         sendJson(res, 200, { data, requestId }, requestId);
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : unexpectedError(
+        const httpError2 = error63 instanceof HttpError ? error63 : unexpectedError(
           requestId,
           "POST /api/v1/projects/:id/export-authorizations",
           error63,
           new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E14\u0E32\u0E27\u0E19\u0E4C\u0E42\u0E2B\u0E25\u0E14\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08")
         );
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }
@@ -63957,8 +64215,8 @@ function createApiRouter(config2, dependencies = {}) {
         res.setHeader("allow", "GET, PUT, DELETE");
         throw new HttpError(405, "METHOD_NOT_ALLOWED", "Method \u0E19\u0E35\u0E49\u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A endpoint \u0E44\u0E21\u0E48\u0E44\u0E14\u0E49");
       } catch (error63) {
-        const httpError = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23\u0E01\u0E31\u0E1A\u0E42\u0E1B\u0E23\u0E40\u0E08\u0E01\u0E15\u0E4C\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
-        sendJson(res, httpError.status, toApiFailure(httpError, requestId), requestId);
+        const httpError2 = error63 instanceof HttpError ? error63 : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23\u0E01\u0E31\u0E1A\u0E42\u0E1B\u0E23\u0E40\u0E08\u0E01\u0E15\u0E4C\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+        sendJson(res, httpError2.status, toApiFailure(httpError2, requestId), requestId);
       }
       return;
     }

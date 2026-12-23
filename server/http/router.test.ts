@@ -428,12 +428,23 @@ describe('API router', () => {
     }
   })
 
-  it('retries with the saved fallback within the same PackIt credit reservation', async () => {
-    const fallbackKey = 'sk-ant-api-fixture-fallback-only'
+  it.each(['anthropic', 'openai'] as const)('retries with the saved %s fallback within the same PackIt credit reservation', async provider => {
+    const fallbackKey = provider === 'anthropic' ? 'sk-ant-api-fixture-fallback-only' : 'sk-fixture-openai-api-key'
+    const fallbackModel = provider === 'anthropic' ? 'claude-haiku-5-5' : 'gpt-5.4-mini'
     const encryptionKey = 'ab'.repeat(32)
     let stored: StoredAiFallback = { revision: operationId, ciphertext: null, updatedAt: null }
-    const fetch = vi.fn(async (url: string) =>
-      Response.json(url.includes('/rpc/packit_ai_fallback_read') ? stored : { type: 'message' }))
+    const fetch = vi.fn(async (url: string, opts?: RequestInit) => {
+      if (url.includes('/rpc/packit_ai_fallback_read')) return Response.json(stored)
+      if (provider === 'anthropic') return Response.json({ type: 'message' })
+      expect(url).toBe('https://api.openai.com/v1/responses')
+      expect(new Headers(opts?.headers).get('authorization')).toBe(`Bearer ${fallbackKey}`)
+      expect(JSON.parse(opts?.body as string).model).toBe(fallbackModel)
+      return Response.json({
+        status: 'completed', model: fallbackModel,
+        output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(boxSpec) }] }],
+        usage: { input_tokens: aiUsage.inputTokens, output_tokens: aiUsage.outputTokens },
+      })
+    })
     vi.stubGlobal('fetch', fetch)
     try {
       const fallback = new AiFallback({
@@ -443,15 +454,16 @@ describe('API router', () => {
           return stored
         },
       }, encryptionKey, aiModel, serverAiKey)
-      await fallback.save(actor.userId, operationId, fallbackKey)
+      await fallback.save(actor.userId, operationId, { provider, model: fallbackModel, token: fallbackKey })
       fetch.mockClear()
 
       const reserveAiCredit = vi.fn(async () => ({ requestId: aiRequestId, credits: 4 }))
       const settleAiRequest = vi.fn(async () => ({ credits: 4 }))
-      const generateBoxSpec = vi.fn(async (key: string) => {
+      const generateBoxSpec = vi.fn(async (key: string, _input: unknown, model?: string) => {
         if (key === serverAiKey) throw new AiProviderError('authentication', undefined, true)
         expect(key).toBe(fallbackKey)
-        return { spec: boxSpec, model: aiModel, usage: aiUsage }
+        expect(model).toBe(fallbackModel)
+        return { spec: boxSpec, model: fallbackModel, usage: aiUsage }
       })
       const configuredRouter = billingRouter(billingRepositoryStub({ reserveAiCredit, settleAiRequest }), {
         ai: { anthropicApiKey: serverAiKey, model: aiModel },
@@ -464,10 +476,11 @@ describe('API router', () => {
       const target = response()
       await configuredRouter(aiRequest({ workspaceId, operationId, prompt: 'กล่องของฝาก' }), target.res)
       expect(target.res.statusCode).toBe(200)
-      expect(generateBoxSpec.mock.calls.map(([key]) => key)).toEqual([serverAiKey, fallbackKey])
-      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(generateBoxSpec.mock.calls.map(([key]) => key))
+        .toEqual(provider === 'anthropic' ? [serverAiKey, fallbackKey] : [serverAiKey])
+      expect(fetch).toHaveBeenCalledTimes(provider === 'anthropic' ? 1 : 2)
       expect(reserveAiCredit).toHaveBeenCalledTimes(1)
-      expect(settleAiRequest).toHaveBeenCalledExactlyOnceWith(actor, aiRequestId, 'succeeded', { hasImage: false, model: aiModel, ...aiUsage })
+      expect(settleAiRequest).toHaveBeenCalledExactlyOnceWith(actor, aiRequestId, 'succeeded', { hasImage: false, model: fallbackModel, ...aiUsage })
       expect(JSON.stringify(target.readBody())).not.toContain(fallbackKey)
     } finally {
       vi.unstubAllGlobals()
