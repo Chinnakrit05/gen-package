@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cloudProjectDocumentSchema, createProjectInputSchema, legacyImportInputSchema } from './validation'
-import { FONTS } from '../../../src/core/artwork'
+import { FONTS, FRAMES, parseDeco, type ImageEl } from '../../../src/core/artwork'
 import { TEXT_FX_KINDS } from '../../../src/core/textFx'
 
 const validDocument = () => ({
@@ -120,6 +120,24 @@ describe('cloud project validation', () => {
         h: 20,
       }],
     }).success).toBe(false)
+  })
+
+  it('รูปภาพ: กรอบ/ครอป + สไตล์รูปภาพผ่าน schema และค่าผิดถูกปฏิเสธ', () => {
+    const { src: _src, ...stored } = parseDeco({
+      id: 'i1', type: 'image', src: 'data:image/png;base64,AAAA', aspect: 1, x: 0, y: 0, rot: 0, w: 20, h: 20,
+      cropX: -0.4, cropY: 1, cropZoom: 2.5,
+      tone: { kind: 'duo', color: '#154049', color2: '#fbf3df' }, adjust: { bright: 20, temp: -30 },
+      border: { color: '#ff0000', w: 1.5, dash: 'dot' }, outline: { width: 2, color: '#ffffff', width2: 1, color2: '#154049' }, fx: { kind: 'drop', blur: 2 },
+    }) as ImageEl
+    const doc = (over: Record<string, unknown> = {}) => cloudProjectDocumentSchema.safeParse({
+      ...validDocument(), decos: [{ ...stored, assetId: '6f9619ff-8b86-4d01-b42d-00cf4fc964ff', ...over }],
+    })
+    expect(doc().error?.issues ?? []).toEqual([])
+    for (const f of FRAMES) expect(doc({ frame: f.id }).success, f.id).toBe(true)
+    expect(doc({ frame: 'blob' }).success).toBe(false)
+    expect(doc({ tone: { kind: 'neon' } }).success).toBe(false)
+    expect(doc({ adjust: { bright: 101 } }).success).toBe(false)
+    expect(doc({ border: { color: '#ff0000', w: 0 } }).success).toBe(false)
   })
 
   it('rejects panel anchors with nonpositive geometry, out-of-panel positions, or unknown fields', () => {

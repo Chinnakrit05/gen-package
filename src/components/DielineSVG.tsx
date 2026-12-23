@@ -4,7 +4,7 @@ import { layoutDims } from '../core/dimLayout'
 import { delHandlePos } from './delHandle'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
-import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, imageMaskSVG, imageDrawAttrs, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeUnderSVG, hasPattern, shapeSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, hasImageMask, imageBorderSVG, imageDefsSVG, imageDrawAttrs, imageFilterUrl, imageUnderSVG, loadImageStyles, needsSilhouette, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeUnderSVG, hasPattern, shapeSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import type { SheetRect } from '../core/placeInView'
@@ -144,8 +144,11 @@ function decoInner(e: Deco): ReactNode {
   const w = elW(e)
   const h = elH(e)
   if (e.type === 'image') {
-    const mask = imageMaskSVG(e)
     const a = imageDrawAttrs(e)
+    // สไตล์รูป: สตริงชุดเดียวกับไฟล์ SVG วางรอบ <image> — ตัวรูปเป็น JSX แยก ไม่งั้นเบราว์เซอร์ถอดรหัสใหม่ทุกครั้งที่เลื่อนแถบ
+    const defs = imageDefsSVG(e)
+    const under = imageUnderSVG(e)
+    const border = imageBorderSVG(e)
     const img = (
       <image
         href={e.src}
@@ -154,16 +157,17 @@ function decoInner(e: Deco): ReactNode {
         width={a.w}
         height={a.h}
         preserveAspectRatio={a.par}
-        clipPath={mask ? `url(#${maskId(e.id)})` : undefined}
+        clipPath={hasImageMask(e) ? `url(#${maskId(e.id)})` : undefined}
+        filter={imageFilterUrl(e)}
       />
     )
-    return mask ? (
+    return (
       <>
-        <g dangerouslySetInnerHTML={{ __html: `<defs>${mask}</defs>` }} />
+        <g key="defs" dangerouslySetInnerHTML={{ __html: defs }} />
+        <g key="under" dangerouslySetInnerHTML={{ __html: under }} />
         {img}
+        <g key="border" dangerouslySetInnerHTML={{ __html: border }} />
       </>
-    ) : (
-      img
     )
   }
   if (e.type === 'shape') {
@@ -846,6 +850,17 @@ export const DielineSVG = memo(function DielineSVG({
     const dy = p.y - cy
     return { x: cx + Math.cos(r) * dx - Math.sin(r) * dy, y: cy + Math.sin(r) * dx + Math.cos(r) * dy }
   }
+
+  // ขอบสติกเกอร์/เงาของรูปเดินตามพิกเซลจริง → ถอดรหัสรูปก่อน แล้ววาดใหม่เมื่อพร้อม
+  const [, bumpImages] = useState(0)
+  const silhouetteKey = decos.filter(needsSilhouette).map((d) => `${d.src.length}:${d.src.slice(-48)}`).join('|')
+  useEffect(() => {
+    if (!silhouetteKey) return
+    let dead = false
+    void loadImageStyles(decos).then(() => { if (!dead) bumpImages((n) => n + 1) })
+    return () => { dead = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [silhouetteKey])
 
   useImperativeHandle(sheetViewRef, () => ({ toSheet, visible: () => (svgPx.w > 0 && svgPx.h > 0 ? visRect : null) }))
 

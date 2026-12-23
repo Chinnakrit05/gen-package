@@ -94,6 +94,10 @@ import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
   framePath,
   type Deco,
   type ImageEl,
+  resolveImageFx,
+  hasImageMask,
+  loadImageStyles,
+  bakeImageTones,
   type TextEl,
   type FillImage,
   type GradientDef,
@@ -106,6 +110,9 @@ import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
 import { DECO_CLIP_MIME, decodeDecoClip, decoClipText, encodeDecoClip, pasteCopies } from './core/decoClipboard'
 import { applyCutouts, CUTOUT_MARGIN, CUTOUT_MIN, type CutoutStatus } from './core/cutouts'
 import { CutoutIcon } from './components/editor-v2/CutoutIcon'
+import { ImageBorderIcon, ImageToneIcon, type ImageBorderStyleId } from './components/editor-v2/ImageStyleIcons'
+import { DUO_DEFAULT, IMAGE_ADJUST_KEYS, IMAGE_ADJUST_RANGE, IMAGE_BORDER_RANGE, IMAGE_BORDER_STEP, IMAGE_TONE_KINDS, SOLID_DEFAULT, duoPairs, type ImageAdjustKey, type ImageBorder, type ImageTone, type ImageToneKind } from './core/imageStyle'
+import { isOpaqueImage } from './core/imageStyleRender'
 import { TEXT_FX_KINDS, TEXT_FX_RANGE, LETTER_SPACING_RANGE, MIN_PRINT_LINE_MM, lightenHex, resolveTextFx, textFxAutoColor, textFxReach, type TextFx, type TextFxKind } from './core/textFx'
 import { BLEED_MAX, BLEED_MIN, BLEED_MM, clampBleed, computeGuides, guidesSVGLayer, type Guides } from './core/guides'
 // สีแนะนำในแผงเติมสีพื้นหลัง V2 (ตามดีไซน์ผู้ใช้ 2 ธ.ค. 2026)
@@ -1159,7 +1166,131 @@ const BOOLEAN_LABELS: Record<ShapeBooleanOp, { th: string; en: string; tipTh: st
   exclude: { th: 'ตัดส่วนซ้อน', en: 'Exclude', tipTh: 'ตัดส่วนที่วัตถุซ้อนทับกันออก เก็บส่วนที่ไม่ซ้อน', tipEn: 'Remove where the shapes overlap, keep the rest' },
 }
 
-function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTab, booleanReady, onBoolean, cutoutAllowed, cutoutStatus, paperColor }: {
+const TONE_LABELS: Record<ImageToneKind | 'none', { th: string; en: string }> = {
+  none: { th: 'ต้นฉบับ', en: 'Original' }, mono: { th: 'ขาวดำ', en: 'B&W' }, sepia: { th: 'ซีเปีย', en: 'Sepia' }, vintage: { th: 'วินเทจ', en: 'Vintage' },
+  warm: { th: 'อบอุ่น', en: 'Warm' }, duo: { th: 'ดูโอโทน', en: 'Duotone' }, solid: { th: 'สีเดียว', en: 'One color' },
+}
+const ADJUST_LABELS: Record<ImageAdjustKey, { th: string; en: string }> = {
+  bright: { th: 'ความสว่าง', en: 'Brightness' }, contrast: { th: 'คอนทราสต์', en: 'Contrast' }, sat: { th: 'ความอิ่มสี', en: 'Saturation' }, temp: { th: 'อุณหภูมิสี', en: 'Temperature' },
+}
+const IMAGE_BORDER_LABELS: Record<ImageBorderStyleId, { th: string; en: string }> = {
+  none: { th: 'ไม่มี', en: 'None' }, solid: { th: 'ทึบ', en: 'Solid' }, dash: { th: 'ประยาว', en: 'Long dash' }, short: { th: 'ประสั้น', en: 'Short dash' }, dot: { th: 'จุด', en: 'Dotted' },
+}
+
+// แท็บสไตล์ของรูปภาพ (ผู้ใช้ขอ 23 ธ.ค. 2026): สีและโทน · ปรับละเอียด · ขอบสติกเกอร์ · เงาและแสง · เส้นขอบกรอบรูป
+// ขอบสติกเกอร์/เงาเป็นหัวข้อเดียวกับรูปร่าง (ส่งเข้ามาจาก V2StylePanel)
+function V2ImageStyle({ image, disabled, colors, lightPaper, canRemoveBg, patch, outline, shadow }: {
+  image: ImageEl; disabled: boolean; colors: string[]; lightPaper: boolean; canRemoveBg: boolean
+  patch: (fn: (d: Deco) => Deco) => void; outline: React.ReactNode; shadow: React.ReactNode
+}) {
+  const t = useT()
+  const edit = (fn: (d: ImageEl) => ImageEl) => patch((d) => (d.type === 'image' ? fn(d) : d))
+  const tone = image.tone
+  // รูปทึบเต็มกรอบ (ภาพถ่าย/JPEG): สีเดียวและขอบตามรูปจะได้เป็นทรงกรอบ — บอกให้ลบพื้นหลังก่อน
+  const [opaque, setOpaque] = useState(false)
+  useEffect(() => {
+    let dead = false
+    setOpaque(false)
+    void isOpaqueImage(image.src).then((v) => { if (!dead) setOpaque(v) })
+    return () => { dead = true }
+  }, [image.src])
+  const pairs = duoPairs(colors)
+  const chooseTone = (k: ImageToneKind | null) => edit((d) => {
+    if (!k) { const { tone: _t, ...rest } = d; return rest }
+    if (d.tone?.kind === k) return d
+    const next: ImageTone = k === 'duo' ? { kind: k, color: pairs[0][0], color2: pairs[0][1] }
+      : k === 'solid' ? { kind: k, color: lightPaper ? SOLID_DEFAULT : '#ffffff' } : { kind: k }
+    return { ...d, tone: next }
+  })
+  const setTone = (v: Partial<ImageTone>) => edit((d) => (d.tone ? { ...d, tone: { ...d.tone, ...v } } : d))
+  const setAdjust = (k: ImageAdjustKey, v: number) => edit((d) => {
+    const { [k]: _old, ...others } = d.adjust ?? {}
+    const adjust = v ? { ...others, [k]: v } : others
+    const { adjust: _a, ...rest } = d
+    return Object.keys(adjust).length ? { ...rest, adjust } : rest
+  })
+  const borderId: ImageBorderStyleId = !image.border ? 'none' : image.border.dash === true ? 'dash' : image.border.dash || 'solid'
+  const chooseBorder = (id: ImageBorderStyleId) => edit((d) => {
+    const { border: cur, ...rest } = d
+    if (id === 'none') return rest
+    const base = { color: cur?.color ?? (lightPaper ? '#154049' : '#ffffff'), w: cur?.w ?? 1 }
+    return { ...rest, border: id === 'solid' ? base : { ...base, dash: id === 'dash' ? true : id } }
+  })
+  const setBorder = (v: Partial<ImageBorder>) => edit((d) => (d.border ? { ...d, border: { ...d.border, ...v } } : d))
+  const boxy = opaque && !hasImageMask(image)
+  const bgHint = canRemoveBg ? t('ลบพื้นหลังก่อน (กด I)', 'remove its background first (press I)') : t('ใช้รูป PNG พื้นหลังโปร่งใส', 'use a PNG with a transparent background')
+  return <>
+    <h4>{t('สีและโทน', 'Color & tone')}</h4>
+    <div className="v2-ts-grid" role="radiogroup" aria-label={t('สีและโทน', 'Color & tone')}>
+      {([null, ...IMAGE_TONE_KINDS] as (ImageToneKind | null)[]).map((k) => {
+        const l = TONE_LABELS[k ?? 'none']
+        const sample: ImageTone | null = !k ? null : tone?.kind === k ? tone : k === 'duo' ? { kind: k, color: pairs[0][0], color2: pairs[0][1] } : { kind: k }
+        return (
+          <button key={k ?? 'none'} type="button" role="radio" aria-checked={(tone?.kind ?? null) === k} disabled={disabled}
+            title={t(l.th, l.en)} aria-label={t(l.th, l.en)} onClick={() => chooseTone(k)}>
+            <ImageToneIcon tone={sample} />
+            <span aria-hidden="true">{t(l.th, l.en)}</span>
+          </button>
+        )
+      })}
+    </div>
+    {tone?.kind === 'duo' && <>
+      <div className="v2-ts-duo" role="group" aria-label={t('คู่สีจากงานนี้', 'Color pairs from this design')}>
+        {pairs.map(([a, b]) => (
+          <button key={a + b} type="button" disabled={disabled} aria-pressed={tone.color?.toLowerCase() === a && tone.color2?.toLowerCase() === b}
+            title={`${a} / ${b}`} aria-label={`${t('คู่สี', 'Color pair')} ${a} ${b}`} style={{ backgroundImage: `linear-gradient(135deg, ${a} 50%, ${b} 50%)` }}
+            onClick={() => setTone({ color: a, color2: b })} />
+        ))}
+      </div>
+      <div className="v2-ts-row"><span>{t('สีส่วนมืด', 'Shadows')}</span>
+        <V2ColorDot label={t('สีส่วนมืด', 'Shadows')} disabled={disabled} value={tone.color ?? DUO_DEFAULT[0]} onChange={(hex) => setTone({ color: hex })} /></div>
+      <div className="v2-ts-row"><span>{t('สีส่วนสว่าง', 'Highlights')}</span>
+        <V2ColorDot label={t('สีส่วนสว่าง', 'Highlights')} disabled={disabled} value={tone.color2 ?? DUO_DEFAULT[1]} onChange={(hex) => setTone({ color2: hex })} /></div>
+    </>}
+    {tone?.kind === 'solid' && <>
+      <div className="v2-ts-row"><span>{t('สีของรูป', 'Image color')}</span>
+        <V2ColorDot label={t('สีของรูป', 'Image color')} disabled={disabled} value={tone.color ?? SOLID_DEFAULT} onChange={(hex) => setTone({ color: hex })} /></div>
+      {opaque && <p className="hint v2-ts-note v2-ts-warn">{t(`รูปนี้มีพื้นหลังทึบ จึงเป็นสีเดียวเต็มกรอบ — ${bgHint}`, `This image has a solid background, so the whole frame is filled — ${bgHint}`)}</p>}
+    </>}
+    {tone?.kind !== 'solid' && <>
+      <h4>{t('ปรับละเอียด', 'Adjust')}</h4>
+      {IMAGE_ADJUST_KEYS.map((k) => (
+        <V2Slider key={k} label={t(ADJUST_LABELS[k].th, ADJUST_LABELS[k].en)} value={image.adjust?.[k] ?? 0} min={IMAGE_ADJUST_RANGE[0]} max={IMAGE_ADJUST_RANGE[1]}
+          unit="" zeroMark disabled={disabled} onChange={(v) => setAdjust(k, Math.round(v))} />
+      ))}
+      {image.adjust && <button type="button" className="v2-ts-reset" disabled={disabled}
+        onClick={() => edit((d) => { const { adjust: _a, ...rest } = d; return rest })}>{t('คืนค่าเดิม', 'Reset')}</button>}
+    </>}
+    {outline}
+    {image.outline && boxy && !image.finish && <p className="hint v2-ts-note v2-ts-warn">{t(`รูปนี้มีพื้นหลังทึบ ขอบจึงเป็นทรงกรอบ — ${bgHint}`, `This image has a solid background, so the outline follows the frame — ${bgHint}`)}</p>}
+    {shadow}
+    <h4>{t('เส้นขอบกรอบรูป', 'Frame border')}</h4>
+    <div className="v2-ts-grid" role="radiogroup" aria-label={t('เส้นขอบกรอบรูป', 'Frame border')}>
+      {(['none', 'solid', 'dash', 'short', 'dot'] as const).map((id) => {
+        const l = IMAGE_BORDER_LABELS[id]
+        return (
+          <button key={id} type="button" role="radio" aria-checked={borderId === id} disabled={disabled}
+            title={t(l.th, l.en)} aria-label={t(l.th, l.en)} onClick={() => chooseBorder(id)}>
+            <ImageBorderIcon kind={id} />
+            <span aria-hidden="true">{t(l.th, l.en)}</span>
+          </button>
+        )
+      })}
+    </div>
+    {image.border && <>
+      <div className="v2-ts-row"><span>{t('สีเส้นขอบ', 'Border color')}</span>
+        <V2ColorDot label={t('สีเส้นขอบ', 'Border color')} disabled={disabled} value={image.border.color} onChange={(hex) => setBorder({ color: hex })} /></div>
+      <V2Slider label={t('ความหนา', 'Width')} value={image.border.w} min={IMAGE_BORDER_RANGE[0]} max={IMAGE_BORDER_RANGE[1]} step={IMAGE_BORDER_STEP} unit={t(' มม.', ' mm')}
+        disabled={disabled} onChange={(v) => setBorder({ w: Math.round(v / IMAGE_BORDER_STEP) * IMAGE_BORDER_STEP })} />
+      <p className="hint v2-ts-note">{t('เส้นเดินตามกรอบรูป (วงกลม มุมมน ดาว …) — เปลี่ยนทรงกรอบได้ที่ปุ่ม ••• บนแถบเครื่องมือ', 'The border follows the image frame (circle, rounded, star …) — change the frame from ••• on the toolbar')}</p>
+    </>}
+  </>
+}
+
+function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTab, booleanReady, onBoolean, cutoutAllowed, cutoutStatus, paperColor, usedColors, canRemoveBg }: {
+  /** สีบนแบบ (คู่สีดูโอโทน) + รูปที่เลือกใช้ไม้กายสิทธิ์ลบพื้นหลังได้ไหม */
+  usedColors: string[]
+  canRemoveBg: boolean
   /** สีพื้นแพ็กเกจ — ขอบนอกเริ่มเป็นขาวแบบสติกเกอร์ ยกเว้นพื้นสว่าง/ไม่มีสี (ขาวบนขาวมองไม่เห็น) */
   paperColor: string | null
   /** งานนี้เจาะรูได้ไหม (กล่อง/นามบัตร) + ผลตรวจของชิ้นที่เลือก (ไม่มี = ไม่ได้ตั้งเจาะ) */
@@ -1248,30 +1379,34 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
       return { ...rest, cutout: true } as Deco
     })
   // เงา/เรืองแสง — รูปทรง (รวมเส้นตรง) หรือเส้นวาดเองชิ้นเดียว (ผู้ใช้ขอ 9 ธ.ค. 2026; ข้อ 2 ของรายการสไตล์รูปทรง)
-  const fxShape = selected && (selected.type === 'shape' || selected.type === 'path') && !isCutout(selected) ? selected : null
-  const shapeFx = fxShape ? resolveShapeFx({ ...fxShape, finish: undefined }) : null
+  // + รูปภาพ (ผู้ใช้ขอ 23 ธ.ค. 2026): เงา/แสงและขอบเดินตามรูปร่างจริงของรูป
+  const fxShape = selected && (selected.type === 'shape' || selected.type === 'path' || selected.type === 'image') && !isCutout(selected) ? selected : null
+  const shapeFx = !fxShape ? null : fxShape.type === 'image' ? resolveImageFx({ ...fxShape, finish: undefined }) : resolveShapeFx({ ...fxShape, finish: undefined })
   const chooseShapeFx = (k: ShapeFxKind | null) =>
     patch((d) => {
-      if (d.type !== 'shape' && d.type !== 'path') return d
+      if (d.type !== 'shape' && d.type !== 'path' && d.type !== 'image') return d
       if (!k) { const { fx: _f, ...rest } = d; return rest as Deco }
       if (d.fx?.kind === k) return d
+      // แสงอัตโนมัติของรูปเป็นขาว — บนพื้นสว่างมองไม่เห็น เริ่มเป็นเหลืองทองแทน
+      if (d.type === 'image' && k === 'glow' && lightPaper) return { ...d, fx: { kind: k, color: '#f5b83d' } }
       return { ...d, fx: { kind: k } }
     })
   const setShapeFx = (v: Partial<ShapeFx>) =>
-    patch((d) => ((d.type === 'shape' || d.type === 'path') && d.fx ? { ...d, fx: { ...d.fx, ...v } } : d))
+    patch((d) => ((d.type === 'shape' || d.type === 'path' || d.type === 'image') && d.fx ? { ...d, fx: { ...d.fx, ...v } } : d))
   // ขอบนอกแบบสติกเกอร์ — รูปทรง (รวมเส้นตรง) หรือเส้นวาดเองชิ้นเดียวที่ไม่ใช่รูเจาะ (ผู้ใช้ขอ 9 ธ.ค. 2026; ข้อ 3)
   const outlineKind = fxShape?.outline ? (fxShape.outline.width2 ? 'double' : 'single') : null
   const lightPaper = !paperColor || hexLuma(paperColor) > 0.82
+  const whitePaper = !paperColor || hexLuma(paperColor) > 0.93 // รูปภาพอยากได้ขอบขาวแบบสติกเกอร์ — เลี่ยงเฉพาะพื้นที่ขาวจนมองไม่เห็น
   const chooseOutline = (k: 'single' | 'double' | null) =>
     patch((d) => {
-      if (d.type !== 'shape' && d.type !== 'path') return d
+      if (d.type !== 'shape' && d.type !== 'path' && d.type !== 'image') return d
       if (!k) { const { outline: _o, ...rest } = d; return rest as Deco }
       const cur = d.outline
-      const base = { width: cur?.width ?? 2, color: cur?.color ?? (k === 'single' && lightPaper ? '#222222' : '#ffffff') }
+      const base = { width: cur?.width ?? 2, color: cur?.color ?? (k === 'single' && (d.type === 'image' ? whitePaper : lightPaper) ? '#222222' : '#ffffff') }
       return { ...d, outline: k === 'double' ? { ...base, width2: cur?.width2 ?? 1, color2: cur?.color2 ?? '#154049' } : base }
     })
   const setOutline = (v: Partial<ShapeOutline>) =>
-    patch((d) => ((d.type === 'shape' || d.type === 'path') && d.outline ? { ...d, outline: { ...d.outline, ...v } } : d))
+    patch((d) => ((d.type === 'shape' || d.type === 'path' || d.type === 'image') && d.outline ? { ...d, outline: { ...d.outline, ...v } } : d))
   // ลายพื้น — รูปทรงที่ไม่ใช่เส้น / path ปิด ชิ้นเดียว ไม่ใช่รูเจาะ (ผู้ใช้ขอ 9 ธ.ค. 2026; ข้อ 5)
   const patShape = selected && ((selected.type === 'shape' && selected.shape !== 'line') || (selected.type === 'path' && selected.closed)) && !isCutout(selected) ? selected : null
   const choosePattern = (k: ShapePatternKind | null) =>
@@ -1298,6 +1433,86 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
   const styleTitle = text || !selection.length ? t('สไตล์ตัวอักษร', 'Text style')
     : shapeSel ? t('สไตล์รูปร่าง', 'Shape style') : imageSel ? t('สไตล์รูปภาพ', 'Image style') : t('สไตล์', 'Style')
   const title = tab === 'style' ? styleTitle : t('ปรับแต่งการพิมพ์', 'Print finish')
+  // หัวข้อที่รูปร่างกับรูปภาพใช้ร่วมกัน
+  const fxSection = fxShape && <>
+      <h4>{t('เงาและแสง', 'Shadow & glow')}</h4>
+      <div className="v2-ts-grid" role="radiogroup" aria-label={t('เงาและแสง', 'Shadow & glow')}>
+        {([null, ...SHAPE_FX_KINDS] as (ShapeFxKind | null)[]).map((k) => {
+          const l = k === 'drop' ? { th: 'เงา', en: 'Shadow' } : k === 'glow' ? { th: 'เรืองแสง', en: 'Glow' } : { th: 'ไม่มี', en: 'None' }
+          return (
+            <button key={k ?? 'none'} type="button" role="radio" aria-checked={(fxShape.fx?.kind ?? null) === k} disabled={disabled}
+              title={t(l.th, l.en)} aria-label={t(l.th, l.en)} onClick={() => chooseShapeFx(k)}>
+              <ShapeFxIcon kind={k} />
+              <span aria-hidden="true">{t(l.th, l.en)}</span>
+            </button>
+          )
+        })}
+      </div>
+      {shapeFx && (() => {
+        const max = SHAPE_FX_RANGE.dist[1]
+        const rad = (shapeFx.angle * Math.PI) / 180
+        const x = Math.round(shapeFx.dist * Math.cos(rad) * 10) / 10
+        const y = Math.round(shapeFx.dist * Math.sin(rad) * 10) / 10
+        const applyXY = (nx: number, ny: number) => {
+          const dist = Math.min(max, Math.hypot(nx, ny))
+          setShapeFx(dist < 0.05 ? { dist: 0 } : { dist: Math.round(dist * 10) / 10, angle: Math.round((Math.atan2(ny, nx) * 180) / Math.PI) })
+        }
+        const auto = shapeFx.kind === 'glow' && !fxShape.fx?.color
+        return <>
+          <div className="v2-ts-row">
+            <span>{shapeFx.kind === 'glow' ? t('สีแสง', 'Glow color') : t('สีเงา', 'Shadow color')}</span>
+            <V2ColorDot label={shapeFx.kind === 'glow' ? t('สีแสง', 'Glow color') : t('สีเงา', 'Shadow color')} disabled={disabled}
+              value={auto && fxShape.type !== 'image' ? shapeFxAutoColor(fxShape) : shapeFx.color} onChange={(hex) => setShapeFx({ color: hex })} />
+          </div>
+          {shapeFx.kind === 'drop' && (
+            <div className="v2-ts-group">
+              <b className="v2-ts-label">{t('ระยะเยื้อง (มม.)', 'Offset (mm)')}</b>
+              <V2Slider compact label="X" value={x} min={-max} max={max} step={0.5} disabled={disabled} onChange={(v) => applyXY(v, y)} />
+              <V2Slider compact label="Y" value={y} min={-max} max={max} step={0.5} disabled={disabled} onChange={(v) => applyXY(x, v)} />
+            </div>
+          )}
+          <V2Slider label={t('ความฟุ้ง', 'Blur')} value={shapeFx.blur} min={SHAPE_FX_RANGE.blur[0]} max={SHAPE_FX_RANGE.blur[1]} step={0.5} unit={t(' มม.', ' mm')} disabled={disabled}
+            onChange={(v) => setShapeFx({ blur: Math.round(v * 10) / 10 })} />
+          <V2Slider label={t('ความทึบ', 'Opacity')} value={shapeFx.alpha} min={SHAPE_FX_RANGE.alpha[0] + 5} max={SHAPE_FX_RANGE.alpha[1]} disabled={disabled}
+            onChange={(v) => setShapeFx({ alpha: Math.round(v) })} />
+          {fxShape.finish && <p className="hint v2-ts-note v2-ts-warn">{t('ชิ้นนี้ตั้งงานพิมพ์พิเศษไว้ — เงา/แสงจะไม่แสดงจนกว่าจะเอางานพิมพ์พิเศษออก', 'This item has a print finish — the shadow/glow is hidden until the finish is removed')}</p>}
+        </>
+      })()}
+    </>
+  const outlineSection = fxShape && <>
+      <h4>{fxShape.type === 'image' ? t('ขอบสติกเกอร์', 'Sticker outline') : t('ขอบนอก', 'Outline')}</h4>
+      <div className="v2-ts-grid" role="radiogroup" aria-label={t('ขอบนอกแบบสติกเกอร์', 'Sticker outline')}>
+        {([null, 'single', 'double'] as const).map((k) => {
+          const l = k === 'single' ? { th: 'ขอบเดียว', en: 'Single' } : k === 'double' ? { th: 'สองชั้น', en: 'Double' } : { th: 'ไม่มี', en: 'None' }
+          return (
+            <button key={k ?? 'none'} type="button" role="radio" aria-checked={outlineKind === k} disabled={disabled}
+              title={t(l.th, l.en)} aria-label={t(l.th, l.en)} onClick={() => chooseOutline(k)}>
+              <ShapeOutlineIcon kind={k} />
+              <span aria-hidden="true">{t(l.th, l.en)}</span>
+            </button>
+          )
+        })}
+      </div>
+      {fxShape.outline && <>
+        <div className="v2-ts-row">
+          <span>{fxShape.outline.width2 ? t('สีขอบชั้นใน', 'Inner color') : t('สีขอบ', 'Outline color')}</span>
+          <V2ColorDot label={t('สีขอบนอก', 'Outline color')} disabled={disabled} value={fxShape.outline.color} onChange={(hex) => setOutline({ color: hex })} />
+        </div>
+        <V2Slider label={fxShape.outline.width2 ? t('ความหนาชั้นใน', 'Inner width') : t('ความหนา', 'Width')} value={fxShape.outline.width}
+          min={OUTLINE_WIDTH_RANGE[0]} max={OUTLINE_WIDTH_RANGE[1]} step={OUTLINE_WIDTH_STEP} unit={t(' มม.', ' mm')} disabled={disabled}
+          onChange={(v) => setOutline({ width: Math.round(v / OUTLINE_WIDTH_STEP) * OUTLINE_WIDTH_STEP })} />
+        {fxShape.outline.width2 !== undefined && <>
+          <div className="v2-ts-row">
+            <span>{t('สีขอบชั้นนอก', 'Outer color')}</span>
+            <V2ColorDot label={t('สีขอบชั้นนอก', 'Outer color')} disabled={disabled} value={fxShape.outline.color2 ?? '#154049'} onChange={(hex) => setOutline({ color2: hex })} />
+          </div>
+          <V2Slider label={t('ความหนาชั้นนอก', 'Outer width')} value={fxShape.outline.width2}
+            min={OUTLINE_WIDTH_RANGE[0]} max={OUTLINE_WIDTH_RANGE[1]} step={OUTLINE_WIDTH_STEP} unit={t(' มม.', ' mm')} disabled={disabled}
+            onChange={(v) => setOutline({ width2: Math.round(v / OUTLINE_WIDTH_STEP) * OUTLINE_WIDTH_STEP })} />
+        </>}
+        {fxShape.finish && <p className="hint v2-ts-note v2-ts-warn">{t('ชิ้นนี้ตั้งงานพิมพ์พิเศษไว้ — ขอบนอกจะไม่แสดงจนกว่าจะเอางานพิมพ์พิเศษออก', 'This item has a print finish — the outline is hidden until the finish is removed')}</p>}
+      </>}
+    </>
   return (
     <section className="v2-text-style" aria-label={title}>
       <div className="v2-cp-head">
@@ -1347,85 +1562,8 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
               onChange={(v) => setEdge({ depth: Math.round(v) })} />
           </>}
         </>}
-        {fxShape && <>
-          <h4>{t('เงาและแสง', 'Shadow & glow')}</h4>
-          <div className="v2-ts-grid" role="radiogroup" aria-label={t('เงาและแสง', 'Shadow & glow')}>
-            {([null, ...SHAPE_FX_KINDS] as (ShapeFxKind | null)[]).map((k) => {
-              const l = k === 'drop' ? { th: 'เงา', en: 'Shadow' } : k === 'glow' ? { th: 'เรืองแสง', en: 'Glow' } : { th: 'ไม่มี', en: 'None' }
-              return (
-                <button key={k ?? 'none'} type="button" role="radio" aria-checked={(fxShape.fx?.kind ?? null) === k} disabled={disabled}
-                  title={t(l.th, l.en)} aria-label={t(l.th, l.en)} onClick={() => chooseShapeFx(k)}>
-                  <ShapeFxIcon kind={k} />
-                  <span aria-hidden="true">{t(l.th, l.en)}</span>
-                </button>
-              )
-            })}
-          </div>
-          {shapeFx && (() => {
-            const max = SHAPE_FX_RANGE.dist[1]
-            const rad = (shapeFx.angle * Math.PI) / 180
-            const x = Math.round(shapeFx.dist * Math.cos(rad) * 10) / 10
-            const y = Math.round(shapeFx.dist * Math.sin(rad) * 10) / 10
-            const applyXY = (nx: number, ny: number) => {
-              const dist = Math.min(max, Math.hypot(nx, ny))
-              setShapeFx(dist < 0.05 ? { dist: 0 } : { dist: Math.round(dist * 10) / 10, angle: Math.round((Math.atan2(ny, nx) * 180) / Math.PI) })
-            }
-            const auto = shapeFx.kind === 'glow' && !fxShape.fx?.color
-            return <>
-              <div className="v2-ts-row">
-                <span>{shapeFx.kind === 'glow' ? t('สีแสง', 'Glow color') : t('สีเงา', 'Shadow color')}</span>
-                <V2ColorDot label={shapeFx.kind === 'glow' ? t('สีแสง', 'Glow color') : t('สีเงา', 'Shadow color')} disabled={disabled}
-                  value={auto ? shapeFxAutoColor(fxShape) : shapeFx.color} onChange={(hex) => setShapeFx({ color: hex })} />
-              </div>
-              {shapeFx.kind === 'drop' && (
-                <div className="v2-ts-group">
-                  <b className="v2-ts-label">{t('ระยะเยื้อง (มม.)', 'Offset (mm)')}</b>
-                  <V2Slider compact label="X" value={x} min={-max} max={max} step={0.5} disabled={disabled} onChange={(v) => applyXY(v, y)} />
-                  <V2Slider compact label="Y" value={y} min={-max} max={max} step={0.5} disabled={disabled} onChange={(v) => applyXY(x, v)} />
-                </div>
-              )}
-              <V2Slider label={t('ความฟุ้ง', 'Blur')} value={shapeFx.blur} min={SHAPE_FX_RANGE.blur[0]} max={SHAPE_FX_RANGE.blur[1]} step={0.5} unit={t(' มม.', ' mm')} disabled={disabled}
-                onChange={(v) => setShapeFx({ blur: Math.round(v * 10) / 10 })} />
-              <V2Slider label={t('ความทึบ', 'Opacity')} value={shapeFx.alpha} min={SHAPE_FX_RANGE.alpha[0] + 5} max={SHAPE_FX_RANGE.alpha[1]} disabled={disabled}
-                onChange={(v) => setShapeFx({ alpha: Math.round(v) })} />
-              {fxShape.finish && <p className="hint v2-ts-note v2-ts-warn">{t('ชิ้นนี้ตั้งงานพิมพ์พิเศษไว้ — เงา/แสงจะไม่แสดงจนกว่าจะเอางานพิมพ์พิเศษออก', 'This item has a print finish — the shadow/glow is hidden until the finish is removed')}</p>}
-            </>
-          })()}
-        </>}
-        {fxShape && <>
-          <h4>{t('ขอบนอก', 'Outline')}</h4>
-          <div className="v2-ts-grid" role="radiogroup" aria-label={t('ขอบนอกแบบสติกเกอร์', 'Sticker outline')}>
-            {([null, 'single', 'double'] as const).map((k) => {
-              const l = k === 'single' ? { th: 'ขอบเดียว', en: 'Single' } : k === 'double' ? { th: 'สองชั้น', en: 'Double' } : { th: 'ไม่มี', en: 'None' }
-              return (
-                <button key={k ?? 'none'} type="button" role="radio" aria-checked={outlineKind === k} disabled={disabled}
-                  title={t(l.th, l.en)} aria-label={t(l.th, l.en)} onClick={() => chooseOutline(k)}>
-                  <ShapeOutlineIcon kind={k} />
-                  <span aria-hidden="true">{t(l.th, l.en)}</span>
-                </button>
-              )
-            })}
-          </div>
-          {fxShape.outline && <>
-            <div className="v2-ts-row">
-              <span>{fxShape.outline.width2 ? t('สีขอบชั้นใน', 'Inner color') : t('สีขอบ', 'Outline color')}</span>
-              <V2ColorDot label={t('สีขอบนอก', 'Outline color')} disabled={disabled} value={fxShape.outline.color} onChange={(hex) => setOutline({ color: hex })} />
-            </div>
-            <V2Slider label={fxShape.outline.width2 ? t('ความหนาชั้นใน', 'Inner width') : t('ความหนา', 'Width')} value={fxShape.outline.width}
-              min={OUTLINE_WIDTH_RANGE[0]} max={OUTLINE_WIDTH_RANGE[1]} step={OUTLINE_WIDTH_STEP} unit={t(' มม.', ' mm')} disabled={disabled}
-              onChange={(v) => setOutline({ width: Math.round(v / OUTLINE_WIDTH_STEP) * OUTLINE_WIDTH_STEP })} />
-            {fxShape.outline.width2 !== undefined && <>
-              <div className="v2-ts-row">
-                <span>{t('สีขอบชั้นนอก', 'Outer color')}</span>
-                <V2ColorDot label={t('สีขอบชั้นนอก', 'Outer color')} disabled={disabled} value={fxShape.outline.color2 ?? '#154049'} onChange={(hex) => setOutline({ color2: hex })} />
-              </div>
-              <V2Slider label={t('ความหนาชั้นนอก', 'Outer width')} value={fxShape.outline.width2}
-                min={OUTLINE_WIDTH_RANGE[0]} max={OUTLINE_WIDTH_RANGE[1]} step={OUTLINE_WIDTH_STEP} unit={t(' มม.', ' mm')} disabled={disabled}
-                onChange={(v) => setOutline({ width2: Math.round(v / OUTLINE_WIDTH_STEP) * OUTLINE_WIDTH_STEP })} />
-            </>}
-            {fxShape.finish && <p className="hint v2-ts-note v2-ts-warn">{t('ชิ้นนี้ตั้งงานพิมพ์พิเศษไว้ — ขอบนอกจะไม่แสดงจนกว่าจะเอางานพิมพ์พิเศษออก', 'This item has a print finish — the outline is hidden until the finish is removed')}</p>}
-          </>}
-        </>}
+        {fxSection}
+        {outlineSection}
         {patShape && <>
           <h4>{t('ลายพื้น', 'Pattern')}</h4>
           <div className="v2-ts-grid" role="radiogroup" aria-label={t('ลายพื้น', 'Pattern')}>
@@ -1478,7 +1616,11 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
           </p>
         </>}
       </>}
-      {selected && tab === 'style' && !text && !shapeSel && <p className="hint">{t('สไตล์ใช้กับข้อความ — เลือกข้อความบนแบบ หรือใช้แท็บการพิมพ์กับชิ้นนี้', 'Styles apply to text — select some text, or use the Print tab for this item')}</p>}
+      {imageSel && tab === 'style' && (selected?.type === 'image'
+        ? <V2ImageStyle image={selected} disabled={disabled} colors={usedColors} lightPaper={lightPaper} canRemoveBg={canRemoveBg} patch={patch}
+            outline={outlineSection} shadow={fxSection} />
+        : <p className="hint">{t('สไตล์รูปภาพตั้งทีละรูป — เลือกรูปเดียว', 'Image styles are set one at a time — select a single image')}</p>)}
+      {selected && tab === 'style' && !text && !shapeSel && !imageSel && <p className="hint">{t('สไตล์ใช้กับข้อความ รูปร่าง และรูปภาพ — ใช้แท็บการพิมพ์กับชิ้นนี้', 'Styles apply to text, shapes and images — use the Print tab for this item')}</p>}
       {text && tab === 'style' && <>
         <h4>{t('สไตล์', 'Style')}</h4>
         <div className="v2-ts-grid" role="radiogroup" aria-label={t('เอฟเฟกต์ข้อความ', 'Text effect')}>
@@ -3702,9 +3844,11 @@ export default function App({
   const downloadSVG = async () => {
     if (!dieline) return
     const white = await whiteInkForExport()
+    await loadImageStyles(decos) // ขอบสติกเกอร์/เงาของรูปต้องอ่านพิกเซลจริง
+    const printed = await bakeImageTones(decos)
     // แผ่นหลายดวง: ไม่ใส่เส้นเผื่อตัด 3 มม. ของดวงเดียว (ดวงเรียงชิดกันตามกติกาเว้น 2 มม. อยู่แล้ว)
     saveFile(
-      dielineSVGString(exportDieline, showDims, decos, sheetOut ? null : guides, fillColor, fillImage, sheetOut, white, await finishPlatesForExport(), fillGrad),
+      dielineSVGString(exportDieline, showDims, printed, sheetOut ? null : guides, fillColor, fillImage, sheetOut, white, await finishPlatesForExport(), fillGrad),
       'image/svg+xml',
       'svg',
     )
@@ -5920,7 +6064,8 @@ export default function App({
             {v2Tool === 'style' && <V2StylePanel selected={selected ?? null} selection={decos.filter((d) => selectedIds.includes(d.id))} disabled={aiBusy || projectBusy}
               tab={v2StyleTab} onTab={setV2StyleTab} onClose={() => chooseV2Tool('elements')} patch={patchSelected}
               booleanReady={canShapeBoolean(decos, selectedIds)} onBoolean={booleanSelected}
-              cutoutAllowed={cutoutAllowed} cutoutStatus={selected ? cutoutStatus.get(selected.id) : undefined} paperColor={fillColor} />}
+              cutoutAllowed={cutoutAllowed} cutoutStatus={selected ? cutoutStatus.get(selected.id) : undefined} paperColor={fillColor}
+              usedColors={usedColors.filter((c): c is string => typeof c === 'string')} canRemoveBg={canEditImages && bgRemovable(selected)} />}
             {v2Tool === 'layers' && <EditorLayersPanel decos={decos} selectedIds={selectedIds} disabled={aiBusy || projectBusy}
               lockAspect={lockAspect} onLockAspect={setLockAspect} onSelect={selectDeco}
               onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}
@@ -8859,7 +9004,7 @@ export default function App({
             <>
             {/* host แถบเครื่องมือ (Canva) — ลอยทับบน dieline (portal มาลงที่นี่เมื่อเลือกชิ้น) */}
             {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar backgroundColor={fillColor} backgroundGrad={fillGrad} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }}
-              onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' || (selectedIds.length > 0 && decos.every((d) => !selectedIds.includes(d.id) || d.type === 'shape' || d.type === 'path')) ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode('pick')} onMultiConfirm={confirmMultiMode} onMultiDone={finishMultiMode} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
+              onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' || (selectedIds.length > 0 && decos.every((d) => !selectedIds.includes(d.id) || d.type === 'shape' || d.type === 'path' || d.type === 'image')) ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode('pick')} onMultiConfirm={confirmMultiMode} onMultiDone={finishMultiMode} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
             {isV2 && sideTab === 'artwork' && softProof && <span className="v2-print-mode" role="status">{/* ป้ายเดียวกันทั้งสองภาษา (ผู้ใช้เลือก 9 ธ.ค. 2026) */}Print Mode · CMYK</span>}
             <div className="deco-topbar-host" ref={setDecoBar} />
             <div className="blueprint card">

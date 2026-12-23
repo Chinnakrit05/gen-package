@@ -3,6 +3,8 @@ import { LETTER_SPACING_RANGE, TEXT_STRETCH_RANGE, TEXT_GRAD_PAINT, parseTextFx,
 export { TEXT_STROKE_MUL } from './textFx'
 import { finishDef, isFinishKind, printsCmyk, type FinishKind } from './finish'
 import { outlineExtent, outlineRings, parseShapeFx, parseShapeOutline, parseShapePattern, patternTile, type ShapePattern, resolveShapeFx, shapeFxOffset, shapeFxReach, type ResolvedShapeFx, type ShapeFx, type ShapeOutline } from './shapeFx'
+import { IMAGE_BORDER_RANGE, imageColorStages, imageToneFilterId, imageToneFilterSVG, parseImageAdjust, parseImageBorder, parseImageTone, type ImageAdjust, type ImageBorder, type ImageTone } from './imageStyle'
+import { bakeTonedSrc, loadStyledImage, silhouettePath, styledImage, tonedImage } from './imageStyleRender'
 import { EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, edgeDepthMm, edgeRing, ringPerimeter, type ShapeEdge, type ShapeEdgeKind } from './shapeEdge'
 
 export interface ArtworkPanelAnchor {
@@ -55,6 +57,12 @@ export interface ImageEl extends BaseEl {
   cropZoom?: number // ซูมรูปในกรอบครอป (≥1) — สกอลล์/พินช์ตอนอยู่โหมดครอป
   preset?: string // ถ้ามาจากไลบรารีลาย = id พรีเซ็ต (เปลี่ยนสีแล้ว regen src ได้)
   presetColor?: string // สีที่ใช้สร้างลายพรีเซ็ตนี้
+  // สไตล์รูปภาพ (ผู้ใช้ขอ 23 ธ.ค. 2026; PROJECT_FILE_VERSION 43) — src เป็นต้นฉบับเสมอ แต่งสีตอนวาด
+  tone?: ImageTone // ฟิลเตอร์/ดูโอโทน/สีเดียว
+  adjust?: ImageAdjust // ความสว่าง/คอนทราสต์/ความอิ่มสี/อุณหภูมิสี
+  border?: ImageBorder // เส้นขอบตามกรอบ/มาสก์ของรูป
+  outline?: ShapeOutline // ขอบสติกเกอร์รอบ "ตัวรูปจริง" (alpha)
+  fx?: ShapeFx // เงา/เรืองแสงตามรูปร่างจริงของรูป
 }
 
 export interface TextEl extends BaseEl {
@@ -1414,54 +1422,198 @@ export function frameLocal(id: FrameId, w: number, h: number): { d: string; ox: 
   return { d: framePath(id, w, h), ox: 0, oy: 0 }
 }
 
-// clipPath (มุมโค้ง/วงรี/กรอบ) เป็นสตริงใส่ใน <defs> — พิกัดจริงบนแผ่น (userSpaceOnUse)
-export function imageMaskSVG(e: ImageEl): string {
+// รูปมีมาสก์ (ไม่ใช่กรอบสี่เหลี่ยมเต็ม)
+export const hasImageMask = (e: ImageEl) =>
+  (isFrameId(e.frame) && e.frame !== 'none') || !!e.maskShape || !!e.circle || (e.radius ?? 0) > 0
+
+// เส้นรอบกรอบ/มาสก์ของรูปเป็น element SVG (พิกัดแผ่น) — ใช้ทั้ง clipPath และเส้นขอบกรอบรูป
+function imageFrameTag(e: ImageEl, attrs = ''): string {
   if (isFrameId(e.frame) && e.frame !== 'none') {
     const { d, ox, oy } = frameLocal(e.frame, e.w, e.h)
-    return `<clipPath id="${maskId(e.id)}"><path d="${d}" transform="translate(${e.x + ox} ${e.y + oy})"/></clipPath>`
+    return `<path d="${d}" transform="translate(${e.x + ox} ${e.y + oy})"${attrs}/>`
   }
-  let inner: string
   if (e.maskShape) {
     const cx = e.x + e.w / 2
     const cy = e.y + e.h / 2
     const pts = shapeVertices(e.maskShape, e.w, e.h, e.maskSides)
       .map((p) => `${cx + p.x},${cy + p.y}`)
       .join(' ')
-    inner = `<polygon points="${pts}"/>`
-  } else if (e.circle) {
-    inner = `<ellipse cx="${e.x + e.w / 2}" cy="${e.y + e.h / 2}" rx="${e.w / 2}" ry="${e.h / 2}"/>`
-  } else if (e.radius && e.radius > 0) {
-    inner = `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.radius}" ry="${e.radius}"/>`
-  } else return ''
-  return `<clipPath id="${maskId(e.id)}">${inner}</clipPath>`
+    return `<polygon points="${pts}"${attrs}/>`
+  }
+  if (e.circle) return `<ellipse cx="${e.x + e.w / 2}" cy="${e.y + e.h / 2}" rx="${e.w / 2}" ry="${e.h / 2}"${attrs}/>`
+  const round = e.radius && e.radius > 0 ? ` rx="${e.radius}" ry="${e.radius}"` : ''
+  return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}"${round}${attrs}/>`
 }
 
-// วาดรูปลง canvas ตามกรอบ+โหมด fit+มาสก์ — ctx ถูก translate ไปกึ่งกลาง+หมุน+พลิกไว้แล้ว
+// clipPath (มุมโค้ง/วงรี/กรอบ) เป็นสตริงใส่ใน <defs> — พิกัดจริงบนแผ่น (userSpaceOnUse)
+export function imageMaskSVG(e: ImageEl): string {
+  return hasImageMask(e) ? `<clipPath id="${maskId(e.id)}">${imageFrameTag(e)}</clipPath>` : ''
+}
+
+// ---- สไตล์รูปภาพ (imageStyle.ts / imageStyleRender.ts; ผู้ใช้ขอ 23 ธ.ค. 2026) ----
+// ลำดับชั้น: เงา/เรืองแสง → ขอบสติกเกอร์ → รูป (แต่งสี + ตัดตามมาสก์) → เส้นขอบกรอบรูป
+/** ค่าเงา/เรืองแสงที่วาดจริงของรูป (สีอัตโนมัติ = สีเดียวที่ตั้งไว้ ไม่งั้นขาว) */
+export const resolveImageFx = (e: ImageEl): ResolvedShapeFx | null =>
+  resolveShapeFx({ fill: e.tone?.kind === 'solid' && e.tone.color ? e.tone.color : '#ffffff', stroke: 'none', strokeW: 0, fx: e.fx, finish: e.finish })
+/** ต้องรู้เส้นรอบตัวรูปจริงไหม (ต้องถอดรหัสรูปก่อนวาดแบบ SVG) */
+export const needsSilhouette = (e: Deco): e is ImageEl => e.type === 'image' && (!!e.outline || !!e.fx) && !e.finish
+
+// path เส้นรอบตัวรูป (alpha ∩ มาสก์ ∪ เส้นขอบกรอบ) ขยายออก extent มม. — พิกัดกึ่งกลางชิ้น ใช้ร่วม SVG/canvas
+function imageSilhouette(e: ImageEl, extent: number, img: CanvasImageSource | undefined = styledImage(e.src)): string {
+  if (!img) return ''
+  // ขนาดมาตรฐานด้านยาว 100 ปัด 0.1 (= 0.1% ของชิ้น) — ความกว้าง/สูงที่ปัดตอนลากย่อขยายจึงยังตรงแคชเดิม
+  const unit = Math.max(e.w, e.h) / 100
+  const n1 = (v: number) => Math.round((v / unit) * 10) / 10
+  const plain: ImageEl = {
+    ...e, w: n1(e.w), h: n1(e.h), tone: undefined, adjust: undefined, outline: undefined, fx: undefined,
+    ...(e.radius ? { radius: n1(e.radius) } : {}),
+    ...(e.border ? { border: { color: '#000000', w: n1(e.border.w) } } : {}),
+  }
+  const b = (plain.border?.w ?? 0) / 2
+  const geo = [plain.w, plain.h, e.aspect, e.fit, e.cropX, e.cropY, e.cropZoom, plain.radius, e.circle, e.maskShape, e.maskSides, e.frame, b].join(',')
+  return silhouettePath(e.src, geo, { x: plain.w / 2 + b, y: plain.h / 2 + b }, extent / unit, unit, (ctx, s) => drawImageBody(ctx, img, plain, s))
+}
+
+/** ชั้นใต้รูป (เงา/เรืองแสง + ขอบสติกเกอร์) — blueprint กับไฟล์ SVG ใช้สตริงเดียวกัน; '' ถ้ายังไม่ได้โหลดรูป (loadImageStyles) */
+export function imageUnderSVG(e: ImageEl): string {
+  const fx = resolveImageFx(e)
+  const rings = outlineRings(e)
+  if (!fx && !rings.length) return ''
+  const cx = e.x + e.w / 2
+  const cy = e.y + e.h / 2
+  const layer = (d: string, color: string) => d && `<path d="${d}" fill="${color}" fill-rule="evenodd" transform="translate(${fmt(cx)} ${fmt(cy)})"/>`
+  const pad = (e.border?.w ?? 0) / 2
+  return (fx ? fxLayerSVG(e, fx, pad, layer(imageSilhouette(e, outlineExtent(e)), fx.color)) : '') +
+    rings.map((r) => layer(imageSilhouette(e, r.extent), r.color)).join('')
+}
+
+/** <defs> ของรูป: มาสก์ + filter โทนสี ('' = ไม่มี) */
+export function imageDefsSVG(e: ImageEl): string {
+  const inner = imageMaskSVG(e) + imageToneFilterSVG(e.id, imageColorStages(e))
+  return inner && `<defs>${inner}</defs>`
+}
+export const imageFilterUrl = (e: ImageEl): string | undefined =>
+  imageColorStages(e).length ? `url(#${imageToneFilterId(e.id)})` : undefined
+
+/** เส้นขอบกรอบรูป (วาดทับรูป คร่อมเส้นมาสก์) */
+export function imageBorderSVG(e: ImageEl): string {
+  const b = e.border
+  if (!b) return ''
+  return imageFrameTag(e, ` fill="none" stroke="${b.color}" stroke-width="${b.w}"${dashAttr({ dash: b.dash, strokeW: b.w })} stroke-linejoin="${sharpFrame(e) ? 'round' : 'miter'}"`)
+}
+const sharpFrame = (e: ImageEl) => !!e.maskShape || (isFrameId(e.frame) && e.frame !== 'none')
+
+/** โหลดรูปที่ต้องใช้เส้นรอบตัวรูปให้พร้อมก่อนสร้าง SVG */
+export async function loadImageStyles(decos: readonly Deco[]): Promise<void> {
+  await Promise.all(decos.filter(needsSilhouette).map((d) => loadStyledImage(d.src)))
+}
+/** สำเนาสำหรับไฟล์ SVG: รูป raster ที่แต่งสี → ฝังพิกเซลที่แต่งแล้ว (ไม่พึ่ง filter ของโปรแกรมโรงพิมพ์); เวกเตอร์คง filter */
+export async function bakeImageTones(decos: readonly Deco[]): Promise<Deco[]> {
+  return Promise.all(decos.map(async (d) => {
+    if (d.type !== 'image' || d.hidden) return d
+    const src = await bakeTonedSrc(d.src, imageColorStages(d), d.aspect)
+    if (!src) return d
+    const { tone: _t, adjust: _a, ...rest } = d
+    return { ...rest, src }
+  }))
+}
+
+// วาดรูปลง canvas ตามกรอบ+โหมด fit+มาสก์+สไตล์ — ctx ถูก translate ไปกึ่งกลาง+หมุน+พลิกไว้แล้ว
 export function drawImageFit(ctx: CanvasRenderingContext2D, img: CanvasImageSource, e: ImageEl, s: number) {
+  const fx = resolveImageFx(e)
+  const rings = outlineRings(e)
+  if (ctx.globalAlpha < 1 && (fx || rings.length || e.border)) return drawImageGroup(ctx, img, e, s)
+  const fill = (d: string, color: string) => {
+    if (!d) return
+    ctx.save()
+    ctx.scale(s, s)
+    ctx.fillStyle = color
+    ctx.fill(new Path2D(d), 'evenodd')
+    ctx.restore()
+  }
+  if (fx) withFxLayer2D(ctx, fx, s, () => fill(imageSilhouette(e, outlineExtent(e), img), fx.color))
+  for (const r of rings) fill(imageSilhouette(e, r.extent, img), r.color)
+  drawImageBody(ctx, img, e, s)
+}
+
+// ความทึบ < 1 กับรูปหลายชั้น: วาดทั้งชุดทึบลงแผ่นพักก่อนแล้วค่อยลดความทึบ (เหมือน <g opacity> ของ SVG — ขอบไม่โผล่ทะลุรูป)
+let groupPad: HTMLCanvasElement | null = null
+function drawImageGroup(ctx: CanvasRenderingContext2D, img: CanvasImageSource, e: ImageEl, s: number) {
+  // เฉพาะช่วงที่ชิ้นนี้กินบนแผ่น — ไฟล์ผลิตความละเอียดสูงแผ่นใหญ่ได้ถึง 100M px ไม่สำรองซ้ำทั้งแผ่น
+  const m = ctx.getTransform()
+  const fx = resolveImageFx(e)
+  const reach = Math.hypot(e.w, e.h) / 2 + (e.border?.w ?? 0) + outlineExtent(e) + (fx ? shapeFxReach(fx) : 0) + 1
+  const r = reach * s * Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d))
+  const x0 = Math.max(0, Math.floor(m.e - r))
+  const y0 = Math.max(0, Math.floor(m.f - r))
+  const w = Math.min(ctx.canvas.width, Math.ceil(m.e + r)) - x0
+  const h = Math.min(ctx.canvas.height, Math.ceil(m.f + r)) - y0
+  if (w <= 0 || h <= 0) return
+  groupPad ??= document.createElement('canvas')
+  groupPad.width = w // ตั้งขนาด = ล้างแผ่น
+  groupPad.height = h
+  const g = groupPad.getContext('2d')
+  if (!g) return
+  g.setTransform(m.a, m.b, m.c, m.d, m.e - x0, m.f - y0)
+  drawImageFit(g, img, e, s)
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.drawImage(groupPad, x0, y0)
+  ctx.restore()
+}
+
+// ตัวรูป (แต่งสี + มาสก์) + เส้นขอบกรอบรูป
+function drawImageBody(ctx: CanvasRenderingContext2D, img: CanvasImageSource, e: ImageEl, s: number) {
+  const b = e.border
+  drawImagePixels(ctx, img, e, s)
+  if (!b) return
+  ctx.save()
+  ctx.strokeStyle = b.color
+  ctx.lineWidth = b.w * s
+  ctx.lineJoin = sharpFrame(e) ? 'round' : 'miter'
+  setCanvasDash(ctx, { dash: b.dash, strokeW: b.w }, s)
+  if (isFrameId(e.frame) && e.frame !== 'none') ctx.stroke(framePath2D(e, e.frame, s))
+  else {
+    traceImageMask(ctx, e, s)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+// กรอบสำเร็จรูป: path ท้องถิ่น (เยื้อง ox,oy ให้อยู่กึ่งกลาง) → พิกัดกึ่งกลาง×สเกล ด้วย DOMMatrix
+function framePath2D(e: ImageEl, frame: FrameId, s: number): Path2D {
+  const { d, ox, oy } = frameLocal(frame, e.w, e.h)
+  const p = new Path2D()
+  p.addPath(new Path2D(d), new DOMMatrix([s, 0, 0, s, (ox - e.w / 2) * s, (oy - e.h / 2) * s]))
+  return p
+}
+// เส้นรอบมาสก์แบบพื้นฐาน (รูปทรง/วงรี/มุมโค้ง; ไม่มีมาสก์ = กรอบสี่เหลี่ยม) เป็น path ปัจจุบันของ ctx
+function traceImageMask(ctx: CanvasRenderingContext2D, e: ImageEl, s: number) {
   const hw = (e.w / 2) * s
   const hh = (e.h / 2) * s
-  ctx.save()
-  // มาสก์
-  if (isFrameId(e.frame) && e.frame !== 'none' && typeof Path2D !== 'undefined') {
-    // กรอบสำเร็จรูป: path ท้องถิ่น (เยื้อง ox,oy ให้อยู่กึ่งกลาง) → พิกัดกึ่งกลาง×สเกล ด้วย DOMMatrix
-    const { d, ox, oy } = frameLocal(e.frame, e.w, e.h)
-    const p = new Path2D()
-    p.addPath(new Path2D(d), new DOMMatrix([s, 0, 0, s, (ox - e.w / 2) * s, (oy - e.h / 2) * s]))
-    ctx.clip(p)
-  } else if (e.maskShape) {
-    ctx.beginPath()
+  ctx.beginPath()
+  if (e.maskShape) {
     shapeVertices(e.maskShape, e.w, e.h, e.maskSides).forEach((p, i) =>
       i ? ctx.lineTo(p.x * s, p.y * s) : ctx.moveTo(p.x * s, p.y * s),
     )
     ctx.closePath()
-    ctx.clip()
-  } else if (e.circle) {
-    ctx.beginPath()
-    ctx.ellipse(0, 0, hw, hh, 0, 0, Math.PI * 2)
-    ctx.clip()
-  } else if (e.radius && e.radius > 0 && ctx.roundRect) {
-    ctx.beginPath()
-    ctx.roundRect(-hw, -hh, hw * 2, hh * 2, Math.min(e.radius * s, hw, hh))
+  } else if (e.circle) ctx.ellipse(0, 0, hw, hh, 0, 0, Math.PI * 2)
+  else if (e.radius && e.radius > 0 && ctx.roundRect) ctx.roundRect(-hw, -hh, hw * 2, hh * 2, Math.min(e.radius * s, hw, hh))
+  else ctx.rect(-hw, -hh, hw * 2, hh * 2)
+}
+
+function drawImagePixels(ctx: CanvasRenderingContext2D, raw: CanvasImageSource, e: ImageEl, s: number) {
+  const hw = (e.w / 2) * s
+  const hh = (e.h / 2) * s
+  const stages = imageColorStages(e)
+  const img = stages.length
+    ? tonedImage(raw, e.src, stages, Math.max(hw, hh * e.aspect) * 2 * Math.max(1, e.cropZoom ?? 1), e.aspect)
+    : raw
+  ctx.save()
+  // มาสก์
+  if (isFrameId(e.frame) && e.frame !== 'none' && typeof Path2D !== 'undefined') {
+    ctx.clip(framePath2D(e, e.frame, s))
+  } else if (e.maskShape || e.circle || (e.radius && e.radius > 0)) {
+    traceImageMask(ctx, e, s)
     ctx.clip()
   }
   const fit = e.fit ?? 'cover'
@@ -1652,10 +1804,16 @@ export type SelectionTransform =
   | { kind: 'scale'; k: number; ax: number; ay: number }
   | { kind: 'rotate'; deg: number; cx: number; cy: number }
 
+// ขนาดกรอบ มุมโค้ง และเส้นขอบกรอบของรูป ย่อขยายพร้อมกัน (เส้นขอบแบบเดียวกับ strokeW ของรูปทรง)
+const scaleImage = (e: ImageEl, k: number): Partial<ImageEl> => ({
+  w: e.w * k, h: e.h * k,
+  ...(e.radius !== undefined ? { radius: e.radius * k } : {}),
+  ...(e.border ? { border: { ...e.border, w: clampNum(Math.round(e.border.w * k * 100) / 100, IMAGE_BORDER_RANGE[0], IMAGE_BORDER_RANGE[1]) } } : {}),
+})
 function scaleOne(e: Deco, k: number): Deco {
   switch (e.type) {
     case 'image':
-      return { ...e, w: e.w * k, h: e.h * k, ...(e.radius !== undefined ? { radius: e.radius * k } : {}) }
+      return { ...e, ...scaleImage(e, k) }
     case 'text':
       return {
         ...e,
@@ -2118,14 +2276,18 @@ export const shapeFxFilterId = (id: string) => `sfx-${id}`
 export function shapeFxSVG(e: ShapeEl | PathEl, fx: ResolvedShapeFx | null = resolveShapeFx(e)): string {
   if (!fx) return ''
   const sil = fxSilhouette(e, fx.color)
-  const body = sil.type === 'shape' ? shapeSVG(sil, '') : pathSVG(sil, '')
+  return fxLayerSVG(e, fx, e.strokeW / 2, sil.type === 'shape' ? shapeSVG(sil, '') : pathSVG(sil, ''))
+}
+// ครอบเงาทึบ `body` ของชิ้นด้วยการเยื้อง/เบลอ/ความทึบ — pad = ส่วนของเส้นขอบที่เลยกรอบชิ้น (มม.)
+function fxLayerSVG(e: ShapeEl | PathEl | ImageEl, fx: ResolvedShapeFx, pad: number, body: string): string {
+  if (!body) return ''
   const { dx, dy } = shapeFxOffset(fx)
   let attrs = dx || dy ? ` transform="translate(${fmt(dx)} ${fmt(dy)})"` : ''
   if (fx.alpha < 100) attrs += ` opacity="${fmt(fx.alpha / 100)}"`
   let defs = ''
   if (fx.blur > 0) {
     // พื้นที่ filter เป็นพิกัดของชั้นเอง (ก่อนเยื้อง) — เผื่อเส้นขอบ + 3σ ไม่งั้นเงาฟุ้งถูกตัดเป็นขอบเหลี่ยม
-    const m = e.strokeW / 2 + outlineExtent(e) + shapeFxReach(fx)
+    const m = pad + outlineExtent(e) + shapeFxReach(fx)
     const id = shapeFxFilterId(e.id)
     defs = `<defs><filter id="${id}" filterUnits="userSpaceOnUse" x="${fmt(e.x - m)}" y="${fmt(e.y - m)}" width="${fmt(e.w + 2 * m)}" height="${fmt(e.h + 2 * m)}">` +
       `<feGaussianBlur stdDeviation="${fmt(fx.blur)}"/></filter></defs>`
@@ -2166,11 +2328,13 @@ export function shapeSVG(e: ShapeEl, rot: string): string {
   return defs + body
 }
 
-// ชั้นเงาลง canvas: เบลอด้วยเงาของ canvas แบบเดียวกับเงาข้อความ (วาดเงาทึบไกลออกนอกภาพ แล้วเลื่อนเงากลับมาที่ (dx,dy)
+// ชั้นเงาลง canvas (รูปทรง/เส้นวาดเอง/รูปภาพใช้ตัวเดียว): เบลอด้วยเงาของ canvas แบบเดียวกับเงาข้อความ (วาดเงาทึบไกลออกนอกภาพ แล้วเลื่อนเงากลับมาที่ (dx,dy)
 // — shadowOffset/Blur เป็นพิกเซลจอ ไม่ตาม transform จึงแปลงเองผ่านเมทริกซ์ปัจจุบัน); ไม่เบลอ = วาดเงาทึบเยื้องตรง ๆ
 function drawShapeFx2D<T extends ShapeEl | PathEl>(ctx: CanvasRenderingContext2D, e: T, s: number, paint: (el: T) => void) {
   const fx = resolveShapeFx(e)
-  if (!fx) return
+  if (fx) withFxLayer2D(ctx, fx, s, () => paint(fxSilhouette(e, fx.color)))
+}
+function withFxLayer2D(ctx: CanvasRenderingContext2D, fx: ResolvedShapeFx, s: number, paint: () => void) {
   const { dx, dy } = shapeFxOffset(fx)
   ctx.save()
   ctx.globalAlpha *= fx.alpha / 100
@@ -2187,7 +2351,7 @@ function drawShapeFx2D<T extends ShapeEl | PathEl>(ctx: CanvasRenderingContext2D
   } else {
     ctx.translate(dx * s, dy * s)
   }
-  paint(fxSilhouette(e, fx.color))
+  paint()
   ctx.restore()
 }
 
@@ -2618,12 +2782,14 @@ export function svgArtworkLayer(decos: Deco[]): string {
       const rot = e.rot || ft ? ` transform="rotate(${e.rot} ${c.x} ${c.y})${ft}"` : ''
       let el: string
       if (e.type === 'image') {
-        const mask = imageMaskSVG(e)
-        const clip = mask ? ` clip-path="url(#${maskId(e.id)})"` : ''
+        const clip = hasImageMask(e) ? ` clip-path="url(#${maskId(e.id)})"` : ''
+        const filter = imageFilterUrl(e)
         const a = imageDrawAttrs(e)
-        el =
-          (mask ? `<defs>${mask}</defs>` : '') +
-          `<image href="${e.src}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" preserveAspectRatio="${a.par}"${clip}${rot}/>`
+        const under = imageUnderSVG(e)
+        const border = imageBorderSVG(e)
+        const wrap = !!under || !!border
+        const img = `<image href="${e.src}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" preserveAspectRatio="${a.par}"${filter ? ` filter="${filter}"` : ''}${clip}${wrap ? '' : rot}/>`
+        el = imageDefsSVG(e) + (wrap ? `<g${rot}>${under}${img}${border}</g>` : img)
       } else if (e.type === 'shape') {
         el = shapeSVG(e, rot)
       } else if (e.type === 'path') {
@@ -2794,7 +2960,7 @@ export function scaleDecos(decos: Deco[], k: number): Deco[] {
     const base = { x: e.x * k, y: e.y * k }
     switch (e.type) {
       case 'image':
-        return { ...e, ...base, w: e.w * k, h: e.h * k, ...(e.radius !== undefined ? { radius: e.radius * k } : {}) }
+        return { ...e, ...base, ...scaleImage(e, k) }
       case 'text':
         return {
           ...e,
@@ -2966,6 +3132,11 @@ export function parseDeco(v: unknown): Deco | null {
     const cropX = Number.isFinite(Number(o.cropX)) ? clampNum(Number(o.cropX), -1, 1) : undefined
     const cropY = Number.isFinite(Number(o.cropY)) ? clampNum(Number(o.cropY), -1, 1) : undefined
     const cropZoom = Number(o.cropZoom) > 1 ? clampNum(Number(o.cropZoom), 1, 6) : undefined
+    const tone = parseImageTone(o.tone)
+    const adjust = parseImageAdjust(o.adjust)
+    const border = parseImageBorder(o.border)
+    const outline = parseShapeOutline(o.outline)
+    const fx = parseShapeFx(o.fx)
     return {
       id, type: 'image', src, aspect, w, h,
       ...(fit ? { fit } : {}),
@@ -2979,6 +3150,11 @@ export function parseDeco(v: unknown): Deco | null {
       ...(cropZoom ? { cropZoom } : {}),
       ...(preset ? { preset } : {}),
       ...(presetColor ? { presetColor } : {}),
+      ...(tone ? { tone } : {}),
+      ...(adjust ? { adjust } : {}),
+      ...(border ? { border } : {}),
+      ...(outline ? { outline } : {}),
+      ...(fx ? { fx } : {}),
       ...base,
     }
   }

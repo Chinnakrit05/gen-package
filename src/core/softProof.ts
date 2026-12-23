@@ -1,4 +1,5 @@
-import { SHAPE_FX_DEFAULTS } from './shapeFx'
+import { SHAPE_FX_DEFAULTS, type ShapeFx, type ShapeOutline } from './shapeFx'
+import { applyColorStages, type ColorMatrix } from './imageStyle'
 import { CMYK_PROOF_LUT_B64, CMYK_PROOF_N } from './cmykProofLut'
 import type { Deco, GradientDef } from './artwork'
 import { TEXT_FX_DEFAULTS, type TextFx } from './textFx'
@@ -89,6 +90,14 @@ function proofTextFx(fx: TextFx): TextFx {
   return { ...fx, color: color ? proofHex(color) : color, color2: proofHex(fx.color2 ?? def.color2) }
 }
 
+// สีเงารูปทรง/รูปภาพ: ค่าที่ไม่ได้เก็บใช้ค่าเริ่มต้นของชนิด; '' = ตามสีชิ้น (ซึ่งแปลงแล้ว) คงไว้
+function proofShapeFx(fx: ShapeFx): ShapeFx {
+  const c = fx.color ?? SHAPE_FX_DEFAULTS[fx.kind].color
+  return { ...fx, color: c ? proofHex(c) : c }
+}
+const proofOutline = (o: ShapeOutline): ShapeOutline =>
+  ({ ...o, color: proofHex(o.color), ...(o.color2 ? { color2: proofHex(o.color2) } : {}) })
+
 export function proofGrad(g: GradientDef): GradientDef {
   return { ...g, from: proofHex(g.from), to: proofHex(g.to), ...(g.stops ? { stops: g.stops.map((st) => ({ ...st, color: proofHex(st.color) })) } : {}) }
 }
@@ -112,15 +121,19 @@ export function proofDeco(d: Deco): Deco {
         fill: proofHex(d.fill),
         stroke: proofHex(d.stroke),
         ...(d.grad ? { grad: proofGrad(d.grad) } : {}),
-        // สีเงา: ค่าที่ไม่ได้เก็บใช้ค่าเริ่มต้นของชนิด; '' = ตามสีชิ้น (ซึ่งแปลงแล้ว) คงไว้
-        ...(d.fx ? { fx: { ...d.fx, color: (() => { const c = d.fx.color ?? SHAPE_FX_DEFAULTS[d.fx.kind].color; return c ? proofHex(c) : c })() } } : {}),
+        ...(d.fx ? { fx: proofShapeFx(d.fx) } : {}),
         ...(d.pattern ? { pattern: { ...d.pattern, color: proofHex(d.pattern.color) } } : {}),
-        ...(d.outline ? { outline: { ...d.outline, color: proofHex(d.outline.color), ...(d.outline.color2 ? { color2: proofHex(d.outline.color2) } : {}) } } : {}),
+        ...(d.outline ? { outline: proofOutline(d.outline) } : {}),
       }
     case 'nutrition':
       return d.ink !== undefined ? { ...d, ink: proofHex(d.ink) } : d
-    case 'image':
-      return d
+    case 'image': // พิกเซลของรูปแปลงแยก (useSoftProof) — ที่นี่เฉพาะสีของสไตล์
+      return {
+        ...d,
+        ...(d.border ? { border: { ...d.border, color: proofHex(d.border.color) } } : {}),
+        ...(d.outline ? { outline: proofOutline(d.outline) } : {}),
+        ...(d.fx ? { fx: proofShapeFx(d.fx) } : {}),
+      }
   }
 }
 
@@ -133,7 +146,21 @@ const MIN_RASTER = 1024 // รูป SVG/รูปเล็ก: วาดอย�
 export function proofImageSrc(src: string): Promise<string> {
   const hit = imageCache.get(src)
   if (hit) return hit
-  const job = new Promise<string>((resolve) => {
+  const job = convertImage(src, [])
+  imageCache.set(src, job)
+  if (imageCache.size > IMAGE_CACHE_MAX) {
+    const [oldSrc, oldJob] = imageCache.entries().next().value as [string, Promise<string>]
+    imageCache.delete(oldSrc)
+    void oldJob.then((url) => url.startsWith('blob:') && URL.revokeObjectURL(url))
+  }
+  return job
+}
+
+/** รูปที่แต่งสีแล้ว (โทน/ปรับละเอียด) ในสีงานพิมพ์ — แต่งสีก่อนแล้วค่อยจำลองหมึก; ผู้เรียกคืน blob เอง (ไม่เข้าแคช เพราะเปลี่ยนทุกครั้งที่เลื่อนแถบ) */
+export const proofStyledSrc = (src: string, stages: readonly ColorMatrix[]): Promise<string> => convertImage(src, stages)
+
+function convertImage(src: string, stages: readonly ColorMatrix[]): Promise<string> {
+  return new Promise<string>((resolve) => {
     const img = new Image()
     img.onload = () => {
       try {
@@ -150,6 +177,7 @@ export function proofImageSrc(src: string): Promise<string> {
         if (!ctx) return resolve(src)
         ctx.drawImage(img, 0, 0, w, h)
         const px = ctx.getImageData(0, 0, w, h)
+        applyColorStages(px.data, stages)
         proofPixels(px.data)
         ctx.putImageData(px, 0, 0)
         canvas.toBlob((blob) => resolve(blob ? URL.createObjectURL(blob) : src), 'image/png')
@@ -160,11 +188,4 @@ export function proofImageSrc(src: string): Promise<string> {
     img.onerror = () => resolve(src)
     img.src = src
   })
-  imageCache.set(src, job)
-  if (imageCache.size > IMAGE_CACHE_MAX) {
-    const [oldSrc, oldJob] = imageCache.entries().next().value as [string, Promise<string>]
-    imageCache.delete(oldSrc)
-    void oldJob.then((url) => url.startsWith('blob:') && URL.revokeObjectURL(url))
-  }
-  return job
 }

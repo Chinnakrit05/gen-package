@@ -235,13 +235,18 @@ export function marchingSquares(field: Float32Array, w: number, h: number, level
     pts.set(b[0], b[1])
     next.set(a[0], b[0])
   }
+  // ด้านใน/นอกของทุกจุด (มีขอบนอกกว้าง 1) — เซลล์ส่วนใหญ่ไม่ตัดเส้นระดับ ข้ามได้โดยไม่เรียก val สี่ครั้ง
+  const sw = w + 2
+  const on = new Uint8Array(sw * (h + 2))
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (field[y * w + x] - level > 0) on[(y + 1) * sw + x + 1] = 1
   for (let y = -1; y < h; y++) {
     for (let x = -1; x < w; x++) {
       // มุมเซลล์: tl(x,y) tr(x+1,y) br(x+1,y+1) bl(x,y+1)
-      const tl = val(x, y) > 0 ? 1 : 0
-      const tr = val(x + 1, y) > 0 ? 1 : 0
-      const br = val(x + 1, y + 1) > 0 ? 1 : 0
-      const bl = val(x, y + 1) > 0 ? 1 : 0
+      const i = (y + 1) * sw + x + 1
+      const tl = on[i]
+      const tr = on[i + 1]
+      const br = on[i + sw + 1]
+      const bl = on[i + sw]
       const c = tl * 8 + tr * 4 + br * 2 + bl
       if (c === 0 || c === 15) continue
       const T = () => edgePt(x, y, x + 1, y)

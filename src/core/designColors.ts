@@ -3,7 +3,8 @@
 // สีพื้น · ข้อความ (ตัว/ขอบ/ไล่สี/เอฟเฟกต์) · รูปทรง · เส้นวาดเอง · ตารางโภชนาการ · ลายไลบรารี · รูป SVG (อ่านสีจากไฟล์) ·
 // สีฝาภาชนะ (ภาพ 3D); ชิ้นฟอยล์ไม่พิมพ์ CMYK จึงแยกเป็นรายการงานพิมพ์พิเศษ; รูป raster นับจำนวน (สีในรูปไม่แจกแจง)
 import { outlineRings, resolveShapeFx } from './shapeFx'
-import { gradKind, gradStops, isInked, type Deco, type FillImage, type GradientDef, type PathEl, type ShapeEl, type TextEl } from './artwork'
+import { DUO_DEFAULT, SOLID_DEFAULT, imageColorStages, stageHex } from './imageStyle'
+import { gradKind, gradStops, isInked, resolveImageFx, type Deco, type FillImage, type GradientDef, type PathEl, type ShapeEl, type TextEl } from './artwork'
 import { finishDef, isFoil } from './finish'
 import { TEXT_FX_KINDS, resolveTextFx, textFxAutoColor } from './textFx'
 
@@ -184,13 +185,25 @@ export function designPalette(input: DesignColorInput): DesignPalette {
       if (e.paper !== false) solid('#FFFFFF', `${who} (พื้น)`)
     } else if (e.type === 'image') {
       const who = label || (e.preset ? 'ลายจากคลัง' : 'รูป SVG')
-      if (e.preset && e.presetColor) {
-        solid(e.presetColor, who)
-        continue
+      // สไตล์รูป: สีเดียว = พิมพ์สีนั้นสีเดียว, ดูโอโทน = สองสีปลายโทน, ฟิลเตอร์อื่น = สีของลาย/SVG หลังแต่ง
+      const stages = imageColorStages(e)
+      if (e.tone?.kind === 'solid') solid(e.tone.color ?? SOLID_DEFAULT, who)
+      else {
+        const svg = e.preset && e.presetColor ? [e.presetColor] : svgDataUrlColors(e.src)
+        if (svg.length) svg.forEach((h) => solid(stageHex(h, stages), who))
+        else {
+          rasterImages++
+          if (e.tone?.kind === 'duo') {
+            solid(e.tone.color ?? DUO_DEFAULT[0], `${label || 'รูป'} (ดูโอโทน)`)
+            solid(e.tone.color2 ?? DUO_DEFAULT[1], `${label || 'รูป'} (ดูโอโทน)`)
+          }
+        }
       }
-      const svg = svgDataUrlColors(e.src)
-      if (svg.length) svg.forEach((h) => solid(h, who))
-      else rasterImages++
+      const pic = label || 'รูป'
+      if (e.border) solid(e.border.color, `${pic} (เส้นขอบ)`)
+      const fx = resolveImageFx(e)
+      if (fx) solid(fx.color, `${pic} (${fx.kind === 'glow' ? 'เรืองแสง' : 'เงา'})`)
+      for (const r of outlineRings(e)) solid(r.color, `${pic} (ขอบนอก)`)
     }
   }
   solid(input.capColor, 'สีฝา (ภาพ 3D เท่านั้น)')

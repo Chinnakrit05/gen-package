@@ -11,6 +11,7 @@ import {
   THUMBNAIL_MIME_TYPES,
   type ThumbnailMime,
 } from '../../../shared/contracts/projects'
+import { IMAGE_ADJUST_RANGE, IMAGE_BORDER_RANGE, IMAGE_TONE_KINDS, type ImageToneKind } from '../../../src/core/imageStyle'
 
 const finite = z.number().finite()
 const coordinate = finite.min(-1_000_000).max(1_000_000)
@@ -54,6 +55,25 @@ const gradientSchema = z.object({
   stops: z.array(z.object({ color, at: finite.min(0).max(1), alpha: finite.min(0).max(1).optional() }).strict()).min(2).max(8).optional(),
 }).strict()
 
+// เงา/เรืองแสงของรูปทรง/เส้นวาดเอง (src/core/shapeFx.ts) — color '' = ตามสีชิ้น
+const shapeFxSchema = z.object({
+  kind: z.enum(['drop', 'glow']),
+  color: z.union([z.literal(''), color]).optional(),
+  dist: finite.min(SHAPE_FX_RANGE.dist[0]).max(SHAPE_FX_RANGE.dist[1]).optional(),
+  angle: finite.min(SHAPE_FX_RANGE.angle[0]).max(SHAPE_FX_RANGE.angle[1]).optional(),
+  blur: finite.min(SHAPE_FX_RANGE.blur[0]).max(SHAPE_FX_RANGE.blur[1]).optional(),
+  alpha: finite.min(SHAPE_FX_RANGE.alpha[0]).max(SHAPE_FX_RANGE.alpha[1]).optional(),
+}).strict()
+
+// ขอบนอกแบบสติกเกอร์ (src/core/shapeFx.ts) — width2/color2 คู่กัน = สองชั้น
+const shapeOutlineSchema = z.object({
+  width: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]),
+  color,
+  width2: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]).optional(),
+  color2: color.optional(),
+}).strict()
+
+const imageAdjust = finite.min(IMAGE_ADJUST_RANGE[0]).max(IMAGE_ADJUST_RANGE[1]).optional()
 const imageSchema = z.object({
   ...baseFields,
   type: z.literal('image'),
@@ -68,6 +88,21 @@ const imageSchema = z.object({
   maskSides: z.number().int().min(3).max(100).optional(),
   preset: z.string().max(100).optional(),
   presetColor: color.optional(),
+  // กรอบสำเร็จรูป + ครอปในกรอบ (เดิมตกหล่น → งานที่ครอป/ใส่กรอบรูปบันทึกขึ้น cloud ไม่ผ่าน)
+  frame: z.enum(['none', 'circle', 'rounded', 'squircle', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'heart', 'arch']).optional(),
+  cropX: finite.min(-1).max(1).optional(),
+  cropY: finite.min(-1).max(1).optional(),
+  cropZoom: finite.min(1).max(6).optional(),
+  // สไตล์รูปภาพ (src/core/imageStyle.ts)
+  tone: z.object({ kind: z.enum(IMAGE_TONE_KINDS as [ImageToneKind, ...ImageToneKind[]]), color: color.optional(), color2: color.optional() }).strict().optional(),
+  adjust: z.object({ bright: imageAdjust, contrast: imageAdjust, sat: imageAdjust, temp: imageAdjust }).strict().optional(),
+  border: z.object({
+    color,
+    w: finite.min(IMAGE_BORDER_RANGE[0]).max(IMAGE_BORDER_RANGE[1]),
+    dash: z.union([z.literal(true), z.enum(['short', 'dot'])]).optional(),
+  }).strict().optional(),
+  outline: shapeOutlineSchema.optional(),
+  fx: shapeFxSchema.optional(),
 }).strict()
 
 const fxRange = (key: keyof typeof TEXT_FX_RANGE) =>
@@ -113,24 +148,6 @@ const textSchema = z.object({
   curve: finite.min(-360).max(360).optional(),
   sx: finite.min(TEXT_STRETCH_RANGE[0]).max(TEXT_STRETCH_RANGE[1]).optional(),
   boxW: finite.positive().max(2_000).optional(),
-}).strict()
-
-// เงา/เรืองแสงของรูปทรง/เส้นวาดเอง (src/core/shapeFx.ts) — color '' = ตามสีชิ้น
-const shapeFxSchema = z.object({
-  kind: z.enum(['drop', 'glow']),
-  color: z.union([z.literal(''), color]).optional(),
-  dist: finite.min(SHAPE_FX_RANGE.dist[0]).max(SHAPE_FX_RANGE.dist[1]).optional(),
-  angle: finite.min(SHAPE_FX_RANGE.angle[0]).max(SHAPE_FX_RANGE.angle[1]).optional(),
-  blur: finite.min(SHAPE_FX_RANGE.blur[0]).max(SHAPE_FX_RANGE.blur[1]).optional(),
-  alpha: finite.min(SHAPE_FX_RANGE.alpha[0]).max(SHAPE_FX_RANGE.alpha[1]).optional(),
-}).strict()
-
-// ขอบนอกแบบสติกเกอร์ (src/core/shapeFx.ts) — width2/color2 คู่กัน = สองชั้น
-const shapeOutlineSchema = z.object({
-  width: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]),
-  color,
-  width2: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]).optional(),
-  color2: color.optional(),
 }).strict()
 
 // ลายพื้นในรูปทรง (src/core/shapeFx.ts)
