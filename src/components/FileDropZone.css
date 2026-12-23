@@ -1,0 +1,8 @@
+/* กรอบบอกว่าวางไฟล์รูปได้ — ทับพื้นที่ทำงานแบบโปร่ง ให้ยังเห็นแบบเพื่อเล็งตำแหน่ง และไม่รับเมาส์ (จุดปล่อยอ่านจาก element ข้างใต้) */
+.file-drop { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
+.file-drop.over { border: 2px dashed #02c39a; border-radius: 16px; background: #02c39a1a; }
+.file-drop-pill { position: absolute; left: 50%; bottom: 56px; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px); min-height: 44px; padding: 8px 18px; border-radius: 14px; background: #154049; color: #fff; font-size: 14px; font-weight: 700; transform: translateX(-50%); box-shadow: 0 4px 14px #15404940; }
+.file-drop-pill svg { flex: none; }
+.file-drop-spin { animation: file-drop-spin 0.9s linear infinite; }
+@keyframes file-drop-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .file-drop-spin { animation: none; } }

@@ -94,7 +94,7 @@ export function offsetPolygon(pts: Vec2[], d: number): Vec2[] {
   return offsetPolyline(ring, d, true).slice(0, -1)
 }
 
-function pointInPoly(p: Vec2, poly: Vec2[]): boolean {
+export function pointInPoly(p: Vec2, poly: Vec2[]): boolean {
   let inside = false
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i]

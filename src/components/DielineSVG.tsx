@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
 import { delHandlePos } from './delHandle'
@@ -532,6 +532,9 @@ function fitInsets(cs: CSSStyleDeclaration) {
   }
 }
 
+/** แปลงจุดบนจอ (clientX/Y) → พิกัดแผ่นคลี่ มม. (ถอดซูม/เลื่อน/หมุนมุมมองแล้ว) */
+export type SheetPointFn = (clientX: number, clientY: number) => { x: number; y: number } | null
+
 export const DielineSVG = memo(function DielineSVG({
   dieline,
   showDims,
@@ -549,6 +552,7 @@ export const DielineSVG = memo(function DielineSVG({
   multiSelectOn,
   onMultiSelectToggle,
   guideKey,
+  toSheetRef,
   darkMarks = false,
   onMove,
   onRotate,
@@ -595,6 +599,7 @@ export const DielineSVG = memo(function DielineSVG({
   onSelectMany?: (ids: string[], additive: boolean) => void // ลากเมาส์คลุมพื้นที่ว่าง = เลือกทุกชิ้นที่กรอบแตะ
   // ย่อขยาย/หมุนทั้งชุดที่เลือก (≥ 2 ชิ้น) — ค่าเทียบกับตอนเริ่มลากเสมอ; null = ปล่อยมือ
   onGroupTransform?: (op: SelectionTransform | null) => void
+  toSheetRef?: Ref<SheetPointFn> // ให้ App แปลงจุดบนจอ → พิกัดแผ่นคลี่ (วางไฟล์รูปที่ลากมา)
   guideKey?: string // จำเส้นไกด์ที่ลากเองในเบราว์เซอร์ต่อชิ้นงาน (id งาน) — ไม่ใส่ = ไม่จำ
   // โหมดมืด (V2): พื้น canvas เข้ม → เส้น/ตัวเลขของแบบ (ไม่ใช่ลาย) กลับความสว่างเป็นตรงข้าม คงเฉดสีเดิม
   darkMarks?: boolean
@@ -833,6 +838,8 @@ export const DielineSVG = memo(function DielineSVG({
     const dy = p.y - cy
     return { x: cx + Math.cos(r) * dx - Math.sin(r) * dy, y: cy + Math.sin(r) * dx + Math.cos(r) * dy }
   }
+
+  useImperativeHandle(toSheetRef, () => toSheet)
 
   const capture = (e: React.PointerEvent) => {
     try {

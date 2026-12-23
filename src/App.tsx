@@ -163,6 +163,8 @@ import { hasDesignWork } from './core/designWork'
 import { freshProjectFor, type NewWorkTarget } from './core/newWork'
 import { SwitchGuardModal } from './components/SwitchGuardModal'
 import { BgRemoveModal } from './components/BgRemoveModal'
+import { FileDropZone } from './components/FileDropZone'
+import { DROP_MAX_FILES, isSvgFile, pickImageFiles, placeDropped } from './core/fileDrop'
 import { LegacyArtworkMatchDialog } from './components/LegacyArtworkMatchDialog'
 import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type VesselShape } from './core/vessel'
 import {
@@ -241,7 +243,7 @@ const VesselViewer3D = lazy(() =>
 const PouchViewer3D = lazy(() =>
   import('./components/PouchViewer3D').then((m) => ({ default: m.PouchViewer3D })),
 )
-import { DielineSVG } from './components/DielineSVG'
+import { DielineSVG, type SheetPointFn } from './components/DielineSVG'
 import type { Dim3D } from './components/DimBadge3D'
 import type { LightMode } from './components/SceneLighting'
 import { useSoftProof } from './components/useSoftProof'
@@ -3947,6 +3949,55 @@ export default function App({
     }
   }
 
+  // ลากไฟล์รูปจากเครื่องมาวาง (FileDropZone; ผู้ใช้ขอ 23 ธ.ค. 2026) — หลายรูปพร้อมกันได้ วางลงงานก้าวเดียว (undo ครั้งเดียว)
+  const [dropBusy, setDropBusy] = useState(false)
+  const toSheetRef = useRef<SheetPointFn | null>(null)
+  const dropProjectRef = useRef(activeId)
+  dropProjectRef.current = activeId
+  const dropImages = async (files: File[], at: { clientX: number; clientY: number } | null) => {
+    if (!dieline || dropBusy) return
+    if (cloud && !cloud.online) {
+      window.alert(t('ต้องออนไลน์ก่อนเพิ่มรูปใหม่ งานแก้ไขอื่นยังเก็บเป็น draft ได้', 'Go online to add new images. Other edits are still kept as a draft.'))
+      return
+    }
+    const point = at ? toSheetRef.current?.(at.clientX, at.clientY) ?? null : null // อ่านก่อน await — ซูม/เลื่อนระหว่างโหลดได้
+    const { images, rejected, extra } = pickImageFiles(files)
+    const svgs = cloud ? images.filter(isSvgFile) : []
+    const failed: string[] = []
+    const made: ImageEl[] = []
+    const project = activeId
+    if (images.length > svgs.length) {
+      setDropBusy(true)
+      for (const file of images) {
+        if (svgs.includes(file)) continue
+        try {
+          const { src, aspect } = await loadImageFile(file)
+          made.push(makeImageEl(dieline, src, aspect))
+        } catch {
+          failed.push(file.name)
+        }
+      }
+      setDropBusy(false)
+    }
+    if (dropProjectRef.current !== project) return // สลับงานระหว่างโหลด — ไม่วางลงงานอื่น
+    if (made.length) {
+      const placed = placeDropped(dieline, made, point)
+      setDecos((ds) => [...ds, ...placed])
+      setSelectedIds(placed.map((d) => d.id))
+      // วางตอนอยู่แท็บโมเดล/ส่งออก → พาไปหน้าตกแต่งให้เห็นรูปที่เพิ่งวาง
+      if (sideTab !== 'artwork') { if (isV2) chooseV2Tool('images'); else setSideTab('artwork') }
+      // จอมือถือ: แผงซ้าย V2 ลอยทับแบบ (editor-v2.css ≤ 760px) — ปิดให้เห็นรูปที่เพิ่งวาง
+      if (isV2 && window.matchMedia('(max-width: 760px)').matches) setV2PanelClosed(true)
+    }
+    const notes = [
+      rejected.length ? t(`ไม่ใช่ไฟล์รูป: ${rejected.map((f) => f.name).join(', ')}`, `Not an image: ${rejected.map((f) => f.name).join(', ')}`) : '',
+      svgs.length ? t('Cloud ยังไม่รองรับ SVG ที่นำเข้า กรุณาแปลงเป็น PNG หรือ JPG ก่อน', 'Cloud does not support imported SVG yet — please convert it to PNG or JPG first') : '',
+      failed.length ? t(`เปิดไฟล์นี้ไม่ได้: ${failed.join(', ')} — ลองแปลงเป็น PNG หรือ JPG ก่อน (รูป HEIC จาก iPhone เปิดได้เฉพาะบางเบราว์เซอร์)`, `Could not open: ${failed.join(', ')} — try converting to PNG or JPG first (iPhone HEIC photos only open in some browsers)`) : '',
+      extra ? t(`วางได้ครั้งละ ${DROP_MAX_FILES} รูป — ยังไม่ได้เพิ่มอีก ${extra} รูป`, `You can drop ${DROP_MAX_FILES} images at a time — ${extra} more were not added`) : '',
+    ].filter(Boolean)
+    if (notes.length) window.alert(notes.join('\n'))
+  }
+
   const addText = () => {
     if (!dieline) return
     const el = makeTextEl(dieline, t('ข้อความ', 'Text'))
@@ -5781,7 +5832,7 @@ export default function App({
               {FONTS.map(f => <button type="button" className="v2-font-sample" key={f.id} disabled={aiBusy || projectBusy} style={{ fontFamily: f.css }} onClick={() => { const el = withTextW({ ...makeTextEl(dieline, t('ข้อความของคุณ', 'Your text')), font: f.id }); setDecos(ds => [...ds, el]); setSelectedIds([el.id]) }}>{f.nameTh}<span style={{ fontFamily: f.css }}>{t('สร้างสรรค์ในแบบคุณ', 'Make it yours')}</span></button>)}
             </div>}
             {v2Tool === 'images' && <div className="v2-insertion-panel">
-              <h2>{t('เพิ่มรูป', 'Images')}</h2><label className="v2-upload"><img src={studioAssets.imgIconButton4} alt="" /><strong>{t('อัปโหลดรูปภาพ', 'Upload an image')}</strong><span>{cloud ? 'PNG, JPG' : 'PNG, JPG, SVG'}</span><input type="file" aria-label={t('อัปโหลดรูปภาพ', 'Upload an image')} accept={cloud ? 'image/png,image/jpeg' : 'image/*,.svg'} disabled={aiBusy || projectBusy || (cloud !== undefined && !cloud.online)} onChange={e => { void addImage(e.target.files?.[0]); e.target.value = '' }} /></label>
+              <h2>{t('เพิ่มรูป', 'Images')}</h2><label className="v2-upload"><img src={studioAssets.imgIconButton4} alt="" /><strong>{t('อัปโหลดรูปภาพ', 'Upload an image')}</strong><span>{t('หรือลากไฟล์มาวางบนแบบได้เลย', 'or drop files onto the design')}</span><span>{cloud ? 'PNG, JPG' : 'PNG, JPG, SVG'}</span><input type="file" aria-label={t('อัปโหลดรูปภาพ', 'Upload an image')} accept={cloud ? 'image/png,image/jpeg' : 'image/*,.svg'} disabled={aiBusy || projectBusy || (cloud !== undefined && !cloud.online)} onChange={e => { void addImage(e.target.files?.[0]); e.target.value = '' }} /></label>
               <button type="button" className="v2-panel-link" onClick={() => chooseV2Tool('background')}>{t('สีและรูปพื้นหลังแพ็กเกจ', 'Package background')}</button>
               <div className="v2-image-library">{decos.filter(d => d.type === 'image').map(d => d.type === 'image' && <button type="button" key={d.id} aria-label={t('เลือกรูปบนแบบ', 'Select image on canvas')} onClick={() => setSelectedIds([d.id])}><img src={d.src} alt="" /></button>)}</div>
             </div>}
@@ -8777,6 +8828,8 @@ export default function App({
             </div>
           )}
           <div className={`panels${design3D ? ' show3d' : ''}`}>
+            <FileDropZone disabled={readOnly || !dieline || aiBusy || projectBusy || dropBusy || showingLegacyArtworkPreview} busy={dropBusy}
+              onFiles={(files, at) => void dropImages(files, at)} />
             {design3D ? (
               /* แท็บออกแบบ: จอหลักเป็น 3D ของแพ็กเกจที่เลือก (พร้อมแถบพับ) + โมดูลขนาดลอยขวา */
               <>
@@ -8797,6 +8850,7 @@ export default function App({
               <DielineSVG
                 studio={isV2}
                 guideKey={activeId}
+                toSheetRef={toSheetRef}
                 darkMarks={isV2 && dark}
                 dieline={shownDieline}
                 showDims={showDims}
