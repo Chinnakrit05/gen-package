@@ -8,5 +8,14 @@ describe('Studio role-aware navigation', () => {
   it('shows buyer requests only to owners with the feature enabled', () => { expect(studioNavigation('buyer', undefined, false, true).some(item => item.to === '/app/requests')).toBe(false); expect(studioNavigation('buyer', undefined, true, false)).toHaveLength(1); expect(studioNavigation('buyer', undefined, true, true).some(item => item.to === '/app/requests')).toBe(true) })
   it('restricts management links to actual shop permissions', () => { expect(studioNavigation('supplier', { ...supplier, role: 'viewer' }, false, true).some((item) => item.to.endsWith('/team'))).toBe(false); expect(studioNavigation('supplier', { ...supplier, profile: { ...supplier.profile, status: 'pending' } }, false, true).some((item) => item.to.endsWith('/jobs'))).toBe(false) })
   it('keeps unresolved shared detail navigation neutral without inventing a supplier', () => { expect(studioNavigation('shared', undefined, false, true).map(item => item.to)).toEqual(['/chat', '/app/projects']); expect(studioNavigation('supplier', supplier, false, true).some(item => item.to === '/factory/shop-a/orders')).toBe(true) })
+  it('shows AI diagnostics to supplier reviewers and operations staff only', () => {
+    const hasAiCheck = (scopes: Parameters<typeof studioNavigation>[4], canReview: boolean, enabled = true) =>
+      studioNavigation('staff', undefined, false, enabled, scopes, canReview).some(item => item.to === '/admin/ai-check')
+    expect(hasAiCheck([], true)).toBe(true)
+    expect(hasAiCheck(['operations'], false)).toBe(true)
+    expect(hasAiCheck(['ai_credentials'], false)).toBe(true)
+    expect(hasAiCheck(['support'], false)).toBe(false)
+    expect(hasAiCheck(['operations'], true, false)).toBe(false)
+  })
   it('requires server-issued reviewer permissions', () => { expect(studioHasStaffAccess(undefined)).toBe(false); expect(studioHasStaffAccess({ suppliers: [], staff: { canReviewSuppliers: false, requiresMfa: false } })).toBe(false) })
 })

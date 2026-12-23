@@ -6,6 +6,8 @@ export interface ServerConfig {
   appEnv: AppEnvironment
   allowedOrigins: readonly string[]
   marketplaceSuppliersEnabled?: boolean
+  aiFallbackEncryptionKey?: string
+  aiModel?: string
   supabase: null | {
     url: string
     secretKey: string
@@ -96,10 +98,17 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     : null
 
   const anthropicApiKey = optionalString(env.ANTHROPIC_API_KEY)
+  const aiModel = optionalString(env.BOX_SPEC_MODEL)
   const ai = anthropicApiKey
-    ? { anthropicApiKey, model: optionalString(env.BOX_SPEC_MODEL) ?? DEFAULT_AI_MODEL }
+    ? { anthropicApiKey, model: aiModel ?? DEFAULT_AI_MODEL }
     : null
 
   const marketplaceSuppliersEnabled = env.VITE_MARKETPLACE_SUPPLIERS_ENABLED === 'true'
-  return { appEnv, allowedOrigins, supabase, ai, marketplaceSuppliersEnabled }
+  const fallbackKey = optionalString(env.PACKIT_AI_FALLBACK_ENCRYPTION_KEY)
+  const aiFallbackEncryptionKey = fallbackKey && /^[0-9a-f]{64}$/i.test(fallbackKey) ? fallbackKey : undefined
+  return {
+    appEnv, allowedOrigins, supabase, ai, marketplaceSuppliersEnabled,
+    ...(aiModel ? { aiModel } : {}),
+    ...(aiFallbackEncryptionKey ? { aiFallbackEncryptionKey } : {}),
+  }
 }

@@ -6,6 +6,7 @@ import type { ServerConfig } from '../config'
 import type { SessionService } from '../modules/identity/sessionService'
 import type { AssetService } from '../modules/assets/assetService'
 import { AiProviderError, type AiService } from '../modules/ai/aiService'
+import { AiFallback, type StoredAiFallback } from '../modules/ai/aiFallback'
 import type { BillingRepository, StoredEntitlements } from '../modules/billing/billingService'
 import type { ProjectRepository } from '../modules/projects/projectRepository'
 import { ProjectService } from '../modules/projects/projectService'
@@ -157,7 +158,7 @@ function billingRepositoryStub(overrides: Partial<BillingRepository> = {}): Bill
 // สวิตช์เปิดขาย/จำลองจ่ายจึงมาจาก billingFlags(config) ตัวจริงของ router ไม่ใช่สูตรที่เทสต์ลอกมา
 function billingRouter(
   repository: BillingRepository,
-  options: { appEnv?: ServerConfig['appEnv']; ai?: ServerConfig['ai']; aiService?: AiService } = {},
+  options: { appEnv?: ServerConfig['appEnv']; ai?: ServerConfig['ai']; aiService?: AiService; config?: Partial<ServerConfig> } = {},
 ) {
   const appEnv = options.appEnv ?? 'test'
   const sessionService: SessionService = {
@@ -165,7 +166,7 @@ function billingRouter(
     authenticate: async () => actor,
     getMe: async () => { throw new Error('must not be called') },
   }
-  return createApiRouter({ appEnv, allowedOrigins: [], supabase: null, ai: options.ai ?? null }, {
+  return createApiRouter({ appEnv, allowedOrigins: [], supabase: null, ai: options.ai ?? null, ...options.config }, {
     sessionService,
     projectService: null,
     assetService: null,
@@ -424,6 +425,52 @@ describe('API router', () => {
     // model/usage เป็นข้อมูลต้นทุนฝั่ง server เท่านั้น — response คงรูป { ...spec, credits }
     for (const key of ['model', 'usage', 'inputTokens', 'outputTokens', 'hasImage']) {
       expect(body.data).not.toHaveProperty(key)
+    }
+  })
+
+  it('retries with the saved fallback within the same PackIt credit reservation', async () => {
+    const fallbackKey = 'sk-ant-api-fixture-fallback-only'
+    const encryptionKey = 'ab'.repeat(32)
+    let stored: StoredAiFallback = { revision: operationId, ciphertext: null, updatedAt: null }
+    const fetch = vi.fn(async (url: string) =>
+      Response.json(url.includes('/rpc/packit_ai_fallback_read') ? stored : { type: 'message' }))
+    vi.stubGlobal('fetch', fetch)
+    try {
+      const fallback = new AiFallback({
+        read: async () => stored,
+        write: async (_actor, revision, ciphertext) => {
+          stored = { ...stored, revision, ciphertext }
+          return stored
+        },
+      }, encryptionKey, aiModel, serverAiKey)
+      await fallback.save(actor.userId, operationId, fallbackKey)
+      fetch.mockClear()
+
+      const reserveAiCredit = vi.fn(async () => ({ requestId: aiRequestId, credits: 4 }))
+      const settleAiRequest = vi.fn(async () => ({ credits: 4 }))
+      const generateBoxSpec = vi.fn(async (key: string) => {
+        if (key === serverAiKey) throw new AiProviderError('authentication', undefined, true)
+        expect(key).toBe(fallbackKey)
+        return { spec: boxSpec, model: aiModel, usage: aiUsage }
+      })
+      const configuredRouter = billingRouter(billingRepositoryStub({ reserveAiCredit, settleAiRequest }), {
+        ai: { anthropicApiKey: serverAiKey, model: aiModel },
+        aiService: { ...noArtwork, generateBoxSpec },
+        config: {
+          supabase: { url: 'https://test.supabase.local', secretKey: 'server-fixture', issuer: actor.identityIssuer },
+          aiFallbackEncryptionKey: encryptionKey,
+        },
+      })
+      const target = response()
+      await configuredRouter(aiRequest({ workspaceId, operationId, prompt: 'กล่องของฝาก' }), target.res)
+      expect(target.res.statusCode).toBe(200)
+      expect(generateBoxSpec.mock.calls.map(([key]) => key)).toEqual([serverAiKey, fallbackKey])
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(reserveAiCredit).toHaveBeenCalledTimes(1)
+      expect(settleAiRequest).toHaveBeenCalledExactlyOnceWith(actor, aiRequestId, 'succeeded', { hasImage: false, model: aiModel, ...aiUsage })
+      expect(JSON.stringify(target.readBody())).not.toContain(fallbackKey)
+    } finally {
+      vi.unstubAllGlobals()
     }
   })
 

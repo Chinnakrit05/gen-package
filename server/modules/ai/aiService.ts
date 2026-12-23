@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk'
+import Anthropic, { type APIError } from '@anthropic-ai/sdk'
 import {
   askClaudeWithUsage,
   BoxSpecResponseError,
@@ -19,6 +19,7 @@ import {
 import type { AiUsageReport } from '../../../shared/contracts/aiModels'
 import { DEFAULT_AI_MODEL } from '../../config'
 import { errorMessageForLog } from '../../logging'
+import { isAnthropicBillingError } from './providerFailure'
 
 export interface AiBoxSpecInput {
   prompt: string
@@ -51,17 +52,25 @@ export interface AiService {
 }
 
 // refusal = โมเดลตอบ stop_reason "refusal" (ส่งซ้ำแบบเดิมก็ไม่ผ่าน ต้องปรับคำขอ) — คืนเครดิตเหมือน provider ล้ม
-export type AiProviderFailureKind = 'authentication' | 'rate-limit' | 'refusal' | 'timeout' | 'provider' | 'internal'
+export type AiProviderFailureKind = 'authentication' | 'permission' | 'billing' | 'rate-limit' | 'refusal' | 'timeout' | 'provider' | 'internal'
 
 export class AiProviderError extends Error {
   // providerMessage = ข้อความจากต้นทางที่ผ่าน redact แล้ว ไว้ให้ router log (ไม่ส่งถึง client)
   readonly providerMessage: string
 
-  constructor(readonly kind: AiProviderFailureKind, source?: unknown) {
+  constructor(readonly kind: AiProviderFailureKind, source?: unknown, readonly mayUseFallback = false) {
     super(kind)
     this.name = 'AiProviderError'
     this.providerMessage = source === undefined ? kind : errorMessageForLog(source)
   }
+}
+
+function classifyAnthropicFailure(error: APIError, noResponseReceived: boolean): AiProviderError {
+  if (error.status === 401) return new AiProviderError('authentication', undefined, noResponseReceived)
+  if (error.status === 403) return new AiProviderError('permission', undefined, noResponseReceived)
+  if (isAnthropicBillingError(error)) return new AiProviderError('billing', undefined, noResponseReceived)
+  if (error.status === 429) return new AiProviderError('rate-limit')
+  return new AiProviderError('provider', error)
 }
 
 // เวลารอ provider บน cloud (box-spec): ตอบสั้น จึงคงไว้ 50 วินาที; ไม่ retry เพราะ retry ทำให้เกินเวลา function —
@@ -85,9 +94,7 @@ export class AnthropicAiService implements AiService {
       if (error instanceof BoxSpecResponseError) {
         throw new AiProviderError(error.reason === 'refusal' ? 'refusal' : 'provider', error)
       }
-      if (error instanceof Anthropic.AuthenticationError) throw new AiProviderError('authentication', error)
-      if (error instanceof Anthropic.RateLimitError) throw new AiProviderError('rate-limit', error)
-      if (error instanceof Anthropic.APIError) throw new AiProviderError('provider', error)
+      if (error instanceof Anthropic.APIError) throw classifyAnthropicFailure(error, true)
       throw new AiProviderError('internal', error)
     }
   }
@@ -108,9 +115,7 @@ export class AnthropicAiService implements AiService {
       if (error instanceof AiProviderError) throw error
       if (error instanceof ArtworkResponseError) throw new AiProviderError(error.reason === 'refusal' ? 'refusal' : 'provider', error)
       if (error instanceof ArtworkDeadlineError || error instanceof ArtworkAttemptTimeout) throw new AiProviderError('timeout', error)
-      if (error instanceof Anthropic.AuthenticationError) throw new AiProviderError('authentication', error)
-      if (error instanceof Anthropic.RateLimitError) throw new AiProviderError('rate-limit', error)
-      if (error instanceof Anthropic.APIError) throw new AiProviderError('provider', error)
+      if (error instanceof Anthropic.APIError) throw classifyAnthropicFailure(error, usage() === null)
       throw new AiProviderError('internal', error)
     }
   }

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, NavLink, useLocation } from 'react-router'
-import { ArrowUpRight, Bell, Box, Building2, ChevronRight, Factory, Files, FileText, Layers3, LayoutGrid, LogOut, MessageCircle, Menu, Moon, ShieldCheck, Store, Sun, Truck, UserRound, Users, X } from 'lucide-react'
+import { Activity, ArrowUpRight, Bell, Box, Building2, ChevronRight, Factory, Files, FileText, Layers3, LayoutGrid, LogOut, MessageCircle, Menu, Moon, ShieldCheck, Store, Sun, Truck, UserRound, Users, X } from 'lucide-react'
 // โลโก้ของแถบบน Editor V2 (ไฟล์ SVG เล็ก ๆ จาก Figma — ไม่ดึงโค้ด Editor มาด้วย)
 import v2Logo from '../assets/editor-v2/06d2b.svg'
 import { CloudSessionContext, type CloudSessionValue } from './cloudSession'
@@ -11,7 +11,7 @@ import { getMarketplaceContext, marketplaceContextKey } from '../services/api/ma
 import { studioHasStaffAccess, studioNavigation, studioRoleForPath, studioSupplierForPath, type StudioIconName, type StudioRole, type StudioNavItem } from './studioNavigation'
 import './studioShell.css'
 
-const icons = { projects: Layers3, requests: FileText, factory: Building2, team: Users, review: ShieldCheck, profile: Store, bell: Bell, chat: MessageCircle, orders: Box }
+const icons = { projects: Layers3, requests: FileText, factory: Building2, team: Users, review: ShieldCheck, profile: Store, bell: Bell, chat: MessageCircle, orders: Box, 'ai-status': Activity }
 const compactIcons = { ...icons, projects: LayoutGrid, requests: Files, orders: Truck, factory: Factory }
 export function StudioIcon({ name }: { name: StudioIconName }) { const Icon = icons[name]; return <Icon size={19} strokeWidth={1.7} aria-hidden="true" /> }
 function StudioNavigationLink({ item, activeTo, closeDrawer }: { item: StudioNavItem; activeTo?: string; closeDrawer(): void }) {
@@ -101,7 +101,7 @@ function AuthenticatedStudioShell({ session, ...props }: StudioShellProps & { se
   const supplier = props.navigationContext?.supplierId ? (context.isSuccess ? context.data.suppliers.find(item => item.profile.id === props.navigationContext?.supplierId) : undefined) : studioSupplierForPath(location.pathname, context.isSuccess ? context.data.suppliers : [])
   const nav = studioNavigation(role, supplier, session.meStatus === 'ready' && session.role === 'owner', marketplaceSuppliersEnabled, adminScopes, studioHasStaffAccess(context.isSuccess ? context.data : undefined))
   const canReview = studioHasStaffAccess(context.isSuccess ? context.data : undefined) || adminScopes.length > 0
-  const adminHome = adminScopes.includes('operations') ? '/admin' : adminScopes.some(s => s === 'support' || s === 'support_supervisor') ? '/admin/support' : adminScopes.includes('auditor') ? '/admin/audit-log' : adminScopes.includes('user_moderator') ? '/admin/users' : '/admin/suppliers'
+  const adminHome = adminScopes.includes('operations') ? '/admin' : adminScopes.some(s => s === 'support' || s === 'support_supervisor') ? '/admin/support' : adminScopes.includes('auditor') ? '/admin/audit-log' : adminScopes.includes('user_moderator') ? '/admin/users' : adminScopes.includes('ai_credentials') ? '/admin/ai-check' : '/admin/suppliers'
   const roleLabel = { buyer: 'ผู้ซื้อ', supplier: 'ผู้รับผลิต', staff: 'เจ้าหน้าที่', shared: 'งานร่วมกัน' }[role]
   const workspace = session.me?.workspaces.find((item) => item.id === session.workspaceId)
   const name = session.me?.user.displayName || 'บัญชี PackIt'

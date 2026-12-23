@@ -1,8 +1,8 @@
-import type { MarketplaceAdminScope } from '../../shared/contracts/admin'
+import { canManageAdminAi, type MarketplaceAdminScope } from '../../shared/contracts/admin'
 import type { MarketplaceContextData, SupplierAccess } from '../../shared/contracts/marketplace'
 
 export type StudioRole = 'buyer' | 'supplier' | 'staff' | 'shared'
-export type StudioIconName = 'projects' | 'requests' | 'factory' | 'team' | 'review' | 'profile' | 'bell' | 'chat' | 'orders'
+export type StudioIconName = 'projects' | 'requests' | 'factory' | 'team' | 'review' | 'profile' | 'bell' | 'chat' | 'orders' | 'ai-status'
 export interface StudioNavItem { to: string; label: string; icon: StudioIconName; exact?: boolean }
 
 export function studioRoleForPath(path: string): StudioRole {
@@ -25,6 +25,7 @@ export function studioNavigation(role: StudioRole, supplier: SupplierAccess | un
     ...(scopes.includes('user_moderator') ? [{ to: '/admin/users', label: 'บัญชีผู้ใช้', icon: 'team' as const }] : []),
     ...(scopes.includes('auditor') ? [{ to: '/admin/audit-log', label: 'ประวัติการตรวจสอบ', icon: 'review' as const }] : []),
     ...(canReview ? [{ to: '/admin/suppliers', label: 'ตรวจสอบผู้รับผลิต', icon: 'review' as const }] : []),
+    ...(enabled && (canReview || canManageAdminAi(scopes)) ? [{ to: '/admin/ai-check', label: 'ตรวจสถานะ AI', icon: 'ai-status' as const }] : []),
   ]
   if (role === 'supplier') return [
     { to: '/factory/onboarding', label: 'ภาพรวมผู้รับผลิต', icon: 'factory', exact: true },

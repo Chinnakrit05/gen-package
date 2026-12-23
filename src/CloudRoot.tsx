@@ -58,6 +58,7 @@ const SupplierTeamPage = lazy(() => import('./features/suppliers/SupplierTeamPag
 const SupplierInviteAccept = lazy(() => import('./features/suppliers/SupplierInviteAccept').then((m) => ({ default: m.SupplierInviteAccept })))
 const PublicSupplierPage = lazy(() => import('./features/suppliers/PublicSupplierPage').then((m) => ({ default: m.PublicSupplierPage })))
 const AdminSupplierReview = lazy(() => import('./features/admin/AdminSupplierReview').then((m) => ({ default: m.AdminSupplierReview })))
+const AdminAiCheckPage = lazy(() => import('./features/admin/AdminAiCheckPage').then((m) => ({ default: m.AdminAiCheckPage })))
 
 const CommerceNotificationsPage = lazy(() => import('./features/commerce/CommerceNotificationsPage').then(m => ({ default: m.CommerceNotificationsPage })))
 const AdminMarketplacePage = lazy(() => import('./features/commerce/AdminMarketplacePages').then(m => ({ default: m.AdminMarketplacePage })))
@@ -138,6 +139,7 @@ const router = createBrowserRouter([
           ...(marketplaceSuppliersEnabled ? [
             { path: '/app/notifications', element: <Suspense fallback={<QuoteRequestLoading />}><CommerceNotificationsPage /></Suspense> },
             ...['/admin', '/admin/users', '/admin/search', '/admin/requests', '/admin/orders', '/admin/support', '/admin/audit-log'].map(path => ({ path, element: <AdminMarketplaceRoute /> })),
+            { path: '/admin/ai-check', element: <AdminAiCheckRoute /> },
             { path: '/app/requests/:requestId/revisions', element: <Suspense fallback={<QuoteRequestLoading />}><RequestTradingPage /></Suspense> },
             { path: '/factory/:supplierId/jobs/:requestId/revisions', element: <Suspense fallback={<QuoteRequestLoading />}><RequestTradingPage /></Suspense> },
             { path: '/app/orders', element: <Suspense fallback={<QuoteRequestLoading />}><ProductionOrdersPage /></Suspense> },
@@ -215,6 +217,11 @@ function AdminMarketplaceRoute() {
 function AdminSupplierRoute() {
   const { reviewerMfa } = useCloudAuth()
   return <Suspense fallback={<MarketplaceLoading />}><AdminSupplierReview mfa={reviewerMfa} /></Suspense>
+}
+
+function AdminAiCheckRoute() {
+  const { reviewerMfa } = useCloudAuth()
+  return <Suspense fallback={<LoadingStage title="ตรวจสถานะ AI" message="กำลังเปิดเครื่องมือตรวจสถานะ AI…" />}><AdminAiCheckPage mfa={reviewerMfa} /></Suspense>
 }
 
 export function CloudRoot({ config, startupVariant }: { config: ClientConfig; startupVariant: CloudStartupVariant }) {

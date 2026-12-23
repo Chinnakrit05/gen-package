@@ -16,6 +16,18 @@ Grant only the roles a particular staff member needs after verifying the user ID
 
 All Admin HTTP endpoints except the scope-only context endpoint require a verified AAL2 session. Context reports whether MFA is needed but contains no operational or private case data. Roles and current account state are rechecked by the database for every action. Service-role invoker functions are not executable by browser roles; the narrow grant-check definer has an empty search path and fixed queries.
 
+## AI connection check
+
+Open **ตรวจสถานะ AI** from the staff menu. Platform supplier reviewers and staff with the `operations` scope can run the check after MFA. It sends a fixed prompt to the configured Anthropic model with a maximum of 16 output tokens. It can use Anthropic quota but does not debit any PackIt workspace.
+
+The result shows the configured model, status and check time. The server returns no credential, provider error details or generated text. A warm server instance can reuse the most recent primary result for 15 seconds. A successful result verifies a short inference request with the configured key and model.
+
+Staff with `ai_credentials` or `operations` and MFA can add, replace, test or remove one Anthropic fallback key. Use `ai_credentials` for staff who only need the AI tool. PackIt tests a replacement before activating it, records changes in the Admin audit log and encrypts the credential before storing it in Supabase. A check can use Anthropic quota. The primary key remains configured on the server.
+
+For cloud box specification and artwork requests, PackIt tries the fallback if the primary is absent or Anthropic rejects it for authentication, permission or billing before generating a result. It does not switch keys after a timeout, a rate limit, a refusal or a paid artwork round. One PackIt credit reservation covers the request.
+
+To activate the fallback store in an environment, apply `20261223003200_ai_fallback_credential.sql`, set the server-only secret `PACKIT_AI_FALLBACK_ENCRYPTION_KEY` to a dedicated 32-byte value encoded as 64 hexadecimal characters, and deploy the application. `openssl rand -hex 32` generates a suitable value. Keep that value in the deployment's secret store. If it is replaced or lost, enter the fallback API key again because existing ciphertext cannot be read with a different encryption key.
+
 ## Support privacy
 
 A supervisor records a title, reason, explicit assignee, exact conversation and/or order, selected permissions and expiry no more than 24 hours away. If both objects are specified they must refer to the same buyer request and supplier. An assignee must currently hold support scope. File access is separate from message/order content access.

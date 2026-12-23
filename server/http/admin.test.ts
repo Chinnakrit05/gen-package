@@ -9,14 +9,20 @@ function setup(path: string, mfa = true, body: unknown = {}, query = '') {
  const dashboard = vi.fn().mockResolvedValue({ suppliers: {}, orders: {}, requests: 0, openCases: 0, overdueConfirmations: 0 })
  const repository = { context, dashboard, search: vi.fn().mockResolvedValue({ items: [], nextCursor: null }), cases: vi.fn().mockResolvedValue({ items: [], nextCursor: null }), createCase: vi.fn().mockResolvedValue({ id }), accessCase: vi.fn(), closeCase: vi.fn(), accessFile: vi.fn(), audit: vi.fn(), users: vi.fn(), userStatus: vi.fn().mockResolvedValue({ id }), maintenance: vi.fn().mockResolvedValue({ expiredOrders: 0, commerceNotifications: 0, chatNotifications: 0, chatFailures: 0 }) }
  const authenticate = vi.fn().mockResolvedValue({ userId: id, requestId: 'test', identityIssuer: 'test', identitySubject: 'test', hasVerifiedMfa: mfa })
- const run = (method = 'GET') => serveAdminRoute(matchAdminRoute(path)!, { method, query: new URLSearchParams(query), authenticate, readBody: async () => body }, repository as unknown as SupabaseAdminRepository)
- return { run, repository, authenticate }
+ const ai = {
+  isSupplierReviewer: vi.fn().mockResolvedValue(false),
+  check: vi.fn().mockResolvedValue({ status: 'available', model: 'test-model', checkedAt: '2026-12-23T00:00:00Z' }),
+  fallback: { status: vi.fn(), check: vi.fn(), save: vi.fn(), remove: vi.fn() },
+ }
+ const run = (method = 'GET') => serveAdminRoute(matchAdminRoute(path)!, { method, query: new URLSearchParams(query), authenticate, readBody: async () => body }, repository as unknown as SupabaseAdminRepository, ai)
+ return { run, repository, authenticate, ai }
 }
 describe('scoped Admin HTTP boundaries', () => {
  it('matches exact routes without taking existing supplier review routes', () => {
   expect(matchAdminRoute('/api/v1/admin/suppliers')).toBeNull()
   expect(matchAdminRoute('/api/v1/admin/dashboard/extra')).toBeNull()
   expect(matchAdminRoute(`/api/v1/admin/support-cases/${id}/files/${id}/access`)?.kind).toBe('file')
+  expect(matchAdminRoute('/api/v1/admin/ai-check')?.methods).toEqual(['POST'])
  })
  it('requests verified MFA even for context and reports need without sensitive data', async () => {
   const s = setup('/api/v1/admin/context', false)
@@ -77,5 +83,57 @@ describe('scoped Admin HTTP boundaries', () => {
   const s = setup('/api/v1/admin/support-cases/not-a-uuid/files/not-a-uuid/access', true, { reason: 'Case analysis' })
   await expect(s.run('POST')).rejects.toBeDefined()
   expect(s.repository.accessFile).not.toHaveBeenCalled()
+ })
+ it('requires MFA before checking AI or looking up staff roles', async () => {
+  const s = setup('/api/v1/admin/ai-check', false)
+  await expect(s.run('POST')).rejects.toMatchObject({ status: 403, code: 'MARKETPLACE_MFA_REQUIRED' })
+  expect(s.ai.isSupplierReviewer).not.toHaveBeenCalled()
+  expect(s.ai.check).not.toHaveBeenCalled()
+ })
+ it('allows both a verified supplier reviewer and a verified operations staff member', async () => {
+  const reviewer = setup('/api/v1/admin/ai-check')
+  reviewer.ai.isSupplierReviewer.mockResolvedValue(true)
+  expect((await reviewer.run('POST')).data).toMatchObject({ status: 'available' })
+  expect(reviewer.repository.context).not.toHaveBeenCalled()
+  const operations = setup('/api/v1/admin/ai-check')
+  expect((await operations.run('POST')).data).toMatchObject({ status: 'available' })
+  expect(operations.repository.context).toHaveBeenCalledWith(id)
+ })
+ it('blocks other users and disallows caller-supplied model or key', async () => {
+  const denied = setup('/api/v1/admin/ai-check')
+  denied.repository.context.mockResolvedValue({ scopes: ['support'], requiresMfa: false })
+  await expect(denied.run('POST')).rejects.toMatchObject({ status: 403, code: 'MARKETPLACE_FORBIDDEN' })
+  expect(denied.ai.check).not.toHaveBeenCalled()
+  const extra = setup('/api/v1/admin/ai-check', true, { apiKey: 'fixture' })
+  await expect(extra.run('POST')).rejects.toBeDefined()
+  expect(extra.ai.check).not.toHaveBeenCalled()
+ })
+ it('requires a credential-management scope even for a verified reviewer', async () => {
+  const reviewer = setup('/api/v1/admin/ai-fallback')
+  reviewer.ai.isSupplierReviewer.mockResolvedValue(true)
+  reviewer.repository.context.mockResolvedValue({ scopes: [], requiresMfa: false })
+  await expect(reviewer.run()).rejects.toMatchObject({ status: 403 })
+  expect(reviewer.ai.fallback.status).not.toHaveBeenCalled()
+  const operations = setup('/api/v1/admin/ai-fallback', false, { revision: id })
+  await expect(operations.run('DELETE')).rejects.toMatchObject({ status: 403, code: 'MARKETPLACE_MFA_REQUIRED' })
+  expect(operations.ai.fallback.remove).not.toHaveBeenCalled()
+ })
+ it('allows the dedicated AI credential scope without giving other operations access', async () => {
+  const s = setup('/api/v1/admin/ai-fallback')
+  s.repository.context.mockResolvedValue({ scopes: ['ai_credentials'], requiresMfa: false })
+  await s.run()
+  expect(s.ai.fallback.status).toHaveBeenCalledOnce()
+ })
+ it('requires a valid key format and the current revision for key management', async () => {
+  const bad = setup('/api/v1/admin/ai-fallback', true, { revision: id, token: 'invalid' })
+  await expect(bad.run('PUT')).rejects.toBeDefined()
+  expect(bad.ai.fallback.save).not.toHaveBeenCalled()
+  const fixtureToken = 'sk-ant-api-fixture-fallback-only'
+  const valid = setup('/api/v1/admin/ai-fallback', true, { revision: id, token: fixtureToken })
+  await valid.run('PUT')
+  expect(valid.ai.fallback.save).toHaveBeenCalledWith(id, id, fixtureToken)
+  const remove = setup('/api/v1/admin/ai-fallback', true, { revision: id })
+  await remove.run('DELETE')
+  expect(remove.ai.fallback.remove).toHaveBeenCalledWith(id, id)
  })
 })

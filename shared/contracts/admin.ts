@@ -1,7 +1,22 @@
 /** Platform roles are provisioned separately from supplier ownership and review. */
-export type MarketplaceAdminScope = 'operations' | 'support' | 'support_supervisor' | 'auditor' | 'user_moderator'
+export const MARKETPLACE_ADMIN_SCOPES = ['operations', 'support', 'support_supervisor', 'auditor', 'user_moderator', 'ai_credentials'] as const
+export type MarketplaceAdminScope = typeof MARKETPLACE_ADMIN_SCOPES[number]
+export function canManageAdminAi(scopes: readonly MarketplaceAdminScope[]): boolean {
+  return scopes.includes('operations') || scopes.includes('ai_credentials')
+}
 export type SupportPermission = 'messages' | 'message_files' | 'order_details' | 'order_files'
 export interface MarketplaceAdminContext { scopes: MarketplaceAdminScope[]; requiresMfa: boolean }
+export type AdminAiCheckStatus = 'available' | 'not_configured' | 'invalid_key'
+  | 'permission_denied' | 'model_unavailable' | 'rate_limited' | 'billing_limit'
+  | 'request_rejected' | 'provider_unavailable'
+export interface AdminAiCheck {
+  status: AdminAiCheckStatus
+  model: string | null
+  checkedAt: string
+}
+export type AdminAiFallbackState =
+  | { storageEnabled: false }
+  | { storageEnabled: true; configured: boolean; revision: string; updatedAt: string | null }
 export interface AdminDashboard { suppliers: Record<string, number>; requests: number; orders: Record<string, number>; openCases: number; overdueConfirmations: number }
 export interface AdminSearchItem { id: string; kind: 'supplier' | 'request' | 'order'; title: string; status: string }
 export interface AdminPage<T> { items: T[]; nextCursor: string | null }

@@ -26071,9 +26071,20 @@ function loadServerConfig(env = process.env) {
     issuer: `${parseHttpUrl(supabaseUrl, "SUPABASE_URL")}/auth/v1`
   } : null;
   const anthropicApiKey = optionalString(env.ANTHROPIC_API_KEY);
-  const ai = anthropicApiKey ? { anthropicApiKey, model: optionalString(env.BOX_SPEC_MODEL) ?? DEFAULT_AI_MODEL } : null;
+  const aiModel = optionalString(env.BOX_SPEC_MODEL);
+  const ai = anthropicApiKey ? { anthropicApiKey, model: aiModel ?? DEFAULT_AI_MODEL } : null;
   const marketplaceSuppliersEnabled = env.VITE_MARKETPLACE_SUPPLIERS_ENABLED === "true";
-  return { appEnv, allowedOrigins, supabase, ai, marketplaceSuppliersEnabled };
+  const fallbackKey = optionalString(env.PACKIT_AI_FALLBACK_ENCRYPTION_KEY);
+  const aiFallbackEncryptionKey = fallbackKey && /^[0-9a-f]{64}$/i.test(fallbackKey) ? fallbackKey : void 0;
+  return {
+    appEnv,
+    allowedOrigins,
+    supabase,
+    ai,
+    marketplaceSuppliersEnabled,
+    ...aiModel ? { aiModel } : {},
+    ...aiFallbackEncryptionKey ? { aiFallbackEncryptionKey } : {}
+  };
 }
 
 // server/http/router.ts
@@ -54406,6 +54417,142 @@ function createSupabaseAssetService(config2, quota = null) {
   return new AssetService(new SupabaseAssetRepository(client), new SupabaseObjectStorage(client), quota);
 }
 
+// server/modules/commerce/validation.ts
+var uuid3 = external_exports.string().uuid();
+var termsSchema = external_exports.object({ requestRevisionId: uuid3, totalMinor: external_exports.number().int().min(1).max(1e11), currency: external_exports.literal("THB"), leadDays: external_exports.number().int().min(1).max(365), validUntil: external_exports.string().datetime({ offset: true }), depositMinor: external_exports.number().int().min(0).max(1e11), requiresProof: external_exports.boolean(), notes: external_exports.string().max(4e3) }).strict();
+var saveQuotationSchema = termsSchema.extend({ operationId: uuid3, expectedRevision: external_exports.number().int().min(0) }).refine((v) => v.depositMinor <= v.totalMinor);
+var quoteActionSchema = external_exports.object({ operationId: uuid3, expectedRevision: external_exports.number().int().min(1) }).strict();
+var quotationRevisionSchema = termsSchema.extend({ id: uuid3, quotationId: uuid3, revision: external_exports.number().int().positive(), sentAt: external_exports.string() });
+var quotationSchema = external_exports.object({ id: uuid3, requestId: uuid3, supplierId: uuid3, supplierName: external_exports.string(), requestTitle: external_exports.string(), revision: external_exports.number().int().positive(), status: external_exports.enum(["draft", "sent", "withdrawn"]), draft: termsSchema.nullable(), current: quotationRevisionSchema.nullable(), createdAt: external_exports.string(), updatedAt: external_exports.string() });
+var quotationPageSchema = external_exports.object({ items: external_exports.array(quotationSchema), nextCursor: uuid3.nullable() });
+var commerceQuery = external_exports.object({ cursor: uuid3.optional() }).strict();
+var orderActionSchema = external_exports.object({ operationId: uuid3, expectedRevision: external_exports.number().int().positive(), reason: external_exports.string().trim().min(1).max(1e3).optional(), fileId: uuid3.nullable().optional(), notes: external_exports.string().max(2e3).optional(), proofId: uuid3.optional(), amountMinor: external_exports.number().int().positive().max(1e11).optional(), reference: external_exports.string().trim().min(1).max(200).optional(), paymentReportId: uuid3.optional() }).strict();
+var selectQuotationSchema = external_exports.object({ operationId: uuid3, quoteRevisionId: uuid3 }).strict();
+var productionOrderSchema = external_exports.object({
+  id: uuid3,
+  requestId: uuid3,
+  supplierId: uuid3,
+  supplierName: external_exports.string(),
+  requestTitle: external_exports.string(),
+  acceptedQuoteRevisionId: uuid3,
+  terms: quotationRevisionSchema,
+  status: external_exports.enum(["pending_supplier_confirmation", "confirmed", "declined", "expired", "cancelled", "in_production", "shipped", "completed"]),
+  revision: external_exports.number().int().positive(),
+  createdAt: external_exports.string(),
+  confirmationDeadline: external_exports.string(),
+  requestSnapshot: external_exports.object({ title: external_exports.string(), quantity: external_exports.number(), notes: external_exports.string(), spec: external_exports.record(external_exports.string(), external_exports.unknown()) }),
+  permissions: external_exports.object({ side: external_exports.enum(["buyer", "supplier"]), canConfirm: external_exports.boolean(), canApproveProof: external_exports.boolean(), canReportPayment: external_exports.boolean(), canConfirmPayment: external_exports.boolean(), canUploadProof: external_exports.boolean(), canUpdateStatus: external_exports.boolean(), canCancel: external_exports.boolean() }),
+  proofs: external_exports.array(external_exports.object({ id: uuid3, version: external_exports.number().int().positive(), fileId: uuid3, notes: external_exports.string(), createdAt: external_exports.string(), approvedAt: external_exports.string().nullable() })),
+  payments: external_exports.array(external_exports.object({ id: uuid3, amountMinor: external_exports.number().int().positive(), reference: external_exports.string(), fileId: uuid3.nullable(), reportedAt: external_exports.string(), confirmedAt: external_exports.string().nullable() }))
+});
+var productionOrderPageSchema = external_exports.object({ items: external_exports.array(productionOrderSchema), nextCursor: uuid3.nullable() });
+var requestSpecSchema = external_exports.object({ template: external_exports.string().min(1).max(120), materialId: external_exports.string().min(1).max(120), W: external_exports.number().min(10).max(250), D: external_exports.number().min(20).max(200), H: external_exports.number().min(10).max(300), handle: external_exports.boolean() }).strict();
+var requestRevisionSchema = external_exports.object({ id: uuid3, revision: external_exports.number().int().positive(), title: external_exports.string(), quantity: external_exports.number().int().positive(), notes: external_exports.string(), spec: requestSpecSchema, createdAt: external_exports.string() });
+var requestTradingSchema = external_exports.object({ status: external_exports.enum(["open", "closed", "selection_pending", "awarded"]), acceptingUntil: external_exports.string(), currentRevision: requestRevisionSchema, revisions: external_exports.array(requestRevisionSchema), revisionsNextCursor: external_exports.number().int().nullable().default(null) });
+var reviseRequestSchema = external_exports.object({ operationId: uuid3, expectedRevisionId: uuid3, title: external_exports.string().trim().min(1).max(100), quantity: external_exports.number().int().min(1).max(1e6), notes: external_exports.string().max(1e3), spec: requestSpecSchema, acceptingUntil: external_exports.string().datetime({ offset: true }) }).strict();
+var requestPreviewSchema = external_exports.object({ preview: external_exports.object({ mimeType: external_exports.enum(["image/webp", "image/jpeg"]), dataBase64: external_exports.string().max(87384), byteSize: external_exports.number().int().min(1).max(65536), sourceProjectRevision: external_exports.null(), sourceRequestRevisionId: uuid3, frozenRequestProjectRevision: external_exports.number().int().positive(), projectRevisionAtCapture: external_exports.number().int().positive(), thumbnailUpdatedAt: external_exports.string(), capturedAt: external_exports.string(), match: external_exports.enum(["unverified_reference", "original_reference"]) }).nullable() });
+
+// server/adapters/supabase/commerceRepository.ts
+function commerceDatabaseError(error62) {
+  if (["MARKETPLACE_NOT_FOUND", "QUOTE_REQUEST_NOT_FOUND", "CONVERSATION_NOT_FOUND"].includes(error62.message)) return new HttpError(404, "NOT_FOUND", "\u0E44\u0E21\u0E48\u0E1E\u0E1A\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E19\u0E35\u0E49");
+  if (error62.message === "MARKETPLACE_FORBIDDEN") return new HttpError(403, "MARKETPLACE_FORBIDDEN", "\u0E04\u0E38\u0E13\u0E44\u0E21\u0E48\u0E21\u0E35\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E17\u0E33\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E19\u0E35\u0E49");
+  if (error62.message === "IDEMPOTENCY_KEY_REUSED") return new HttpError(409, "IDEMPOTENCY_KEY_REUSED", "\u0E23\u0E2B\u0E31\u0E2A\u0E04\u0E33\u0E02\u0E2D\u0E19\u0E35\u0E49\u0E16\u0E39\u0E01\u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E2D\u0E37\u0E48\u0E19\u0E41\u0E25\u0E49\u0E27");
+  if (error62.message === "REVISION_CONFLICT") return new HttpError(409, "REVISION_CONFLICT", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E41\u0E25\u0E49\u0E27 \u0E01\u0E23\u0E38\u0E13\u0E32\u0E42\u0E2B\u0E25\u0E14\u0E43\u0E2B\u0E21\u0E48");
+  if (error62.message === "MARKETPLACE_CONFLICT" || error62.code === "23505") return new HttpError(409, "MARKETPLACE_CONFLICT", "\u0E2A\u0E16\u0E32\u0E19\u0E30\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E44\u0E21\u0E48\u0E2D\u0E19\u0E38\u0E0D\u0E32\u0E15\u0E43\u0E2B\u0E49\u0E17\u0E33\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E19\u0E35\u0E49");
+  if (error62.message === "VALIDATION_ERROR" || ["22007", "22P02", "22003", "23514"].includes(error62.code)) return new HttpError(422, "VALIDATION_ERROR", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07");
+  return new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E10\u0E32\u0E19\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19");
+}
+var SupabaseCommerceRepository = class {
+  constructor(client) {
+    this.client = client;
+  }
+  async rpc(name, args, schema) {
+    const { data, error: error62 } = await this.client.rpc(name, args);
+    if (error62) throw commerceDatabaseError(error62);
+    const result = schema.safeParse(data);
+    if (!result.success) throw new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07");
+    return result.data;
+  }
+  downloadOrderFile(actor, order, file2) {
+    return this.rpc("marketplace_order_download_file", { p_actor: actor, p_order: order, p_file: file2 }, external_exports.object({ file: external_exports.object({ id: external_exports.string().uuid(), name: external_exports.string(), mimeType: external_exports.enum(["application/pdf", "image/png", "image/jpeg"]), byteSize: external_exports.number(), createdAt: external_exports.string() }), dataBase64: external_exports.string() }));
+  }
+  getTrading(actor, request, supplier) {
+    return this.rpc("marketplace_request_trading_get", { p_actor: actor, p_request: request, p_supplier: supplier }, requestTradingSchema);
+  }
+  reviseRequest(actor, request, input2) {
+    return this.rpc("marketplace_request_revise", { p_actor: actor, p_request: request, p_input: input2 }, requestTradingSchema);
+  }
+  listNotifications(actor, after) {
+    return this.rpc("marketplace_commerce_notifications", { p_actor: actor, p_after: after }, external_exports.object({ items: external_exports.array(external_exports.object({ id: external_exports.string().uuid(), requestId: external_exports.string().uuid(), supplierId: external_exports.string().uuid(), kind: external_exports.string(), entityId: external_exports.string().uuid(), createdAt: external_exports.string(), readAt: external_exports.string().nullable(), requestTitle: external_exports.string(), supplierName: external_exports.string() })), nextCursor: external_exports.string().uuid().nullable() }));
+  }
+  readNotification(actor, event) {
+    return this.rpc("marketplace_commerce_notification_read", { p_actor: actor, p_event: event }, external_exports.object({ id: external_exports.string().uuid(), readAt: external_exports.string() }));
+  }
+  quoteHistory(actor, quotation, supplier, after) {
+    return this.rpc("marketplace_quotation_history", { p_actor: actor, p_quotation: quotation, p_supplier: supplier, p_after: after }, external_exports.object({ items: external_exports.array(quotationRevisionSchema), nextCursor: external_exports.number().int().nullable() }));
+  }
+  requestHistory(actor, request, supplier, after) {
+    return this.rpc("marketplace_request_history", { p_actor: actor, p_request: request, p_supplier: supplier, p_after: after }, external_exports.object({ items: external_exports.array(requestRevisionSchema), nextCursor: external_exports.number().int().nullable() }));
+  }
+  requestPreview(actor, request, revision, supplier) {
+    return this.rpc("marketplace_request_preview", { p_actor: actor, p_request: request, p_revision: revision, p_supplier: supplier }, requestPreviewSchema);
+  }
+  orderPreview(actor, order) {
+    return this.rpc("marketplace_order_preview", { p_actor: actor, p_order: order }, requestPreviewSchema);
+  }
+  getOrder(actor, order) {
+    return this.rpc("marketplace_order_get", { p_actor: actor, p_order: order }, productionOrderSchema);
+  }
+  listOrders(actor, supplier, after) {
+    return this.rpc("marketplace_order_list", { p_actor: actor, p_supplier: supplier, p_after: after }, productionOrderPageSchema);
+  }
+  selectQuotation(actor, request, input2) {
+    return this.rpc("marketplace_order_select", { p_actor: actor, p_request: request, p_input: input2 }, productionOrderSchema);
+  }
+  orderAction(actor, order, action, input2) {
+    return this.rpc("marketplace_order_action", { p_actor: actor, p_order: order, p_action: action, p_input: input2 }, productionOrderSchema);
+  }
+  getQuotation(actor, supplier, request) {
+    return this.rpc("marketplace_quotation_get", { p_actor: actor, p_supplier: supplier, p_request: request }, external_exports.object({ quotation: quotationSchema.nullable() }));
+  }
+  listQuotations(actor, supplier, request, after) {
+    return this.rpc("marketplace_quotation_list", { p_actor: actor, p_supplier: supplier, p_request: request, p_after: after }, quotationPageSchema);
+  }
+  writeQuotation(actor, supplier, request, action, input2) {
+    return this.rpc("marketplace_quotation_write", { p_actor: actor, p_supplier: supplier, p_request: request, p_action: action, p_input: input2 }, quotationSchema);
+  }
+};
+function createSupabaseCommerceRepository(config2) {
+  return new SupabaseCommerceRepository(createClient(config2.url, config2.secretKey, { auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false } }));
+}
+
+// server/adapters/supabase/aiFallbackRepository.ts
+var fallbackRow = external_exports.object({
+  revision: external_exports.string().uuid(),
+  ciphertext: external_exports.string().nullable(),
+  updatedAt: external_exports.string().nullable()
+});
+function createAiFallbackRepository(config2) {
+  const client = createClient(config2.url, config2.secretKey, {
+    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false }
+  });
+  async function rpc(name, args = {}) {
+    const { data, error: error62 } = await client.rpc(name, args);
+    if (error62) throw commerceDatabaseError(error62);
+    const row = fallbackRow.safeParse(data);
+    if (!row.success) throw new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E2A\u0E16\u0E32\u0E19\u0E30\u0E04\u0E35\u0E22\u0E4C AI \u0E2A\u0E33\u0E23\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
+    return row.data;
+  }
+  return {
+    read: () => rpc("packit_ai_fallback_read"),
+    write: (actorId, revision, ciphertext) => rpc("packit_ai_fallback_write", {
+      p_actor: actorId,
+      p_expected_revision: revision,
+      p_ciphertext: ciphertext
+    })
+  };
+}
+
 // server/logging.ts
 var MAX_LOG_TEXT = 500;
 function redactLogText(text) {
@@ -55301,60 +55448,78 @@ var MATERIALS = [
   {
     id: "carton-300",
     nameTh: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E41\u0E1B\u0E49\u0E07 300 gsm",
+    nameEn: "Folding boxboard 300 gsm",
     detail: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E2A\u0E33\u0E2D\u0E32\u0E07 \xB7 \u0E22\u0E32/\u0E2D\u0E32\u0E2B\u0E32\u0E23\u0E40\u0E2A\u0E23\u0E34\u0E21 \xB7 \u0E02\u0E19\u0E21",
+    detailEn: "Cosmetics \xB7 medicine/supplements \xB7 snacks",
     thickness: 0.4,
     foldable: true,
     process: "\u0E44\u0E14\u0E04\u0E31\u0E17 + \u0E1E\u0E31\u0E1A + \u0E17\u0E32\u0E01\u0E32\u0E27",
+    processEn: "Die-cut + fold + glue",
     color: "#f0e9d8",
     roughness: 0.85
   },
   {
     id: "carton-400",
     nameTh: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E41\u0E1B\u0E49\u0E07 400 gsm",
+    nameEn: "Folding boxboard 400 gsm",
     detail: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E19\u0E49\u0E33\u0E2B\u0E19\u0E31\u0E01\u0E21\u0E32\u0E01 \xB7 \u0E02\u0E2D\u0E07\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21 \xB7 \u0E01\u0E25\u0E48\u0E2D\u0E07\u0E23\u0E2D\u0E07\u0E40\u0E17\u0E49\u0E32",
+    detailEn: "Heavy products \xB7 premium goods \xB7 shoe boxes",
     thickness: 0.55,
     foldable: true,
     process: "\u0E44\u0E14\u0E04\u0E31\u0E17 + \u0E1E\u0E31\u0E1A + \u0E17\u0E32\u0E01\u0E32\u0E27",
+    processEn: "Die-cut + fold + glue",
     color: "#ece4d0",
     roughness: 0.85
   },
   {
     id: "kraft-350",
     nameTh: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E04\u0E23\u0E32\u0E1F\u0E17\u0E4C 350 gsm",
+    nameEn: "Kraft board 350 gsm",
     detail: "\u0E41\u0E1A\u0E23\u0E19\u0E14\u0E4C\u0E2D\u0E35\u0E42\u0E04\u0E48/\u0E2D\u0E2D\u0E23\u0E4C\u0E41\u0E01\u0E19\u0E34\u0E01 \xB7 \u0E02\u0E2D\u0E07\u0E1D\u0E32\u0E01\u0E04\u0E23\u0E32\u0E1F\u0E17\u0E4C \xB7 \u0E40\u0E1A\u0E40\u0E01\u0E2D\u0E23\u0E35\u0E48",
+    detailEn: "Eco/organic brands \xB7 craft gifts \xB7 bakery",
     thickness: 0.5,
     foldable: true,
     process: "\u0E44\u0E14\u0E04\u0E31\u0E17 + \u0E1E\u0E31\u0E1A + \u0E17\u0E32\u0E01\u0E32\u0E27",
+    processEn: "Die-cut + fold + glue",
     color: "#b9905d",
     roughness: 0.95
   },
   {
     id: "corrugated-e",
     nameTh: "\u0E25\u0E39\u0E01\u0E1F\u0E39\u0E01\u0E25\u0E2D\u0E19 E",
+    nameEn: "E-flute corrugated",
     detail: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E23\u0E35\u0E40\u0E17\u0E25\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E2A\u0E27\u0E22 \xB7 \u0E01\u0E25\u0E48\u0E2D\u0E07\u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D \xB7 \u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E01\u0E31\u0E19\u0E01\u0E23\u0E30\u0E41\u0E17\u0E01\u0E1A\u0E32\u0E07",
+    detailEn: "Printed retail boxes \xB7 gift boxes \xB7 light cushioning",
     thickness: 1.6,
     foldable: true,
     process: "\u0E44\u0E14\u0E04\u0E31\u0E17 + \u0E1E\u0E31\u0E1A",
+    processEn: "Die-cut + fold",
     color: "#c9a06a",
     roughness: 1
   },
   {
     id: "corrugated-b",
     nameTh: "\u0E25\u0E39\u0E01\u0E1F\u0E39\u0E01\u0E25\u0E2D\u0E19 B",
+    nameEn: "B-flute corrugated",
     detail: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E44\u0E1B\u0E23\u0E29\u0E13\u0E35\u0E22\u0E4C \xB7 \u0E02\u0E19\u0E2A\u0E48\u0E07/\u0E25\u0E31\u0E07\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \xB7 \u0E02\u0E2D\u0E07\u0E2B\u0E19\u0E31\u0E01",
+    detailEn: "Mailer boxes \xB7 shipping cartons \xB7 heavy goods",
     thickness: 3,
     foldable: true,
     process: "\u0E44\u0E14\u0E04\u0E31\u0E17 + \u0E1E\u0E31\u0E1A",
+    processEn: "Die-cut + fold",
     color: "#c39a63",
     roughness: 1
   },
   {
     id: "pet-sheet",
     nameTh: "\u0E41\u0E1C\u0E48\u0E19 PET \u0E43\u0E2A 0.3 \u0E21\u0E21.",
+    nameEn: "Clear PET sheet 0.3 mm",
     detail: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E42\u0E0A\u0E27\u0E4C\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \xB7 \u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D\u0E43\u0E2A \xB7 \u0E40\u0E1A\u0E40\u0E01\u0E2D\u0E23\u0E35\u0E48/\u0E04\u0E31\u0E1E\u0E40\u0E04\u0E49\u0E01",
+    detailEn: "Display boxes \xB7 clear gift boxes \xB7 bakery/cupcakes",
     thickness: 0.3,
     foldable: true,
     process: "\u0E44\u0E14\u0E04\u0E31\u0E17 + \u0E23\u0E35\u0E14\u0E23\u0E2D\u0E22\u0E1E\u0E31\u0E1A (crease) + \u0E1E\u0E31\u0E1A",
+    processEn: "Die-cut + crease + fold",
     color: "#bdd9e6",
     opacity: 0.35,
     roughness: 0.15
@@ -55362,278 +55527,370 @@ var MATERIALS = [
   {
     id: "pet-bottle",
     nameTh: "\u0E02\u0E27\u0E14 PET",
+    nameEn: "PET bottle",
     detail: "\u0E19\u0E49\u0E33\u0E14\u0E37\u0E48\u0E21 \xB7 \u0E19\u0E49\u0E33\u0E1C\u0E25\u0E44\u0E21\u0E49/\u0E19\u0E49\u0E33\u0E2D\u0E31\u0E14\u0E25\u0E21 \xB7 \u0E0B\u0E2D\u0E2A/\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E1B\u0E23\u0E38\u0E07",
+    detailEn: "Water \xB7 juice/soft drinks \xB7 sauces/condiments",
     thickness: 0.25,
     foldable: false,
     process: "\u0E40\u0E1B\u0E48\u0E32\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B (blow molding)",
+    processEn: "Blow moulding",
     color: "#9fc9dd",
     opacity: 0.5,
     roughness: 0.12,
-    note: "\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B\u0E14\u0E49\u0E27\u0E22\u0E01\u0E32\u0E23\u0E40\u0E1B\u0E48\u0E32 \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D dieline \u0E02\u0E2D\u0E07\u0E09\u0E25\u0E32\u0E01\u0E1E\u0E31\u0E19\u0E23\u0E2D\u0E1A\u0E02\u0E27\u0E14 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C"
+    note: "\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B\u0E14\u0E49\u0E27\u0E22\u0E01\u0E32\u0E23\u0E40\u0E1B\u0E48\u0E32 \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D dieline \u0E02\u0E2D\u0E07\u0E09\u0E25\u0E32\u0E01\u0E1E\u0E31\u0E19\u0E23\u0E2D\u0E1A\u0E02\u0E27\u0E14 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C",
+    noteEn: "Blow moulded \u2014 the blueprint shows the wrap-around label dieline, ready to print"
   },
   {
     id: "glass",
     nameTh: "\u0E41\u0E01\u0E49\u0E27",
+    nameEn: "Glass",
     detail: "\u0E19\u0E49\u0E33\u0E1C\u0E36\u0E49\u0E07/\u0E41\u0E22\u0E21 \xB7 \u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E14\u0E37\u0E48\u0E21\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21 \xB7 \u0E40\u0E17\u0E35\u0E22\u0E19\u0E2B\u0E2D\u0E21/\u0E04\u0E23\u0E35\u0E21",
+    detailEn: "Honey/jam \xB7 premium drinks \xB7 candles/creams",
     thickness: 2,
     foldable: false,
     process: "\u0E40\u0E1B\u0E48\u0E32/\u0E2B\u0E25\u0E48\u0E2D\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B",
+    processEn: "Blow/mould forming",
     color: "#cfe6dd",
     opacity: 0.55,
     roughness: 0.08,
-    note: "\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B\u0E08\u0E32\u0E01\u0E41\u0E21\u0E48\u0E1E\u0E34\u0E21\u0E1E\u0E4C \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D dieline \u0E02\u0E2D\u0E07\u0E09\u0E25\u0E32\u0E01\u0E1E\u0E31\u0E19\u0E23\u0E2D\u0E1A\u0E42\u0E2B\u0E25/\u0E02\u0E27\u0E14 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C"
+    note: "\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B\u0E08\u0E32\u0E01\u0E41\u0E21\u0E48\u0E1E\u0E34\u0E21\u0E1E\u0E4C \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D dieline \u0E02\u0E2D\u0E07\u0E09\u0E25\u0E32\u0E01\u0E1E\u0E31\u0E19\u0E23\u0E2D\u0E1A\u0E42\u0E2B\u0E25/\u0E02\u0E27\u0E14 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C",
+    noteEn: "Moulded \u2014 the blueprint shows the wrap-around jar/bottle label dieline, ready to print"
   },
   {
     id: "aluminum",
     nameTh: "\u0E2D\u0E30\u0E25\u0E39\u0E21\u0E34\u0E40\u0E19\u0E35\u0E22\u0E21",
+    nameEn: "Aluminium",
     detail: "\u0E19\u0E49\u0E33\u0E2D\u0E31\u0E14\u0E25\u0E21/\u0E40\u0E1A\u0E35\u0E22\u0E23\u0E4C \xB7 \u0E19\u0E49\u0E33\u0E1C\u0E25\u0E44\u0E21\u0E49 \xB7 \u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E14\u0E37\u0E48\u0E21\u0E0A\u0E39\u0E01\u0E33\u0E25\u0E31\u0E07",
+    detailEn: "Soft drinks/beer \xB7 juice \xB7 energy drinks",
     thickness: 0.2,
     foldable: false,
     process: "\u0E14\u0E36\u0E07\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B (draw & iron)",
+    processEn: "Draw & iron forming",
     color: "#dfe3e7",
     roughness: 0.22,
     metalness: 0.9,
-    note: "\u0E14\u0E36\u0E07\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B\u0E08\u0E32\u0E01\u0E41\u0E1C\u0E48\u0E19 \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D dieline \u0E02\u0E2D\u0E07\u0E09\u0E25\u0E32\u0E01/\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E1E\u0E31\u0E19\u0E23\u0E2D\u0E1A\u0E01\u0E23\u0E30\u0E1B\u0E4B\u0E2D\u0E07 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C"
+    note: "\u0E14\u0E36\u0E07\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B\u0E08\u0E32\u0E01\u0E41\u0E1C\u0E48\u0E19 \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D dieline \u0E02\u0E2D\u0E07\u0E09\u0E25\u0E32\u0E01/\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E1E\u0E31\u0E19\u0E23\u0E2D\u0E1A\u0E01\u0E23\u0E30\u0E1B\u0E4B\u0E2D\u0E07 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C",
+    noteEn: "Drawn from sheet \u2014 the blueprint shows the wrap-around can label/sticker dieline, ready to print"
   },
   {
     id: "pouch-foil",
     nameTh: "\u0E16\u0E38\u0E07\u0E1F\u0E2D\u0E22\u0E25\u0E4C\u0E15\u0E31\u0E49\u0E07\u0E44\u0E14\u0E49 (doypack)",
+    nameEn: "Foil stand-up pouch (doypack)",
     detail: "\u0E01\u0E32\u0E41\u0E1F/\u0E0A\u0E32 \xB7 \u0E02\u0E19\u0E21/\u0E02\u0E2D\u0E07\u0E02\u0E1A\u0E40\u0E04\u0E35\u0E49\u0E22\u0E27 \xB7 \u0E1C\u0E07\u0E0A\u0E07/\u0E2D\u0E32\u0E2B\u0E32\u0E23\u0E40\u0E2A\u0E23\u0E34\u0E21",
+    detailEn: "Coffee/tea \xB7 snacks \xB7 drink powders/supplements",
     thickness: 0.12,
     foldable: false,
     form: "pouch",
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E25\u0E32\u0E21\u0E34\u0E40\u0E19\u0E15 + \u0E0B\u0E35\u0E25\u0E02\u0E2D\u0E1A\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B\u0E16\u0E38\u0E07",
+    processEn: "Print + laminate + edge-seal into a pouch",
     color: "#e7e3d8",
     roughness: 0.32,
     metalness: 0.55,
-    note: "\u0E16\u0E38\u0E07\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E0B\u0E35\u0E25\u0E02\u0E2D\u0E1A \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D\u0E41\u0E1C\u0E48\u0E19\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E41\u0E1A\u0E19 (\u0E2B\u0E19\u0E49\u0E32+\u0E2B\u0E25\u0E31\u0E07+\u0E01\u0E49\u0E19) \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C"
+    note: "\u0E16\u0E38\u0E07\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E0B\u0E35\u0E25\u0E02\u0E2D\u0E1A \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D\u0E41\u0E1C\u0E48\u0E19\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E41\u0E1A\u0E19 (\u0E2B\u0E19\u0E49\u0E32+\u0E2B\u0E25\u0E31\u0E07+\u0E01\u0E49\u0E19) \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C",
+    noteEn: "Edge-sealed film pouch \u2014 the blueprint shows the flat film (front + back + bottom), ready to print"
   },
   {
     id: "pouch-kraft",
     nameTh: "\u0E16\u0E38\u0E07\u0E04\u0E23\u0E32\u0E1F\u0E17\u0E4C\u0E15\u0E31\u0E49\u0E07\u0E44\u0E14\u0E49",
+    nameEn: "Kraft stand-up pouch",
     detail: "\u0E0A\u0E32/\u0E18\u0E31\u0E0D\u0E1E\u0E37\u0E0A \xB7 \u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E2D\u0E2D\u0E23\u0E4C\u0E41\u0E01\u0E19\u0E34\u0E01 \xB7 \u0E01\u0E32\u0E41\u0E1F\u0E2A\u0E32\u0E22\u0E2D\u0E35\u0E42\u0E04\u0E48",
+    detailEn: "Tea/grains \xB7 organic products \xB7 eco coffee",
     thickness: 0.14,
     foldable: false,
     form: "pouch",
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E25\u0E32\u0E21\u0E34\u0E40\u0E19\u0E15 + \u0E0B\u0E35\u0E25\u0E02\u0E2D\u0E1A\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B\u0E16\u0E38\u0E07",
+    processEn: "Print + laminate + edge-seal into a pouch",
     color: "#c8a778",
     roughness: 0.85,
-    note: "\u0E16\u0E38\u0E07\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E0B\u0E35\u0E25\u0E02\u0E2D\u0E1A \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D\u0E41\u0E1C\u0E48\u0E19\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E41\u0E1A\u0E19 (\u0E2B\u0E19\u0E49\u0E32+\u0E2B\u0E25\u0E31\u0E07+\u0E01\u0E49\u0E19) \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C"
+    note: "\u0E16\u0E38\u0E07\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E0B\u0E35\u0E25\u0E02\u0E2D\u0E1A \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D\u0E41\u0E1C\u0E48\u0E19\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E41\u0E1A\u0E19 (\u0E2B\u0E19\u0E49\u0E32+\u0E2B\u0E25\u0E31\u0E07+\u0E01\u0E49\u0E19) \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C",
+    noteEn: "Edge-sealed film pouch \u2014 the blueprint shows the flat film (front + back + bottom), ready to print"
   },
   {
     id: "tube-laminate",
     nameTh: "\u0E2B\u0E25\u0E2D\u0E14\u0E04\u0E23\u0E35\u0E21 (laminate tube)",
+    nameEn: "Laminate tube",
     detail: "\u0E04\u0E23\u0E35\u0E21/\u0E42\u0E25\u0E0A\u0E31\u0E48\u0E19 \xB7 \u0E22\u0E32\u0E2A\u0E35\u0E1F\u0E31\u0E19 \xB7 \u0E40\u0E08\u0E25\u0E25\u0E49\u0E32\u0E07\u0E2B\u0E19\u0E49\u0E32/\u0E22\u0E32\u0E17\u0E32",
+    detailEn: "Creams/lotions \xB7 toothpaste \xB7 face wash/ointments",
     thickness: 0.3,
     foldable: false,
     form: "tube",
     process: "\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B\u0E2B\u0E25\u0E2D\u0E14 + \u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E15\u0E31\u0E27\u0E2B\u0E25\u0E2D\u0E14 + \u0E1B\u0E34\u0E14\u0E17\u0E49\u0E32\u0E22\u0E0B\u0E35\u0E25",
+    processEn: "Tube forming + body print + end seal",
     color: "#ece7de",
     roughness: 0.28,
-    note: "\u0E2B\u0E25\u0E2D\u0E14\u0E1A\u0E35\u0E1A\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D dieline \u0E02\u0E2D\u0E07\u0E07\u0E32\u0E19\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E1E\u0E31\u0E19\u0E23\u0E2D\u0E1A\u0E15\u0E31\u0E27\u0E2B\u0E25\u0E2D\u0E14 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C"
+    note: "\u0E2B\u0E25\u0E2D\u0E14\u0E1A\u0E35\u0E1A\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D dieline \u0E02\u0E2D\u0E07\u0E07\u0E32\u0E19\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E1E\u0E31\u0E19\u0E23\u0E2D\u0E1A\u0E15\u0E31\u0E27\u0E2B\u0E25\u0E2D\u0E14 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C",
+    noteEn: "Squeeze tube \u2014 the blueprint shows the print wrapped around the tube body, ready to print"
   },
   {
     id: "sticker-vinyl",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E44\u0E27\u0E19\u0E34\u0E25",
+    nameEn: "Vinyl sticker",
     detail: "\u0E09\u0E25\u0E32\u0E01\u0E01\u0E31\u0E19\u0E19\u0E49\u0E33 \xB7 \u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E02\u0E27\u0E14/\u0E41\u0E01\u0E49\u0E27 \xB7 \u0E42\u0E25\u0E42\u0E01\u0E49\u0E15\u0E34\u0E14\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32",
+    detailEn: "Waterproof labels \xB7 bottle/glass stickers \xB7 product logos",
     thickness: 0.1,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A + \u0E44\u0E14\u0E04\u0E31\u0E17",
+    processEn: "Print + coat + die-cut",
     color: "#ffffff",
     roughness: 0.35,
-    note: "\u0E07\u0E32\u0E19\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E41\u0E1A\u0E19 + \u0E44\u0E14\u0E04\u0E31\u0E17\u0E15\u0E32\u0E21\u0E23\u0E39\u0E1B \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D\u0E40\u0E2A\u0E49\u0E19\u0E15\u0E31\u0E14\u0E02\u0E2D\u0E07\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C"
+    note: "\u0E07\u0E32\u0E19\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E41\u0E1A\u0E19 + \u0E44\u0E14\u0E04\u0E31\u0E17\u0E15\u0E32\u0E21\u0E23\u0E39\u0E1B \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D\u0E40\u0E2A\u0E49\u0E19\u0E15\u0E31\u0E14\u0E02\u0E2D\u0E07\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C",
+    noteEn: "Flat print + die-cut to shape \u2014 the blueprint shows the sticker cut line, ready to print"
   },
   {
     id: "sticker-pp",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C PP (\u0E02\u0E32\u0E27)",
+    nameEn: "PP sticker (white)",
     detail: "\u0E09\u0E25\u0E32\u0E01\u0E02\u0E27\u0E14\u0E19\u0E49\u0E33/\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E2A\u0E33\u0E2D\u0E32\u0E07 \xB7 \u0E02\u0E2D\u0E07\u0E40\u0E02\u0E49\u0E32\u0E15\u0E39\u0E49\u0E40\u0E22\u0E47\u0E19 \xB7 \u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E41\u0E08\u0E01/\u0E02\u0E32\u0E22",
+    detailEn: "Bottle/cosmetic labels \xB7 fridge items \xB7 giveaway/retail stickers",
     thickness: 0.08,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E44\u0E14\u0E04\u0E31\u0E17",
+    processEn: "Print + die-cut",
     color: "#ffffff",
     roughness: 0.4,
-    note: "\u0E1E\u0E25\u0E32\u0E2A\u0E15\u0E34\u0E01 PP \u0E2A\u0E35\u0E02\u0E32\u0E27\u0E17\u0E36\u0E1A \u0E01\u0E31\u0E19\u0E19\u0E49\u0E33 \u0E17\u0E19\u0E01\u0E27\u0E48\u0E32\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29 \u2014 \u0E2A\u0E35\u0E2D\u0E2D\u0E01\u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A\u0E08\u0E2D\u0E17\u0E35\u0E48\u0E2A\u0E38\u0E14\u0E43\u0E19\u0E01\u0E25\u0E38\u0E48\u0E21\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C"
+    note: "\u0E1E\u0E25\u0E32\u0E2A\u0E15\u0E34\u0E01 PP \u0E2A\u0E35\u0E02\u0E32\u0E27\u0E17\u0E36\u0E1A \u0E01\u0E31\u0E19\u0E19\u0E49\u0E33 \u0E17\u0E19\u0E01\u0E27\u0E48\u0E32\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29 \u2014 \u0E2A\u0E35\u0E2D\u0E2D\u0E01\u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A\u0E08\u0E2D\u0E17\u0E35\u0E48\u0E2A\u0E38\u0E14\u0E43\u0E19\u0E01\u0E25\u0E38\u0E48\u0E21\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C",
+    noteEn: "Opaque white PP, waterproof and tougher than paper \u2014 the closest colour match to screen among stickers"
   },
   {
     id: "sticker-pp-clear",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C PP \u0E43\u0E2A",
+    nameEn: "Clear PP sticker",
     detail: "\u0E15\u0E34\u0E14\u0E02\u0E27\u0E14\u0E41\u0E01\u0E49\u0E27/\u0E01\u0E23\u0E30\u0E08\u0E01\u0E43\u0E2B\u0E49\u0E40\u0E2B\u0E47\u0E19\u0E1E\u0E37\u0E49\u0E19\u0E1C\u0E34\u0E27 \xB7 \u0E25\u0E32\u0E22\u0E40\u0E2A\u0E49\u0E19\u0E2A\u0E35\u0E40\u0E02\u0E49\u0E21",
+    detailEn: "On glass/windows so the surface shows \xB7 dark line art",
     thickness: 0.08,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E44\u0E14\u0E04\u0E31\u0E17",
+    processEn: "Print + die-cut",
     color: "#e8f0f4",
     roughness: 0.15,
     clear: true,
-    note: "\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E43\u0E2A \u0E44\u0E21\u0E48\u0E21\u0E35\u0E2B\u0E21\u0E36\u0E01\u0E02\u0E32\u0E27 \u2014 \u0E2A\u0E35\u0E02\u0E32\u0E27\u0E43\u0E19\u0E07\u0E32\u0E19\u0E08\u0E30\u0E43\u0E2A \u0E2A\u0E35\u0E2D\u0E48\u0E2D\u0E19\u0E08\u0E30\u0E08\u0E32\u0E07\u0E08\u0E19\u0E41\u0E17\u0E1A\u0E21\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E40\u0E2B\u0E47\u0E19 \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E01\u0E31\u0E1A\u0E25\u0E32\u0E22\u0E2A\u0E35\u0E40\u0E02\u0E49\u0E21"
+    note: "\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E43\u0E2A \u0E44\u0E21\u0E48\u0E21\u0E35\u0E2B\u0E21\u0E36\u0E01\u0E02\u0E32\u0E27 \u2014 \u0E2A\u0E35\u0E02\u0E32\u0E27\u0E43\u0E19\u0E07\u0E32\u0E19\u0E08\u0E30\u0E43\u0E2A \u0E2A\u0E35\u0E2D\u0E48\u0E2D\u0E19\u0E08\u0E30\u0E08\u0E32\u0E07\u0E08\u0E19\u0E41\u0E17\u0E1A\u0E21\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E40\u0E2B\u0E47\u0E19 \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E01\u0E31\u0E1A\u0E25\u0E32\u0E22\u0E2A\u0E35\u0E40\u0E02\u0E49\u0E21",
+    noteEn: "Clear film without white ink \u2014 white in the art turns clear and light colours fade almost away; best for dark art"
   },
   {
     id: "sticker-pp-clear-white",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C PP \u0E43\u0E2A \u0E23\u0E2D\u0E07\u0E02\u0E32\u0E27",
+    nameEn: "Clear PP sticker, white underbase",
     detail: "\u0E42\u0E25\u0E42\u0E01\u0E49\u0E1A\u0E19\u0E02\u0E27\u0E14\u0E41\u0E01\u0E49\u0E27 \xB7 \u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E01\u0E23\u0E30\u0E08\u0E01\u0E2B\u0E19\u0E49\u0E32\u0E23\u0E49\u0E32\u0E19 \xB7 \u0E25\u0E32\u0E22\u0E2A\u0E35\u0E2A\u0E14\u0E1A\u0E19\u0E1E\u0E37\u0E49\u0E19\u0E43\u0E2A",
+    detailEn: "Logos on glass bottles \xB7 shop-window stickers \xB7 vivid art on clear",
     thickness: 0.08,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E2B\u0E21\u0E36\u0E01\u0E02\u0E32\u0E27\u0E23\u0E2D\u0E07 + \u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E2A\u0E35 + \u0E44\u0E14\u0E04\u0E31\u0E17",
+    processEn: "White underbase + colour print + die-cut",
     color: "#e8f0f4",
     roughness: 0.15,
     clear: true,
     underbase: true,
-    note: "\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E43\u0E2A + \u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E2B\u0E21\u0E36\u0E01\u0E02\u0E32\u0E27\u0E23\u0E2D\u0E07\u0E43\u0E15\u0E49\u0E25\u0E32\u0E22 \u0E25\u0E32\u0E22\u0E17\u0E36\u0E1A\u0E2A\u0E14 \u0E2A\u0E48\u0E27\u0E19\u0E2D\u0E37\u0E48\u0E19\u0E22\u0E31\u0E07\u0E43\u0E2A \u2014 \u0E44\u0E1F\u0E25\u0E4C\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01\u0E21\u0E35\u0E40\u0E25\u0E40\u0E22\u0E2D\u0E23\u0E4C White \u0E43\u0E2B\u0E49\u0E2D\u0E31\u0E15\u0E42\u0E19\u0E21\u0E31\u0E15\u0E34"
+    note: "\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E43\u0E2A + \u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E2B\u0E21\u0E36\u0E01\u0E02\u0E32\u0E27\u0E23\u0E2D\u0E07\u0E43\u0E15\u0E49\u0E25\u0E32\u0E22 \u0E25\u0E32\u0E22\u0E17\u0E36\u0E1A\u0E2A\u0E14 \u0E2A\u0E48\u0E27\u0E19\u0E2D\u0E37\u0E48\u0E19\u0E22\u0E31\u0E07\u0E43\u0E2A \u2014 \u0E44\u0E1F\u0E25\u0E4C\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01\u0E21\u0E35\u0E40\u0E25\u0E40\u0E22\u0E2D\u0E23\u0E4C White \u0E43\u0E2B\u0E49\u0E2D\u0E31\u0E15\u0E42\u0E19\u0E21\u0E31\u0E15\u0E34",
+    noteEn: "Clear film + white underbase under the art: art is solid and vivid, the rest stays clear \u2014 exports include a White layer automatically"
   },
   {
     id: "sticker-paper",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29",
+    nameEn: "Paper sticker",
     detail: "\u0E09\u0E25\u0E32\u0E01\u0E17\u0E31\u0E48\u0E27\u0E44\u0E1B \xB7 \u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E23\u0E32\u0E04\u0E32\u0E1B\u0E23\u0E30\u0E2B\u0E22\u0E31\u0E14 \xB7 \u0E09\u0E25\u0E32\u0E01\u0E01\u0E25\u0E48\u0E2D\u0E07/\u0E16\u0E38\u0E07",
+    detailEn: "General labels \xB7 budget stickers \xB7 box/bag labels",
     thickness: 0.12,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E44\u0E14\u0E04\u0E31\u0E17",
+    processEn: "Print + die-cut",
     color: "#faf7ef",
     roughness: 0.6,
-    note: "\u0E07\u0E32\u0E19\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E41\u0E1A\u0E19 + \u0E44\u0E14\u0E04\u0E31\u0E17\u0E15\u0E32\u0E21\u0E23\u0E39\u0E1B \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D\u0E40\u0E2A\u0E49\u0E19\u0E15\u0E31\u0E14\u0E02\u0E2D\u0E07\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C"
+    note: "\u0E07\u0E32\u0E19\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E41\u0E1A\u0E19 + \u0E44\u0E14\u0E04\u0E31\u0E17\u0E15\u0E32\u0E21\u0E23\u0E39\u0E1B \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D\u0E40\u0E2A\u0E49\u0E19\u0E15\u0E31\u0E14\u0E02\u0E2D\u0E07\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C",
+    noteEn: "Flat print + die-cut to shape \u2014 the blueprint shows the sticker cut line, ready to print"
   },
   {
     id: "sticker-art-gloss",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E21\u0E31\u0E19",
+    nameEn: "Gloss art paper sticker",
     detail: "\u0E09\u0E25\u0E32\u0E01\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E2A\u0E35\u0E2A\u0E14 \xB7 \u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E42\u0E1B\u0E23\u0E42\u0E21\u0E0A\u0E31\u0E19 \xB7 \u0E09\u0E25\u0E32\u0E01\u0E02\u0E19\u0E21/\u0E02\u0E2D\u0E07\u0E1D\u0E32\u0E01",
+    detailEn: "Vivid product labels \xB7 promo stickers \xB7 snack/gift labels",
     thickness: 0.1,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E44\u0E14\u0E04\u0E31\u0E17",
+    processEn: "Print + die-cut",
     color: "#ffffff",
     roughness: 0.2,
-    note: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E1C\u0E34\u0E27\u0E21\u0E31\u0E19\u0E40\u0E07\u0E32 \u0E2A\u0E35\u0E2A\u0E14\u0E04\u0E21\u0E0A\u0E31\u0E14 \u0E23\u0E32\u0E04\u0E32\u0E1B\u0E23\u0E30\u0E2B\u0E22\u0E31\u0E14 \u2014 \u0E44\u0E21\u0E48\u0E01\u0E31\u0E19\u0E19\u0E49\u0E33 \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E43\u0E0A\u0E49\u0E43\u0E19\u0E23\u0E48\u0E21"
+    note: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E1C\u0E34\u0E27\u0E21\u0E31\u0E19\u0E40\u0E07\u0E32 \u0E2A\u0E35\u0E2A\u0E14\u0E04\u0E21\u0E0A\u0E31\u0E14 \u0E23\u0E32\u0E04\u0E32\u0E1B\u0E23\u0E30\u0E2B\u0E22\u0E31\u0E14 \u2014 \u0E44\u0E21\u0E48\u0E01\u0E31\u0E19\u0E19\u0E49\u0E33 \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E43\u0E0A\u0E49\u0E43\u0E19\u0E23\u0E48\u0E21",
+    noteEn: "Glossy art paper, vivid and sharp, budget-friendly \u2014 not waterproof, best indoors"
   },
   {
     id: "sticker-kraft",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E04\u0E23\u0E32\u0E1F\u0E17\u0E4C",
+    nameEn: "Kraft paper sticker",
     detail: "\u0E09\u0E25\u0E32\u0E01\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E2D\u0E2D\u0E23\u0E4C\u0E41\u0E01\u0E19\u0E34\u0E01/\u0E2D\u0E35\u0E42\u0E04\u0E48 \xB7 \u0E09\u0E25\u0E32\u0E01\u0E40\u0E1A\u0E40\u0E01\u0E2D\u0E23\u0E35\u0E48 \xB7 \u0E02\u0E2D\u0E07\u0E17\u0E33\u0E21\u0E37\u0E2D",
+    detailEn: "Organic/eco labels \xB7 bakery labels \xB7 handmade goods",
     thickness: 0.12,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E44\u0E14\u0E04\u0E31\u0E17",
+    processEn: "Print + die-cut",
     color: "#b48a5a",
     roughness: 0.95,
     surface: "kraft",
     inkMultiply: true,
-    note: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E2A\u0E35\u0E19\u0E49\u0E33\u0E15\u0E32\u0E25\u0E40\u0E2B\u0E47\u0E19\u0E40\u0E2A\u0E49\u0E19\u0E43\u0E22 \u0E44\u0E21\u0E48\u0E21\u0E35\u0E2B\u0E21\u0E36\u0E01\u0E02\u0E32\u0E27 \u2014 \u0E2A\u0E35\u0E02\u0E32\u0E27/\u0E2A\u0E35\u0E2D\u0E48\u0E2D\u0E19\u0E43\u0E19\u0E07\u0E32\u0E19\u0E08\u0E30\u0E44\u0E21\u0E48\u0E02\u0E36\u0E49\u0E19 \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E25\u0E32\u0E22\u0E2A\u0E35\u0E40\u0E02\u0E49\u0E21\u0E40\u0E2A\u0E49\u0E19\u0E0A\u0E31\u0E14"
+    note: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E2A\u0E35\u0E19\u0E49\u0E33\u0E15\u0E32\u0E25\u0E40\u0E2B\u0E47\u0E19\u0E40\u0E2A\u0E49\u0E19\u0E43\u0E22 \u0E44\u0E21\u0E48\u0E21\u0E35\u0E2B\u0E21\u0E36\u0E01\u0E02\u0E32\u0E27 \u2014 \u0E2A\u0E35\u0E02\u0E32\u0E27/\u0E2A\u0E35\u0E2D\u0E48\u0E2D\u0E19\u0E43\u0E19\u0E07\u0E32\u0E19\u0E08\u0E30\u0E44\u0E21\u0E48\u0E02\u0E36\u0E49\u0E19 \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E25\u0E32\u0E22\u0E2A\u0E35\u0E40\u0E02\u0E49\u0E21\u0E40\u0E2A\u0E49\u0E19\u0E0A\u0E31\u0E14",
+    noteEn: "Brown paper with visible fibres, no white ink \u2014 white/light colours won\u2019t show; best for dark, bold art"
   },
   {
     id: "sticker-felt",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E40\u0E17\u0E47\u0E01\u0E0B\u0E4C\u0E40\u0E08\u0E2D\u0E23\u0E4C",
+    nameEn: "Textured paper sticker",
     detail: "\u0E09\u0E25\u0E32\u0E01\u0E44\u0E27\u0E19\u0E4C/\u0E2A\u0E38\u0E23\u0E32\u0E04\u0E23\u0E32\u0E1F\u0E17\u0E4C \xB7 \u0E09\u0E25\u0E32\u0E01\u0E19\u0E49\u0E33\u0E2B\u0E2D\u0E21 \xB7 \u0E02\u0E2D\u0E07\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21",
+    detailEn: "Wine/craft spirit labels \xB7 perfume labels \xB7 premium goods",
     thickness: 0.15,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E44\u0E14\u0E04\u0E31\u0E17 (\u0E1B\u0E31\u0E4A\u0E21\u0E19\u0E39\u0E19/\u0E1F\u0E2D\u0E22\u0E25\u0E4C\u0E44\u0E14\u0E49)",
+    processEn: "Print + die-cut (emboss/foil available)",
     color: "#f5f1e6",
     roughness: 0.95,
     surface: "felt",
-    note: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E1F\u0E39\u0E21\u0E35\u0E1C\u0E34\u0E27\u0E2A\u0E31\u0E21\u0E1C\u0E31\u0E2A (felt) \u0E2A\u0E35\u0E02\u0E32\u0E27\u0E19\u0E27\u0E25 \u2014 \u0E14\u0E39\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21 \u0E40\u0E02\u0E49\u0E32\u0E01\u0E31\u0E1A\u0E1F\u0E2D\u0E22\u0E25\u0E4C/\u0E1B\u0E31\u0E4A\u0E21\u0E19\u0E39\u0E19 \u0E2A\u0E35\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E19\u0E38\u0E48\u0E21\u0E01\u0E27\u0E48\u0E32\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E40\u0E25\u0E47\u0E01\u0E19\u0E49\u0E2D\u0E22"
+    note: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E1F\u0E39\u0E21\u0E35\u0E1C\u0E34\u0E27\u0E2A\u0E31\u0E21\u0E1C\u0E31\u0E2A (felt) \u0E2A\u0E35\u0E02\u0E32\u0E27\u0E19\u0E27\u0E25 \u2014 \u0E14\u0E39\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21 \u0E40\u0E02\u0E49\u0E32\u0E01\u0E31\u0E1A\u0E1F\u0E2D\u0E22\u0E25\u0E4C/\u0E1B\u0E31\u0E4A\u0E21\u0E19\u0E39\u0E19 \u0E2A\u0E35\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E19\u0E38\u0E48\u0E21\u0E01\u0E27\u0E48\u0E32\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E40\u0E25\u0E47\u0E01\u0E19\u0E49\u0E2D\u0E22",
+    noteEn: "Soft textured (felt) paper in warm white \u2014 premium look, pairs with foil/emboss; print is slightly softer than art paper"
   },
   {
     id: "sticker-silver",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E40\u0E21\u0E17\u0E31\u0E25\u0E25\u0E34\u0E01\u0E40\u0E07\u0E34\u0E19",
+    nameEn: "Metallic silver sticker",
     detail: "\u0E09\u0E25\u0E32\u0E01\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21 \xB7 \u0E09\u0E25\u0E32\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E2A\u0E33\u0E2D\u0E32\u0E07 \xB7 \u0E42\u0E25\u0E42\u0E01\u0E49\u0E40\u0E07\u0E32",
+    detailEn: "Premium labels \xB7 cosmetic labels \xB7 shiny logos",
     thickness: 0.06,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E44\u0E14\u0E04\u0E31\u0E17",
+    processEn: "Print + die-cut",
     color: "#d3d6db",
     roughness: 0.3,
     metalness: 0.85,
-    note: "\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A\u0E40\u0E07\u0E34\u0E19\u0E40\u0E07\u0E32 \u0E2B\u0E21\u0E36\u0E01\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E17\u0E31\u0E1A\u0E08\u0E30\u0E2D\u0E2D\u0E01\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E1A\u0E42\u0E25\u0E2B\u0E30 \u0E2A\u0E48\u0E27\u0E19\u0E17\u0E35\u0E48\u0E44\u0E21\u0E48\u0E21\u0E35\u0E25\u0E32\u0E22/\u0E2A\u0E35\u0E02\u0E32\u0E27\u0E40\u0E1B\u0E47\u0E19\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E40\u0E07\u0E34\u0E19"
+    note: "\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A\u0E40\u0E07\u0E34\u0E19\u0E40\u0E07\u0E32 \u0E2B\u0E21\u0E36\u0E01\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E17\u0E31\u0E1A\u0E08\u0E30\u0E2D\u0E2D\u0E01\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E1A\u0E42\u0E25\u0E2B\u0E30 \u0E2A\u0E48\u0E27\u0E19\u0E17\u0E35\u0E48\u0E44\u0E21\u0E48\u0E21\u0E35\u0E25\u0E32\u0E22/\u0E2A\u0E35\u0E02\u0E32\u0E27\u0E40\u0E1B\u0E47\u0E19\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E40\u0E07\u0E34\u0E19",
+    noteEn: "Shiny silver-coated film \u2014 ink on top looks metallic; blank/white areas show silver"
   },
   {
     id: "sticker-holo",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E42\u0E2E\u0E42\u0E25\u0E41\u0E01\u0E23\u0E21",
+    nameEn: "Holographic sticker",
     detail: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E2A\u0E30\u0E2A\u0E21/\u0E41\u0E1F\u0E19\u0E2D\u0E32\u0E23\u0E4C\u0E15 \xB7 \u0E0B\u0E35\u0E25\u0E23\u0E31\u0E1A\u0E1B\u0E23\u0E30\u0E01\u0E31\u0E19 \xB7 \u0E02\u0E2D\u0E07\u0E41\u0E15\u0E48\u0E07\u0E43\u0E2B\u0E49\u0E40\u0E14\u0E48\u0E19",
+    detailEn: "Collectible/fan-art stickers \xB7 warranty seals \xB7 eye-catching decor",
     thickness: 0.06,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E44\u0E14\u0E04\u0E31\u0E17",
+    processEn: "Print + die-cut",
     color: "#d9dde6",
     roughness: 0.32,
     metalness: 0.6,
     surface: "holo",
-    note: "\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E42\u0E2E\u0E42\u0E25\u0E41\u0E01\u0E23\u0E21\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E1A\u0E23\u0E38\u0E49\u0E07\u0E15\u0E32\u0E21\u0E21\u0E38\u0E21\u0E21\u0E2D\u0E07 \u0E2A\u0E48\u0E27\u0E19\u0E17\u0E35\u0E48\u0E44\u0E21\u0E48\u0E21\u0E35\u0E25\u0E32\u0E22/\u0E2A\u0E35\u0E02\u0E32\u0E27\u0E08\u0E30\u0E40\u0E2B\u0E47\u0E19\u0E23\u0E38\u0E49\u0E07\u0E40\u0E15\u0E47\u0E21\u0E17\u0E35\u0E48"
+    note: "\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E42\u0E2E\u0E42\u0E25\u0E41\u0E01\u0E23\u0E21\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E1A\u0E23\u0E38\u0E49\u0E07\u0E15\u0E32\u0E21\u0E21\u0E38\u0E21\u0E21\u0E2D\u0E07 \u0E2A\u0E48\u0E27\u0E19\u0E17\u0E35\u0E48\u0E44\u0E21\u0E48\u0E21\u0E35\u0E25\u0E32\u0E22/\u0E2A\u0E35\u0E02\u0E32\u0E27\u0E08\u0E30\u0E40\u0E2B\u0E47\u0E19\u0E23\u0E38\u0E49\u0E07\u0E40\u0E15\u0E47\u0E21\u0E17\u0E35\u0E48",
+    noteEn: "Holographic film that shifts rainbow with the angle \u2014 blank/white areas show the full rainbow"
   },
   {
     id: "card-art-matte",
     nameTh: "\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E01\u0E32\u0E23\u0E4C\u0E14 350 \u0E41\u0E01\u0E23\u0E21 \u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A\u0E14\u0E49\u0E32\u0E19",
+    nameEn: "Art card 350 gsm, matte laminate",
     detail: "\u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23\u0E17\u0E31\u0E48\u0E27\u0E44\u0E1B \xB7 \u0E1C\u0E34\u0E27\u0E19\u0E38\u0E48\u0E21\u0E44\u0E21\u0E48\u0E2A\u0E30\u0E17\u0E49\u0E2D\u0E19\u0E41\u0E2A\u0E07 \u0E2A\u0E35\u0E2A\u0E14",
+    detailEn: "Everyday business cards \xB7 soft non-glare finish, vivid colour",
     thickness: 0.38,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A\u0E14\u0E49\u0E32\u0E19 + \u0E15\u0E31\u0E14",
+    processEn: "Print + matte laminate + cut",
     color: "#ffffff",
     roughness: 0.82,
-    note: "\u0E01\u0E32\u0E23\u0E4C\u0E14\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E1C\u0E34\u0E27\u0E40\u0E23\u0E35\u0E22\u0E1A \u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A\u0E25\u0E32\u0E21\u0E34\u0E40\u0E19\u0E15\u0E14\u0E49\u0E32\u0E19 \u2014 \u0E21\u0E32\u0E15\u0E23\u0E10\u0E32\u0E19\u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23 \u0E01\u0E31\u0E19\u0E23\u0E2D\u0E22\u0E19\u0E34\u0E49\u0E27\u0E21\u0E37\u0E2D \u0E43\u0E0A\u0E49\u0E23\u0E48\u0E27\u0E21\u0E1F\u0E2D\u0E22\u0E25\u0E4C/Spot UV \u0E44\u0E14\u0E49\u0E14\u0E35"
+    note: "\u0E01\u0E32\u0E23\u0E4C\u0E14\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E1C\u0E34\u0E27\u0E40\u0E23\u0E35\u0E22\u0E1A \u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A\u0E25\u0E32\u0E21\u0E34\u0E40\u0E19\u0E15\u0E14\u0E49\u0E32\u0E19 \u2014 \u0E21\u0E32\u0E15\u0E23\u0E10\u0E32\u0E19\u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23 \u0E01\u0E31\u0E19\u0E23\u0E2D\u0E22\u0E19\u0E34\u0E49\u0E27\u0E21\u0E37\u0E2D \u0E43\u0E0A\u0E49\u0E23\u0E48\u0E27\u0E21\u0E1F\u0E2D\u0E22\u0E25\u0E4C/Spot UV \u0E44\u0E14\u0E49\u0E14\u0E35",
+    noteEn: "Smooth art card with matte laminate \u2014 the business-card standard, resists fingerprints, works well with foil/Spot UV"
   },
   {
     id: "card-art-gloss",
     nameTh: "\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E01\u0E32\u0E23\u0E4C\u0E14 300 \u0E41\u0E01\u0E23\u0E21 \u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A\u0E40\u0E07\u0E32",
+    nameEn: "Art card 300 gsm, gloss laminate",
     detail: "\u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23\u0E2A\u0E35\u0E2A\u0E14\u0E2A\u0E30\u0E14\u0E38\u0E14\u0E15\u0E32 \xB7 \u0E04\u0E39\u0E1B\u0E2D\u0E07 \xB7 \u0E01\u0E32\u0E23\u0E4C\u0E14\u0E2A\u0E30\u0E2A\u0E21",
+    detailEn: "Eye-catching business cards \xB7 coupons \xB7 collectible cards",
     thickness: 0.33,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A\u0E40\u0E07\u0E32 + \u0E15\u0E31\u0E14",
+    processEn: "Print + gloss laminate + cut",
     color: "#ffffff",
     roughness: 0.16,
-    note: "\u0E01\u0E32\u0E23\u0E4C\u0E14\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A\u0E40\u0E07\u0E32 \u0E2A\u0E35\u0E2D\u0E34\u0E48\u0E21\u0E2A\u0E14 \u0E2A\u0E30\u0E17\u0E49\u0E2D\u0E19\u0E41\u0E2A\u0E07 \u2014 \u0E40\u0E02\u0E35\u0E22\u0E19\u0E14\u0E49\u0E27\u0E22\u0E1B\u0E32\u0E01\u0E01\u0E32\u0E25\u0E39\u0E01\u0E25\u0E37\u0E48\u0E19\u0E44\u0E21\u0E48\u0E04\u0E48\u0E2D\u0E22\u0E15\u0E34\u0E14"
+    note: "\u0E01\u0E32\u0E23\u0E4C\u0E14\u0E2D\u0E32\u0E23\u0E4C\u0E15\u0E40\u0E04\u0E25\u0E37\u0E2D\u0E1A\u0E40\u0E07\u0E32 \u0E2A\u0E35\u0E2D\u0E34\u0E48\u0E21\u0E2A\u0E14 \u0E2A\u0E30\u0E17\u0E49\u0E2D\u0E19\u0E41\u0E2A\u0E07 \u2014 \u0E40\u0E02\u0E35\u0E22\u0E19\u0E14\u0E49\u0E27\u0E22\u0E1B\u0E32\u0E01\u0E01\u0E32\u0E25\u0E39\u0E01\u0E25\u0E37\u0E48\u0E19\u0E44\u0E21\u0E48\u0E04\u0E48\u0E2D\u0E22\u0E15\u0E34\u0E14",
+    noteEn: "Gloss-laminated art card, rich reflective colour \u2014 ballpoint pens don\u2019t write well on it"
   },
   {
     id: "card-cotton",
     nameTh: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E04\u0E2D\u0E15\u0E15\u0E2D\u0E19 600 \u0E41\u0E01\u0E23\u0E21",
+    nameEn: "Cotton paper 600 gsm",
     detail: "\u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21 \xB7 \u0E1B\u0E31\u0E4A\u0E21\u0E08\u0E21/letterpress \xB7 \u0E01\u0E32\u0E23\u0E4C\u0E14\u0E40\u0E0A\u0E34\u0E0D\u0E07\u0E32\u0E19\u0E41\u0E15\u0E48\u0E07",
+    detailEn: "Premium business cards \xB7 deboss/letterpress \xB7 wedding invitations",
     thickness: 0.8,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C/\u0E1B\u0E31\u0E4A\u0E21 + \u0E15\u0E31\u0E14",
+    processEn: "Print/press + cut",
     color: "#f6f3ea",
     roughness: 0.96,
     surface: "felt",
-    note: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E1D\u0E49\u0E32\u0E22\u0E2B\u0E19\u0E32\u0E19\u0E38\u0E48\u0E21 \u0E1C\u0E34\u0E27\u0E1F\u0E39\u0E21\u0E35\u0E40\u0E17\u0E47\u0E01\u0E0B\u0E4C\u0E40\u0E08\u0E2D\u0E23\u0E4C \u2014 \u0E1B\u0E31\u0E4A\u0E21\u0E08\u0E21/\u0E1B\u0E31\u0E4A\u0E21\u0E19\u0E39\u0E19\u0E44\u0E14\u0E49\u0E25\u0E36\u0E01\u0E04\u0E21\u0E17\u0E35\u0E48\u0E2A\u0E38\u0E14 \u0E2A\u0E35\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E2D\u0E2D\u0E01\u0E19\u0E38\u0E48\u0E21\u0E14\u0E49\u0E32\u0E19\u0E01\u0E27\u0E48\u0E32\u0E2D\u0E32\u0E23\u0E4C\u0E15"
+    note: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E1D\u0E49\u0E32\u0E22\u0E2B\u0E19\u0E32\u0E19\u0E38\u0E48\u0E21 \u0E1C\u0E34\u0E27\u0E1F\u0E39\u0E21\u0E35\u0E40\u0E17\u0E47\u0E01\u0E0B\u0E4C\u0E40\u0E08\u0E2D\u0E23\u0E4C \u2014 \u0E1B\u0E31\u0E4A\u0E21\u0E08\u0E21/\u0E1B\u0E31\u0E4A\u0E21\u0E19\u0E39\u0E19\u0E44\u0E14\u0E49\u0E25\u0E36\u0E01\u0E04\u0E21\u0E17\u0E35\u0E48\u0E2A\u0E38\u0E14 \u0E2A\u0E35\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E2D\u0E2D\u0E01\u0E19\u0E38\u0E48\u0E21\u0E14\u0E49\u0E32\u0E19\u0E01\u0E27\u0E48\u0E32\u0E2D\u0E32\u0E23\u0E4C\u0E15",
+    noteEn: "Thick soft cotton with a textured surface \u2014 the deepest, crispest deboss/emboss; print looks softer and flatter than art paper"
   },
   {
     id: "card-linen",
     nameTh: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E25\u0E32\u0E22\u0E1C\u0E49\u0E32\u0E25\u0E34\u0E19\u0E34\u0E19 300 \u0E41\u0E01\u0E23\u0E21",
+    nameEn: "Linen paper 300 gsm",
     detail: "\u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23\u0E2A\u0E33\u0E19\u0E31\u0E01\u0E07\u0E32\u0E19/\u0E17\u0E19\u0E32\u0E22 \xB7 \u0E01\u0E32\u0E23\u0E4C\u0E14\u0E02\u0E2D\u0E1A\u0E04\u0E38\u0E13 \xB7 \u0E02\u0E2D\u0E07\u0E04\u0E25\u0E32\u0E2A\u0E2A\u0E34\u0E01",
+    detailEn: "Office/legal business cards \xB7 thank-you cards \xB7 classic stationery",
     thickness: 0.35,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E15\u0E31\u0E14",
+    processEn: "Print + cut",
     color: "#f8f6f0",
     roughness: 0.9,
     surface: "linen",
-    note: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E1B\u0E31\u0E4A\u0E21\u0E25\u0E32\u0E22\u0E40\u0E2A\u0E49\u0E19\u0E1C\u0E49\u0E32\u0E15\u0E32\u0E23\u0E32\u0E07\u0E25\u0E30\u0E40\u0E2D\u0E35\u0E22\u0E14 \u0E14\u0E39\u0E04\u0E25\u0E32\u0E2A\u0E2A\u0E34\u0E01 \u2014 \u0E2A\u0E35\u0E1E\u0E37\u0E49\u0E19\u0E40\u0E15\u0E47\u0E21\u0E41\u0E1C\u0E48\u0E19\u0E08\u0E30\u0E40\u0E2B\u0E47\u0E19\u0E25\u0E32\u0E22\u0E1C\u0E49\u0E32\u0E40\u0E1B\u0E47\u0E19\u0E40\u0E2A\u0E49\u0E19\u0E02\u0E32\u0E27\u0E08\u0E32\u0E07 \u0E46"
+    note: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E1B\u0E31\u0E4A\u0E21\u0E25\u0E32\u0E22\u0E40\u0E2A\u0E49\u0E19\u0E1C\u0E49\u0E32\u0E15\u0E32\u0E23\u0E32\u0E07\u0E25\u0E30\u0E40\u0E2D\u0E35\u0E22\u0E14 \u0E14\u0E39\u0E04\u0E25\u0E32\u0E2A\u0E2A\u0E34\u0E01 \u2014 \u0E2A\u0E35\u0E1E\u0E37\u0E49\u0E19\u0E40\u0E15\u0E47\u0E21\u0E41\u0E1C\u0E48\u0E19\u0E08\u0E30\u0E40\u0E2B\u0E47\u0E19\u0E25\u0E32\u0E22\u0E1C\u0E49\u0E32\u0E40\u0E1B\u0E47\u0E19\u0E40\u0E2A\u0E49\u0E19\u0E02\u0E32\u0E27\u0E08\u0E32\u0E07 \u0E46",
+    noteEn: "Paper embossed with a fine linen weave, classic look \u2014 full background colour shows faint white weave lines"
   },
   {
     id: "card-pearl",
     nameTh: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E21\u0E38\u0E01 300 \u0E41\u0E01\u0E23\u0E21",
+    nameEn: "Pearl paper 300 gsm",
     detail: "\u0E01\u0E32\u0E23\u0E4C\u0E14\u0E40\u0E0A\u0E34\u0E0D \xB7 \u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23\u0E04\u0E27\u0E32\u0E21\u0E07\u0E32\u0E21/\u0E08\u0E34\u0E27\u0E40\u0E27\u0E25\u0E23\u0E35\u0E48 \xB7 \u0E01\u0E32\u0E23\u0E4C\u0E14\u0E2D\u0E27\u0E22\u0E1E\u0E23",
+    detailEn: "Invitations \xB7 beauty/jewellery business cards \xB7 greeting cards",
     thickness: 0.33,
     foldable: true,
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E15\u0E31\u0E14",
+    processEn: "Print + cut",
     color: "#f3eee8",
     roughness: 0.42,
     metalness: 0.2,
     surface: "pearl",
-    note: "\u0E1C\u0E34\u0E27\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E1A\u0E21\u0E38\u0E01\u0E23\u0E30\u0E22\u0E34\u0E1A\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E40\u0E2D\u0E35\u0E22\u0E07\u0E23\u0E31\u0E1A\u0E41\u0E2A\u0E07 \u2014 \u0E2A\u0E35\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E2D\u0E48\u0E2D\u0E19\u0E25\u0E07\u0E40\u0E25\u0E47\u0E01\u0E19\u0E49\u0E2D\u0E22 \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E25\u0E32\u0E22\u0E40\u0E23\u0E35\u0E22\u0E1A/\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23"
+    note: "\u0E1C\u0E34\u0E27\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E1A\u0E21\u0E38\u0E01\u0E23\u0E30\u0E22\u0E34\u0E1A\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E40\u0E2D\u0E35\u0E22\u0E07\u0E23\u0E31\u0E1A\u0E41\u0E2A\u0E07 \u2014 \u0E2A\u0E35\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E2D\u0E48\u0E2D\u0E19\u0E25\u0E07\u0E40\u0E25\u0E47\u0E01\u0E19\u0E49\u0E2D\u0E22 \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E25\u0E32\u0E22\u0E40\u0E23\u0E35\u0E22\u0E1A/\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23",
+    noteEn: "Pearlescent shimmer when tilted to the light \u2014 print is slightly lighter; best for simple art/text"
   },
   {
     id: "card-black",
     nameTh: "\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E14\u0E33 350 \u0E41\u0E01\u0E23\u0E21",
+    nameEn: "Black paper 350 gsm",
     detail: "\u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23\u0E2B\u0E23\u0E39 \xB7 \u0E04\u0E39\u0E48\u0E1F\u0E2D\u0E22\u0E25\u0E4C\u0E17\u0E2D\u0E07/\u0E40\u0E07\u0E34\u0E19 \xB7 \u0E1B\u0E31\u0E4A\u0E21\u0E08\u0E21",
+    detailEn: "Luxury business cards \xB7 paired with gold/silver foil \xB7 deboss",
     thickness: 0.4,
     foldable: true,
     process: "\u0E1F\u0E2D\u0E22\u0E25\u0E4C/\u0E1B\u0E31\u0E4A\u0E21/Spot UV + \u0E15\u0E31\u0E14",
+    processEn: "Foil/press/Spot UV + cut",
     color: "#1d1d1f",
     roughness: 0.85,
     inkMultiply: true,
-    note: "\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E14\u0E33\u0E17\u0E31\u0E49\u0E07\u0E41\u0E1C\u0E48\u0E19 \u0E44\u0E21\u0E48\u0E21\u0E35\u0E2B\u0E21\u0E36\u0E01\u0E02\u0E32\u0E27 \u2014 \u0E2B\u0E21\u0E36\u0E01 CMYK \u0E41\u0E17\u0E1A\u0E21\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E40\u0E2B\u0E47\u0E19 \u0E43\u0E0A\u0E49\u0E1F\u0E2D\u0E22\u0E25\u0E4C/\u0E1B\u0E31\u0E4A\u0E21/Spot UV \u0E17\u0E33\u0E25\u0E32\u0E22\u0E41\u0E17\u0E19"
+    note: "\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E14\u0E33\u0E17\u0E31\u0E49\u0E07\u0E41\u0E1C\u0E48\u0E19 \u0E44\u0E21\u0E48\u0E21\u0E35\u0E2B\u0E21\u0E36\u0E01\u0E02\u0E32\u0E27 \u2014 \u0E2B\u0E21\u0E36\u0E01 CMYK \u0E41\u0E17\u0E1A\u0E21\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E40\u0E2B\u0E47\u0E19 \u0E43\u0E0A\u0E49\u0E1F\u0E2D\u0E22\u0E25\u0E4C/\u0E1B\u0E31\u0E4A\u0E21/Spot UV \u0E17\u0E33\u0E25\u0E32\u0E22\u0E41\u0E17\u0E19",
+    noteEn: "Black throughout, no white ink \u2014 CMYK ink barely shows; use foil/press/Spot UV for the design"
   },
   {
     id: "pouch-clear",
     nameTh: "\u0E16\u0E38\u0E07\u0E43\u0E2A\u0E15\u0E31\u0E49\u0E07\u0E44\u0E14\u0E49",
+    nameEn: "Clear stand-up pouch",
     detail: "\u0E25\u0E39\u0E01\u0E2D\u0E21/\u0E02\u0E19\u0E21 \xB7 \u0E02\u0E2D\u0E07\u0E41\u0E2B\u0E49\u0E07/\u0E16\u0E31\u0E48\u0E27 \xB7 \u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E42\u0E0A\u0E27\u0E4C\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E43\u0E19",
+    detailEn: "Candy/snacks \xB7 dried goods/nuts \xB7 products that show the contents",
     thickness: 0.1,
     foldable: false,
     form: "pouch",
     process: "\u0E1E\u0E34\u0E21\u0E1E\u0E4C + \u0E0B\u0E35\u0E25\u0E02\u0E2D\u0E1A\u0E02\u0E36\u0E49\u0E19\u0E23\u0E39\u0E1B\u0E16\u0E38\u0E07",
+    processEn: "Print + edge-seal into a pouch",
     color: "#dbe7ec",
     opacity: 0.4,
     roughness: 0.2,
-    note: "\u0E16\u0E38\u0E07\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E0B\u0E35\u0E25\u0E02\u0E2D\u0E1A \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D\u0E41\u0E1C\u0E48\u0E19\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E41\u0E1A\u0E19 (\u0E2B\u0E19\u0E49\u0E32+\u0E2B\u0E25\u0E31\u0E07+\u0E01\u0E49\u0E19) \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C"
+    note: "\u0E16\u0E38\u0E07\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E0B\u0E35\u0E25\u0E02\u0E2D\u0E1A \u2014 blueprint \u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E37\u0E2D\u0E41\u0E1C\u0E48\u0E19\u0E1F\u0E34\u0E25\u0E4C\u0E21\u0E41\u0E1A\u0E19 (\u0E2B\u0E19\u0E49\u0E32+\u0E2B\u0E25\u0E31\u0E07+\u0E01\u0E49\u0E19) \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E2A\u0E48\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C",
+    noteEn: "Edge-sealed film pouch \u2014 the blueprint shows the flat film (front + back + bottom), ready to print"
   }
 ];
 function getMaterial(id) {
@@ -55644,6 +55901,17 @@ function getMaterial(id) {
 var isCardMat = (m) => m.id.startsWith("card-");
 var CARD_STOCK_IDS = [...MATERIALS.filter(isCardMat).map((m) => m.id), "carton-300", "carton-400", "kraft-350"];
 var DEFAULT_CARD_MAT = "card-art-matte";
+
+// src/core/shapeFx.ts
+var SHAPE_FX_RANGE = {
+  dist: [0, 20],
+  angle: [-180, 180],
+  blur: [0, 15],
+  alpha: [0, 100]
+};
+var OUTLINE_WIDTH_RANGE = [0.25, 10];
+var PATTERN_SIZE_RANGE = [2, 40];
+var PATTERN_ANGLE_RANGE = [-90, 90];
 
 // src/core/templates/shared.ts
 var P = (x, y) => ({ x, y });
@@ -55858,12 +56126,23 @@ function dustFlap(a, b, out, depth, lock) {
 
 // src/core/templates/tuckEnd.ts
 function generateTuckEndBox(box, mat) {
-  return buildTuckBox(box, mat, false);
+  return buildTuckBox(box, mat, "straight");
 }
 function generateReverseTuckBox(box, mat) {
-  return buildTuckBox(box, mat, true);
+  return buildTuckBox(box, mat, "reverse");
 }
-function buildTuckBox(box, mat, reverse) {
+function generateWindowTuckBox(box, mat) {
+  return buildTuckBox(box, mat, "window");
+}
+function windowRect(Wp, Hp) {
+  const mx = Math.max(6, 0.13 * Wp);
+  const my = Math.max(8, 0.11 * Hp);
+  const r = Math.min(5, (Wp - 2 * mx) / 4, (Hp - 2 * my) / 4);
+  return { mx, my, r };
+}
+function buildTuckBox(box, mat, layout) {
+  const reverse = layout !== "straight";
+  const windowed = layout === "window";
   const { W, D, H } = box;
   const t = mat.thickness;
   const Wp = W + 2 * t;
@@ -55871,7 +56150,7 @@ function buildTuckBox(box, mat, reverse) {
   const Hp = H + 2 * t;
   const glueW = Math.max(12, 10 + 2 * t);
   const taper = 4;
-  const cover = Math.max(6, Dp - t);
+  const cover = Dp;
   const tongue = tongueDepth(Dp);
   const dustIn = Math.max(1.5, 2 * t + 0.5);
   const tuckIn = Math.max(1, t + 0.5);
@@ -55894,10 +56173,11 @@ function buildTuckBox(box, mat, reverse) {
   const front = col["front"];
   const sideL = col["side-left"];
   const sideR = col["side-right"];
-  const topHost = back;
+  const topHost = windowed ? front : back;
+  const topHostId = windowed ? "front" : "back";
   const botHost = reverse ? front : back;
   const botHostId = reverse ? "front" : "back";
-  const lockTop = { "side-left": "b", "side-right": "a" };
+  const lockTop = windowed ? { "side-left": "a", "side-right": "b" } : { "side-left": "b", "side-right": "a" };
   const lockBot = reverse ? { "side-left": "a", "side-right": "b" } : { "side-left": "b", "side-right": "a" };
   const holeLen = Math.min(90, (Wp - 2 * tuckIn) * 0.6);
   const holeThick = Math.min(22, cover * 0.45);
@@ -55906,23 +56186,70 @@ function buildTuckBox(box, mat, reverse) {
   const holeCy = top - cover / 2;
   const tiTop = top - cover;
   const tiBot = bot + cover;
+  const yT = (id) => id === topHostId ? top : top + t;
+  const yB = (id) => id === botHostId ? bot : bot - t;
+  const gT = top + t;
+  const gB = bot - t;
+  const win = windowed ? windowRect(front.x1 - front.x0, bot - top) : null;
+  const winBox = win ? { x0: front.x0 + win.mx, y0: top + win.my, x1: front.x1 - win.mx, y1: bot - win.my, r: win.r } : null;
   const rect2 = (xa, ya, xb, yb) => [P(xa, ya), P(xb, ya), P(xb, yb), P(xa, yb)];
   const up = P(0, -1);
   const down = P(0, 1);
   const dust = (c, y, dir, lock) => dustFlap(P(c.x0 + dustIn, y), P(c.x1 - dustIn, y), dir === -1 ? up : down, dustH, lock);
   const tongueOf = (c, y, dir) => tongueFlap(P(c.x0 + tuckIn + TONGUE_IN, y), P(c.x1 - tuckIn - TONGUE_IN, y), dir === -1 ? up : down, tongue);
-  const dTL = dust(sideL, top, -1, lockTop["side-left"]);
-  const dTR = dust(sideR, top, -1, lockTop["side-right"]);
-  const dBL = dust(sideL, bot, 1, lockBot["side-left"]);
-  const dBR = dust(sideR, bot, 1, lockBot["side-right"]);
+  const dTL = dust(sideL, gT, -1, lockTop["side-left"]);
+  const dTR = dust(sideR, gT, -1, lockTop["side-right"]);
+  const dBL = dust(sideL, gB, 1, lockBot["side-left"]);
+  const dBR = dust(sideR, gB, 1, lockBot["side-right"]);
   const tgTop = tongueOf(topHost, tiTop, -1);
   const tgBot = tongueOf(botHost, tiBot, 1);
-  const body = reverse ? [
-    { id: "front", parentId: null, outline: rect2(front.x0, top, front.x1, bot), stage: 0 },
+  const frontHoles = winBox ? [roundedRectPts(winBox.x0, winBox.y0, winBox.x1, winBox.y1, winBox.r)] : void 0;
+  const body = windowed ? [
+    { id: "back", parentId: null, outline: rect2(back.x0, yT("back"), back.x1, yB("back")), stage: 0 },
+    {
+      id: "glue",
+      parentId: "back",
+      outline: [P(x1, gT), P(0, gT + taper), P(0, gB - taper), P(x1, gB)],
+      hingeA: P(x1, top),
+      hingeB: P(x1, bot),
+      foldAngle: -90,
+      stage: 0,
+      zOffset: layer
+    },
+    {
+      id: "side-left",
+      parentId: "back",
+      outline: rect2(sideL.x0, yT("side-left"), sideL.x1, yB("side-left")),
+      hingeA: P(back.x1, top),
+      hingeB: P(back.x1, bot),
+      foldAngle: 90,
+      stage: 0
+    },
+    {
+      id: "front",
+      parentId: "side-left",
+      outline: rect2(front.x0, yT("front"), front.x1, yB("front")),
+      holes: frontHoles,
+      hingeA: P(sideL.x1, top),
+      hingeB: P(sideL.x1, bot),
+      foldAngle: 90,
+      stage: 0
+    },
+    {
+      id: "side-right",
+      parentId: "front",
+      outline: rect2(sideR.x0, yT("side-right"), sideR.x1, yB("side-right")),
+      hingeA: P(front.x1, top),
+      hingeB: P(front.x1, bot),
+      foldAngle: 90,
+      stage: 0
+    }
+  ] : reverse ? [
+    { id: "front", parentId: null, outline: rect2(front.x0, yT("front"), front.x1, yB("front")), stage: 0 },
     {
       id: "side-left",
       parentId: "front",
-      outline: rect2(sideL.x0, top, sideL.x1, bot),
+      outline: rect2(sideL.x0, yT("side-left"), sideL.x1, yB("side-left")),
       hingeA: P(front.x0, top),
       hingeB: P(front.x0, bot),
       foldAngle: -90,
@@ -55931,7 +56258,7 @@ function buildTuckBox(box, mat, reverse) {
     {
       id: "back",
       parentId: "side-left",
-      outline: rect2(back.x0, top, back.x1, bot),
+      outline: rect2(back.x0, yT("back"), back.x1, yB("back")),
       hingeA: P(sideL.x0, top),
       hingeB: P(sideL.x0, bot),
       foldAngle: -90,
@@ -55940,7 +56267,7 @@ function buildTuckBox(box, mat, reverse) {
     {
       id: "glue",
       parentId: "back",
-      outline: [P(x1, top), P(0, top + taper), P(0, bot - taper), P(x1, bot)],
+      outline: [P(x1, gT), P(0, gT + taper), P(0, gB - taper), P(x1, gB)],
       hingeA: P(x1, top),
       hingeB: P(x1, bot),
       foldAngle: -90,
@@ -55950,18 +56277,18 @@ function buildTuckBox(box, mat, reverse) {
     {
       id: "side-right",
       parentId: "front",
-      outline: rect2(sideR.x0, top, sideR.x1, bot),
+      outline: rect2(sideR.x0, yT("side-right"), sideR.x1, yB("side-right")),
       hingeA: P(front.x1, top),
       hingeB: P(front.x1, bot),
       foldAngle: 90,
       stage: 0
     }
   ] : [
-    { id: "front", parentId: null, outline: rect2(front.x0, top, front.x1, bot), stage: 0 },
+    { id: "front", parentId: null, outline: rect2(front.x0, yT("front"), front.x1, yB("front")), stage: 0 },
     {
       id: "side-left",
       parentId: "front",
-      outline: rect2(sideL.x0, top, sideL.x1, bot),
+      outline: rect2(sideL.x0, yT("side-left"), sideL.x1, yB("side-left")),
       hingeA: P(front.x0, top),
       hingeB: P(front.x0, bot),
       foldAngle: -90,
@@ -55970,7 +56297,7 @@ function buildTuckBox(box, mat, reverse) {
     {
       id: "glue",
       parentId: "side-left",
-      outline: [P(x1, top), P(0, top + taper), P(0, bot - taper), P(x1, bot)],
+      outline: [P(x1, gT), P(0, gT + taper), P(0, gB - taper), P(x1, gB)],
       hingeA: P(x1, top),
       hingeB: P(x1, bot),
       foldAngle: -90,
@@ -55980,7 +56307,7 @@ function buildTuckBox(box, mat, reverse) {
     {
       id: "side-right",
       parentId: "front",
-      outline: rect2(sideR.x0, top, sideR.x1, bot),
+      outline: rect2(sideR.x0, yT("side-right"), sideR.x1, yB("side-right")),
       hingeA: P(front.x1, top),
       hingeB: P(front.x1, bot),
       foldAngle: 90,
@@ -55989,7 +56316,7 @@ function buildTuckBox(box, mat, reverse) {
     {
       id: "back",
       parentId: "side-right",
-      outline: rect2(back.x0, top, back.x1, bot),
+      outline: rect2(back.x0, yT("back"), back.x1, yB("back")),
       hingeA: P(sideR.x1, top),
       hingeB: P(sideR.x1, bot),
       foldAngle: 90,
@@ -56002,8 +56329,8 @@ function buildTuckBox(box, mat, reverse) {
       id: "dust-tl",
       parentId: "side-left",
       outline: dTL.pts,
-      hingeA: P(sideL.x0, top),
-      hingeB: P(sideL.x1, top),
+      hingeA: P(sideL.x0, gT),
+      hingeB: P(sideL.x1, gT),
       foldAngle: 90,
       stage: 1,
       zOffset: layer
@@ -56012,8 +56339,8 @@ function buildTuckBox(box, mat, reverse) {
       id: "dust-tr",
       parentId: "side-right",
       outline: dTR.pts,
-      hingeA: P(sideR.x0, top),
-      hingeB: P(sideR.x1, top),
+      hingeA: P(sideR.x0, gT),
+      hingeB: P(sideR.x1, gT),
       foldAngle: 90,
       stage: 1,
       zOffset: layer
@@ -56022,8 +56349,8 @@ function buildTuckBox(box, mat, reverse) {
       id: "dust-bl",
       parentId: "side-left",
       outline: dBL.pts,
-      hingeA: P(sideL.x0, bot),
-      hingeB: P(sideL.x1, bot),
+      hingeA: P(sideL.x0, gB),
+      hingeB: P(sideL.x1, gB),
       foldAngle: -90,
       stage: 1,
       zOffset: layer
@@ -56032,16 +56359,16 @@ function buildTuckBox(box, mat, reverse) {
       id: "dust-br",
       parentId: "side-right",
       outline: dBR.pts,
-      hingeA: P(sideR.x0, bot),
-      hingeB: P(sideR.x1, bot),
+      hingeA: P(sideR.x0, gB),
+      hingeB: P(sideR.x1, gB),
       foldAngle: -90,
       stage: 1,
       zOffset: layer
     },
     {
       id: "tuck-top",
-      parentId: "back",
-      outline: rect2(topHost.x0 + tuckIn, tiTop, topHost.x1 - tuckIn, top),
+      parentId: topHostId,
+      outline: rect2(topHost.x0, tiTop, topHost.x1, top),
       holes: hasHandle ? [obroundPts(holeCx, holeCy, holeLen, holeThick)] : void 0,
       hingeA: P(topHost.x0, top),
       hingeB: P(topHost.x1, top),
@@ -56062,7 +56389,7 @@ function buildTuckBox(box, mat, reverse) {
     {
       id: "tuck-bot",
       parentId: botHostId,
-      outline: rect2(botHost.x0 + tuckIn, bot, botHost.x1 - tuckIn, tiBot),
+      outline: rect2(botHost.x0, bot, botHost.x1, tiBot),
       hingeA: P(botHost.x0, bot),
       hingeB: P(botHost.x1, bot),
       foldAngle: -90,
@@ -56089,10 +56416,11 @@ function buildTuckBox(box, mat, reverse) {
     const r = c.x1 - tuckIn;
     const tl = l + TONGUE_IN;
     const slit = tuckSlit(r - l);
+    const yEnd = c.x1 === x5 ? y : y + dir * t;
     return [
-      cut(`M ${c.x0} ${y} L ${l} ${y} L ${l} ${yi} L ${l + slit} ${yi}`),
+      cut(`M ${c.x0} ${y + dir * t} L ${c.x0} ${yi} L ${l + slit} ${yi}`),
       cut(`M ${tl} ${yi} ${tg.d}`),
-      cut(`M ${r - slit} ${yi} L ${r} ${yi} L ${r} ${y} L ${c.x1} ${y}`)
+      cut(`M ${r - slit} ${yi} L ${c.x1} ${yi} L ${c.x1} ${yEnd}`)
     ];
   };
   const tongueCrease = (c, yi) => {
@@ -56101,35 +56429,38 @@ function buildTuckBox(box, mat, reverse) {
     const slit = tuckSlit(r - l);
     return crease(`M ${l + slit} ${yi} L ${r - slit} ${yi}`);
   };
-  const plainTop = [front];
+  const plainTop = windowed ? [back] : [front];
   const plainBot = reverse ? [back] : [front];
+  const lastId = seq[seq.length - 1][0];
   const segments = [
-    cut(`M ${x1} ${top} L 0 ${top + taper} L 0 ${bot - taper} L ${x1} ${bot}`),
-    ...plainTop.map((c) => cut(`M ${c.x0} ${top} L ${c.x1} ${top}`)),
-    ...plainBot.map((c) => cut(`M ${c.x0} ${bot} L ${c.x1} ${bot}`)),
-    cut(`M ${x5} ${top} L ${x5} ${bot}`),
-    cut(dustCut(sideL, top, dTL)),
-    cut(dustCut(sideR, top, dTR)),
-    cut(dustCut(sideL, bot, dBL)),
-    cut(dustCut(sideR, bot, dBR)),
+    cut(`M ${x1} ${gT} L 0 ${gT + taper} L 0 ${gB - taper} L ${x1} ${gB}`),
+    ...plainTop.map((c) => cut(`M ${c.x0} ${gT} L ${c.x1} ${gT}`)),
+    ...plainBot.map((c) => cut(`M ${c.x0} ${gB} L ${c.x1} ${gB}`)),
+    cut(`M ${x5} ${yT(lastId)} L ${x5} ${yB(lastId)}`),
+    cut(dustCut(sideL, gT, dTL)),
+    cut(dustCut(sideR, gT, dTR)),
+    cut(dustCut(sideL, gB, dBL)),
+    cut(dustCut(sideR, gB, dBR)),
     ...lidCuts(topHost, top, 1, tgTop),
     ...lidCuts(botHost, bot, -1, tgBot),
     // รอยพับแนวตั้งระหว่างผนัง (ปีกกาว + 3 รอยระหว่าง 4 ผนัง)
-    ...[x1, ...seq.slice(0, 3).map(([id]) => col[id].x1)].map((xc) => crease(`M ${xc} ${top} L ${xc} ${bot}`)),
-    crease(`M ${sideL.x0 + dustIn} ${top} L ${sideL.x1 - dustIn} ${top}`),
-    crease(`M ${sideR.x0 + dustIn} ${top} L ${sideR.x1 - dustIn} ${top}`),
-    crease(`M ${topHost.x0 + tuckIn} ${top} L ${topHost.x1 - tuckIn} ${top}`),
-    crease(`M ${sideL.x0 + dustIn} ${bot} L ${sideL.x1 - dustIn} ${bot}`),
-    crease(`M ${sideR.x0 + dustIn} ${bot} L ${sideR.x1 - dustIn} ${bot}`),
-    crease(`M ${botHost.x0 + tuckIn} ${bot} L ${botHost.x1 - tuckIn} ${bot}`),
+    // (ช่วงที่ทั้งสองข้างมีเนื้อ: ปลายบน/ล่างมีผนังเตี้ยอย่างน้อยหนึ่งข้างเสมอ)
+    ...[x1, ...seq.slice(0, 3).map(([id]) => col[id].x1)].map((xc) => crease(`M ${xc} ${gT} L ${xc} ${gB}`)),
+    crease(`M ${sideL.x0 + dustIn} ${gT} L ${sideL.x1 - dustIn} ${gT}`),
+    crease(`M ${sideR.x0 + dustIn} ${gT} L ${sideR.x1 - dustIn} ${gT}`),
+    crease(`M ${topHost.x0} ${top} L ${topHost.x1} ${top}`),
+    crease(`M ${sideL.x0 + dustIn} ${gB} L ${sideL.x1 - dustIn} ${gB}`),
+    crease(`M ${sideR.x0 + dustIn} ${gB} L ${sideR.x1 - dustIn} ${gB}`),
+    crease(`M ${botHost.x0} ${bot} L ${botHost.x1} ${bot}`),
     tongueCrease(topHost, tiTop),
     tongueCrease(botHost, tiBot)
   ];
   if (hasHandle) segments.push(cut(obroundPath(holeCx, holeCy, holeLen, holeThick)));
+  if (winBox) segments.push(cut(roundedRectPath(winBox.x0, winBox.y0, winBox.x1, winBox.y1, winBox.r)));
   const wCol = plainBot[0];
   const dims = [
     { a: P(wCol.x0, bot + 12), b: P(wCol.x1, bot + 12), label: `W ${fmt(Wp)}` },
-    { a: P(sideL.x0, top - dustH - 8), b: P(sideL.x1, top - dustH - 8), label: `D ${fmt(Dp)}` },
+    { a: P(sideL.x0, gT - dustH - 8), b: P(sideL.x1, gT - dustH - 8), label: `D ${fmt(Dp)}` },
     { a: P(-8, top), b: P(-8, bot), label: `H ${fmt(Hp)}` },
     { a: P(0, -10), b: P(x5, -10), label: fmt(width) },
     { a: P(x5 + 10, 0), b: P(x5 + 10, height), label: fmt(height) }
@@ -56149,8 +56480,9 @@ function generateMailerBox(box, mat) {
   const dustIn = Math.max(1.5, 2 * t + 0.5);
   const lipH = Math.max(10, Math.min(0.7 * Hp, 0.8 * Dp));
   const lipS = Math.max(8, Math.min(0.7 * Hp, Hp - t - 1));
+  const Hs = Hp - t;
   const sideIn = layer;
-  const lipIns = Math.max(2, 2 * t + 1);
+  const lipIns = Math.max(2, 3 * t + 1);
   const lipSlant = Math.min(6, lipS * 0.4);
   const dustW = Math.max(8, Math.min(0.75 * Hp, Wp / 2 - 4) - t);
   const dustSlant = Math.min(5, dustW * 0.45);
@@ -56158,24 +56490,22 @@ function generateMailerBox(box, mat) {
   const margin = Math.max(Hp, lipS);
   const cx0 = margin;
   const cx1 = cx0 + Wp;
-  const lx0 = cx0 + sideIn;
-  const lx1 = cx1 - sideIn;
   const y1 = lipH;
   const y2 = y1 + Dp;
   const y3 = y2 + Hp;
   const y4 = y3 + Dp;
-  const y5 = y4 + Hp;
+  const y5 = y4 + Hs;
   const width = Wp + 2 * margin;
   const height = y5;
   const holeLen = Math.min(90, Dp * 0.6);
   const holeThick = Math.min(22, Hp * 0.35);
   const hasHandle = !!box.handle && holeLen >= 40 && holeThick >= 10;
   const holeCy = (y3 + y4) / 2;
-  const holeOff = Math.min(Math.max(14, 0.3 * Hp), Hp / 2);
-  const holeLx = cx0 - Hp + holeOff;
-  const holeRx = cx1 + Hp - holeOff;
-  const flapLx = lx0 - holeOff;
-  const flapRx = lx1 + holeOff;
+  const holeOff = Math.min(Math.max(14, 0.3 * Hs), Hs / 2);
+  const holeLx = cx0 - Hs + holeOff;
+  const holeRx = cx1 + Hs - holeOff;
+  const flapLx = cx0 - holeOff - t;
+  const flapRx = cx1 + holeOff + t;
   const flapCy = (y1 + y2) / 2;
   const lipOutline = [
     P(cx0 + tuckIn, y1),
@@ -56214,7 +56544,7 @@ function generateMailerBox(box, mat) {
     {
       id: "side-left",
       parentId: "base",
-      outline: rect(cx0 - Hp, y3, cx0, y4),
+      outline: rect(cx0 - Hs, y3, cx0, y4),
       holes: hasHandle ? [obroundPts(holeLx, holeCy, holeLen, holeThick, true)] : void 0,
       hingeA: P(cx0, y3),
       hingeB: P(cx0, y4),
@@ -56224,7 +56554,7 @@ function generateMailerBox(box, mat) {
     {
       id: "side-right",
       parentId: "base",
-      outline: rect(cx1, y3, cx1 + Hp, y4),
+      outline: rect(cx1, y3, cx1 + Hs, y4),
       holes: hasHandle ? [obroundPts(holeRx, holeCy, holeLen, holeThick, true)] : void 0,
       hingeA: P(cx1, y3),
       hingeB: P(cx1, y4),
@@ -56234,8 +56564,8 @@ function generateMailerBox(box, mat) {
     {
       id: "dust-lb",
       parentId: "side-left",
-      outline: dust(cx0 - Hp, cx0, y3, -1),
-      hingeA: P(cx0 - Hp, y3),
+      outline: dust(cx0 - Hs, cx0, y3, -1),
+      hingeA: P(cx0 - Hs, y3),
       hingeB: P(cx0, y3),
       foldAngle: 90,
       stage: 1,
@@ -56244,8 +56574,8 @@ function generateMailerBox(box, mat) {
     {
       id: "dust-lf",
       parentId: "side-left",
-      outline: dust(cx0 - Hp, cx0, y4, 1),
-      hingeA: P(cx0 - Hp, y4),
+      outline: dust(cx0 - Hs, cx0, y4, 1),
+      hingeA: P(cx0 - Hs, y4),
       hingeB: P(cx0, y4),
       foldAngle: -90,
       stage: 1,
@@ -56254,9 +56584,9 @@ function generateMailerBox(box, mat) {
     {
       id: "dust-rb",
       parentId: "side-right",
-      outline: dust(cx1, cx1 + Hp, y3, -1),
+      outline: dust(cx1, cx1 + Hs, y3, -1),
       hingeA: P(cx1, y3),
-      hingeB: P(cx1 + Hp, y3),
+      hingeB: P(cx1 + Hs, y3),
       foldAngle: 90,
       stage: 1,
       zOffset: layer
@@ -56264,9 +56594,9 @@ function generateMailerBox(box, mat) {
     {
       id: "dust-rf",
       parentId: "side-right",
-      outline: dust(cx1, cx1 + Hp, y4, 1),
+      outline: dust(cx1, cx1 + Hs, y4, 1),
       hingeA: P(cx1, y4),
-      hingeB: P(cx1 + Hp, y4),
+      hingeB: P(cx1 + Hs, y4),
       foldAngle: -90,
       stage: 1,
       zOffset: layer
@@ -56274,9 +56604,9 @@ function generateMailerBox(box, mat) {
     {
       id: "lid",
       parentId: "back",
-      outline: rect(lx0, y1, lx1, y2),
-      hingeA: P(lx0, y2),
-      hingeB: P(lx1, y2),
+      outline: rect(cx0, y1, cx1, y2),
+      hingeA: P(cx0, y2),
+      hingeB: P(cx1, y2),
       foldAngle: 90,
       stage: 3,
       within: LID_LAG
@@ -56289,40 +56619,42 @@ function generateMailerBox(box, mat) {
       hingeB: P(cx1 - tuckIn, y1),
       foldAngle: 90,
       stage: 3,
-      zOffset: layer,
+      zOffset: 2 * layer,
       tuck: true
     },
     {
       id: "lip-left",
       parentId: "lid",
       outline: [
-        P(lx0, y1 + lipIns),
-        P(lx0 - lipS, y1 + lipIns + lipSlant),
-        P(lx0 - lipS, y2 - lipIns - lipSlant),
-        P(lx0, y2 - lipIns)
+        P(cx0, y1 + lipIns),
+        P(cx0 - lipS, y1 + lipIns + lipSlant),
+        P(cx0 - lipS, y2 - lipIns - lipSlant),
+        P(cx0, y2 - lipIns)
       ],
       holes: hasHandle ? [obroundPts(flapLx, flapCy, holeLen, holeThick, true)] : void 0,
-      hingeA: P(lx0, y1),
-      hingeB: P(lx0, y2),
+      hingeA: P(cx0, y1),
+      hingeB: P(cx0, y2),
       foldAngle: -90,
       stage: 3,
-      within: EARLY
+      within: EARLY,
+      zOffset: sideIn
     },
     {
       id: "lip-right",
       parentId: "lid",
       outline: [
-        P(lx1, y1 + lipIns),
-        P(lx1 + lipS, y1 + lipIns + lipSlant),
-        P(lx1 + lipS, y2 - lipIns - lipSlant),
-        P(lx1, y2 - lipIns)
+        P(cx1, y1 + lipIns),
+        P(cx1 + lipS, y1 + lipIns + lipSlant),
+        P(cx1 + lipS, y2 - lipIns - lipSlant),
+        P(cx1, y2 - lipIns)
       ],
       holes: hasHandle ? [obroundPts(flapRx, flapCy, holeLen, holeThick, true)] : void 0,
-      hingeA: P(lx1, y1),
-      hingeB: P(lx1, y2),
+      hingeA: P(cx1, y1),
+      hingeB: P(cx1, y2),
       foldAngle: 90,
       stage: 3,
-      within: EARLY
+      within: EARLY,
+      zOffset: sideIn
     }
   ];
   const cut = (d) => ({ kind: "cut", d });
@@ -56332,37 +56664,37 @@ function generateMailerBox(box, mat) {
     cut(
       `M ${cx0 + tuckIn} ${y1} L ${cx0 + tuckIn} ${r} Q ${cx0 + tuckIn} 0 ${cx0 + tuckIn + r} 0 L ${cx1 - tuckIn - r} 0 Q ${cx1 - tuckIn} 0 ${cx1 - tuckIn} ${r} L ${cx1 - tuckIn} ${y1}`
     ),
-    cut(`M ${lx0} ${y1} L ${cx0 + tuckIn} ${y1}`),
-    cut(`M ${cx1 - tuckIn} ${y1} L ${lx1} ${y1}`),
+    cut(`M ${cx0} ${y1} L ${cx0 + tuckIn} ${y1}`),
+    cut(`M ${cx1 - tuckIn} ${y1} L ${cx1} ${y1}`),
     cut(
-      `M ${lx0} ${y1} L ${lx0} ${y1 + lipIns} L ${lx0 - lipS} ${y1 + lipIns + lipSlant} L ${lx0 - lipS} ${y2 - lipIns - lipSlant} L ${lx0} ${y2 - lipIns} L ${lx0} ${y2} L ${cx0} ${y2}`
+      `M ${cx0} ${y1} L ${cx0} ${y1 + lipIns} L ${cx0 - lipS} ${y1 + lipIns + lipSlant} L ${cx0 - lipS} ${y2 - lipIns - lipSlant} L ${cx0} ${y2 - lipIns} L ${cx0} ${y2}`
     ),
     cut(
-      `M ${lx1} ${y1} L ${lx1} ${y1 + lipIns} L ${lx1 + lipS} ${y1 + lipIns + lipSlant} L ${lx1 + lipS} ${y2 - lipIns - lipSlant} L ${lx1} ${y2 - lipIns} L ${lx1} ${y2} L ${cx1} ${y2}`
+      `M ${cx1} ${y1} L ${cx1} ${y1 + lipIns} L ${cx1 + lipS} ${y1 + lipIns + lipSlant} L ${cx1 + lipS} ${y2 - lipIns - lipSlant} L ${cx1} ${y2 - lipIns} L ${cx1} ${y2}`
     ),
     cut(`M ${cx0} ${y2} L ${cx0} ${y3}`),
     cut(`M ${cx1} ${y2} L ${cx1} ${y3}`),
-    cut(dustCut(cx0 - Hp, cx0, y3, -1)),
-    cut(dustCut(cx0 - Hp, cx0, y4, 1)),
-    cut(dustCut(cx1, cx1 + Hp, y3, -1)),
-    cut(dustCut(cx1, cx1 + Hp, y4, 1)),
-    cut(`M ${cx0 - Hp} ${y3} L ${cx0 - Hp} ${y4}`),
-    cut(`M ${cx1 + Hp} ${y3} L ${cx1 + Hp} ${y4}`),
+    cut(dustCut(cx0 - Hs, cx0, y3, -1)),
+    cut(dustCut(cx0 - Hs, cx0, y4, 1)),
+    cut(dustCut(cx1, cx1 + Hs, y3, -1)),
+    cut(dustCut(cx1, cx1 + Hs, y4, 1)),
+    cut(`M ${cx0 - Hs} ${y3} L ${cx0 - Hs} ${y4}`),
+    cut(`M ${cx1 + Hs} ${y3} L ${cx1 + Hs} ${y4}`),
     cut(`M ${cx0} ${y4} L ${cx0} ${y5}`),
     cut(`M ${cx1} ${y4} L ${cx1} ${y5}`),
     cut(`M ${cx0} ${y5} L ${cx1} ${y5}`),
     crease(`M ${cx0 + tuckIn} ${y1} L ${cx1 - tuckIn} ${y1}`),
-    crease(`M ${lx0} ${y1 + lipIns} L ${lx0} ${y2 - lipIns}`),
-    crease(`M ${lx1} ${y1 + lipIns} L ${lx1} ${y2 - lipIns}`),
-    crease(`M ${lx0} ${y2} L ${lx1} ${y2}`),
+    crease(`M ${cx0} ${y1 + lipIns} L ${cx0} ${y2 - lipIns}`),
+    crease(`M ${cx1} ${y1 + lipIns} L ${cx1} ${y2 - lipIns}`),
+    crease(`M ${cx0} ${y2} L ${cx1} ${y2}`),
     crease(`M ${cx0} ${y3} L ${cx1} ${y3}`),
     crease(`M ${cx0} ${y4} L ${cx1} ${y4}`),
     crease(`M ${cx0} ${y3} L ${cx0} ${y4}`),
     crease(`M ${cx1} ${y3} L ${cx1} ${y4}`),
-    crease(`M ${cx0 - Hp + dustIn} ${y3} L ${cx0 - dustIn} ${y3}`),
-    crease(`M ${cx0 - Hp + dustIn} ${y4} L ${cx0 - dustIn} ${y4}`),
-    crease(`M ${cx1 + dustIn} ${y3} L ${cx1 + Hp - dustIn} ${y3}`),
-    crease(`M ${cx1 + dustIn} ${y4} L ${cx1 + Hp - dustIn} ${y4}`)
+    crease(`M ${cx0 - Hs + dustIn} ${y3} L ${cx0 - dustIn} ${y3}`),
+    crease(`M ${cx0 - Hs + dustIn} ${y4} L ${cx0 - dustIn} ${y4}`),
+    crease(`M ${cx1 + dustIn} ${y3} L ${cx1 + Hs - dustIn} ${y3}`),
+    crease(`M ${cx1 + dustIn} ${y4} L ${cx1 + Hs - dustIn} ${y4}`)
   ];
   if (hasHandle) {
     segments.push(cut(obroundPath(holeLx, holeCy, holeLen, holeThick, true)));
@@ -56372,8 +56704,8 @@ function generateMailerBox(box, mat) {
   }
   const dims = [
     { a: P(cx0, y5 + 12), b: P(cx1, y5 + 12), label: `W ${fmt(Wp)}` },
-    { a: P(cx1 + Hp + 8, y3), b: P(cx1 + Hp + 8, y4), label: `D ${fmt(Dp)}` },
-    { a: P(cx0 - Hp - 8, y4), b: P(cx0 - Hp - 8, y5), label: `H ${fmt(Hp)}` },
+    { a: P(cx1 + Hs + 8, y3), b: P(cx1 + Hs + 8, y4), label: `D ${fmt(Dp)}` },
+    { a: P(cx0 - Hs - 8, y4), b: P(cx0 - Hs - 8, y5), label: `H ${fmt(Hs)}` },
     { a: P(0, -10), b: P(width, -10), label: fmt(width) },
     { a: P(width + 10, 0), b: P(width + 10, height), label: fmt(height) }
   ];
@@ -56463,7 +56795,9 @@ function rollEndLayout(box, mat, opts = {}) {
   const layer = t + 0.05;
   const sp = 3 * t + 0.2;
   const tabL = Math.max(4, Math.min(7, 0.3 * (Hp - t)));
-  const rollW = Math.max(6, Hp - tabL);
+  const Hf = lid ? Hp - t : Hp;
+  const Hs = Hf;
+  const rollW = Math.max(6, Hs - tabL);
   const rollIns = Math.max(1.5, 2 * t);
   const tabW = Math.max(12, Math.min(26, 0.2 * Dp));
   const slotL = tabW + 1.5;
@@ -56472,7 +56806,6 @@ function rollEndLayout(box, mat, opts = {}) {
   const earW = Math.max(8, Math.min(1.3 * Hp, 0.4 * Dp));
   const earIns = Math.max(1.5, t + 0.5);
   const topIns = Math.max(1.5, 2 * t);
-  const Hf = lid ? Hp - t : Hp;
   const lx0Off = sp;
   const flapH = Math.max(8, Hp - 2 * t);
   const flapIn = longFlap ? t + 0.5 : 1;
@@ -56481,9 +56814,9 @@ function rollEndLayout(box, mat, opts = {}) {
   const xr0 = tabL;
   const xr1 = xr0 + rollW;
   const xs1 = xr1 + sp;
-  const cx0 = xs1 + Hp;
+  const cx0 = xs1 + Hs;
   const cx1 = cx0 + Wp;
-  const xs2 = cx1 + Hp;
+  const xs2 = cx1 + Hs;
   const xr2 = xs2 + sp;
   const xr3 = xr2 + rollW;
   const width = xr3 + tabL;
@@ -56568,10 +56901,12 @@ function rollEndLayout(box, mat, opts = {}) {
     ...arcPts(lb - r, r, r, Math.PI * 1.5, Math.PI * 2),
     P(lb, y1)
   ];
-  const ex0 = lx0 - flapH;
-  const ex1 = lx1 + flapH;
+  const ex0 = cx0 - flapH;
+  const ex1 = cx1 + flapH;
   const er = Math.min(lipH * 0.6, flapH * 0.9);
-  const earOutline = (left) => left ? [P(lx0, y1), P(lx0, 0), P(ex0 + er, 0), ...arcPts(ex0 + er, er, er, Math.PI * 1.5, Math.PI, 4), P(ex0, er), P(ex0, y1)] : [P(lx1, y1), P(ex1, y1), P(ex1, er), ...arcPts(ex1 - er, er, er, 0, -Math.PI / 2, 4), P(ex1 - er, 0), P(lx1, 0)];
+  const earGap = layer;
+  const ey = y1 - earGap;
+  const earOutline = (left) => left ? [P(lx0, ey), P(lx0, 0), P(ex0 + er, 0), ...arcPts(ex0 + er, er, er, Math.PI * 1.5, Math.PI, 4), P(ex0, er), P(ex0, ey)] : [P(lx1, ey), P(ex1, ey), P(ex1, er), ...arcPts(ex1 - er, er, er, 0, -Math.PI / 2, 4), P(ex1 - er, 0), P(lx1, 0)];
   const slotCs = [
     [cx0 + slotOff, yc1],
     [cx0 + slotOff, yc2],
@@ -56699,9 +57034,9 @@ function rollEndLayout(box, mat, opts = {}) {
     {
       id: "lid",
       parentId: "back",
-      outline: rect(lx0, y1, lx1, y2),
-      hingeA: P(lx0, y2),
-      hingeB: P(lx1, y2),
+      outline: rect(cx0, y1, cx1, y2),
+      hingeA: P(cx0, y2),
+      hingeB: P(cx1, y2),
       foldAngle: 90,
       stage: lidStage,
       ...over ? { within: LID_LAG } : {}
@@ -56709,21 +57044,23 @@ function rollEndLayout(box, mat, opts = {}) {
     {
       id: "lid-flap-left",
       parentId: "lid",
-      outline: flapPts(lx0, -1),
-      hingeA: P(lx0, y1 + flapIn),
-      hingeB: P(lx0, y2 - flapIn),
+      outline: flapPts(cx0, -1),
+      hingeA: P(cx0, y1 + flapIn),
+      hingeB: P(cx0, y2 - flapIn),
       foldAngle: -90,
       stage: flapStage,
+      zOffset: sp + 0.05,
       ...over ? { within: EARLY } : {}
     },
     {
       id: "lid-flap-right",
       parentId: "lid",
-      outline: flapPts(lx1, 1),
-      hingeA: P(lx1, y1 + flapIn),
-      hingeB: P(lx1, y2 - flapIn),
+      outline: flapPts(cx1, 1),
+      hingeA: P(cx1, y1 + flapIn),
+      hingeB: P(cx1, y2 - flapIn),
       foldAngle: 90,
       stage: flapStage,
+      zOffset: sp + 0.05,
       ...over ? { within: EARLY } : {}
     },
     ...over ? [
@@ -56747,24 +57084,24 @@ function rollEndLayout(box, mat, opts = {}) {
         parentId: "lip",
         outline: earOutline(true),
         hingeA: P(lx0, 0),
-        hingeB: P(lx0, y1),
+        hingeB: P(lx0, ey),
         foldAngle: -180,
         stage: lidStage,
         within: EARLY,
         zOffset: -layer,
-        refold: { angle: 90, stage: lidStage + 1, dz: 2 * layer }
+        refold: { angle: 90, stage: lidStage + 1, dz: 3 * layer }
       },
       {
         id: "lip-ear-right",
         parentId: "lip",
         outline: earOutline(false),
         hingeA: P(lx1, 0),
-        hingeB: P(lx1, y1),
+        hingeB: P(lx1, ey),
         foldAngle: 180,
         stage: lidStage,
         within: EARLY,
         zOffset: -layer,
-        refold: { angle: -90, stage: lidStage + 1, dz: 2 * layer }
+        refold: { angle: -90, stage: lidStage + 1, dz: 3 * layer }
       }
     ] : [
       {
@@ -56787,22 +57124,20 @@ function rollEndLayout(box, mat, opts = {}) {
       ...over ? [
         // ลิ้นหน้ากว้าง + หูมุมมน: ขอบนอก แล้วแยกจากปีกข้างฝาตามแนวขอบหน้าฝา
         cut(
-          `M ${ex0} ${y1} L ${ex0} ${er} Q ${ex0} 0 ${ex0 + er} 0 L ${ex1 - er} 0 Q ${ex1} 0 ${ex1} ${er} L ${ex1} ${y1}`
+          `M ${ex0} ${ey} L ${ex0} ${er} Q ${ex0} 0 ${ex0 + er} 0 L ${ex1 - er} 0 Q ${ex1} 0 ${ex1} ${er} L ${ex1} ${ey}`
         ),
-        cut(`M ${ex0} ${y1} L ${lx0} ${y1}`),
-        cut(`M ${lx1} ${y1} L ${ex1} ${y1}`)
+        // ขอบบนหู → ข้างลิ้นช่วงเหนือหู → ขอบหน้าฝานอกช่วงลิ้น
+        cut(`M ${ex0} ${ey} L ${lx0} ${ey} L ${lx0} ${y1} L ${cx0} ${y1}`),
+        cut(`M ${ex1} ${ey} L ${lx1} ${ey} L ${lx1} ${y1} L ${cx1} ${y1}`)
       ] : [
         // ลิ้นหน้าฝา (มุมโค้งใหญ่)
         cut(`M ${la} ${y1} L ${la} ${r} Q ${la} 0 ${la + r} 0 L ${lb - r} 0 Q ${lb} 0 ${lb} ${r} L ${lb} ${y1}`),
-        cut(`M ${lx0} ${y1} L ${la} ${y1}`),
-        cut(`M ${lb} ${y1} L ${lx1} ${y1}`)
+        cut(`M ${cx0} ${y1} L ${la} ${y1}`),
+        cut(`M ${lb} ${y1} L ${cx1} ${y1}`)
       ],
       // ปีกข้างฝา
-      cut(flapCut(lx0, -1)),
-      cut(flapCut(lx1, 1)),
-      // ขอบบนผนังหลังนอกช่วงฝา (ฝาแคบกว่ากล่อง)
-      cut(`M ${cx0} ${y2} L ${lx0} ${y2}`),
-      cut(`M ${lx1} ${y2} L ${cx1} ${y2}`)
+      cut(flapCut(cx0, -1)),
+      cut(flapCut(cx1, 1))
     ] : [cut(`M ${cx0} ${y2} L ${cx1} ${y2}`)],
     // ถาดเปิดบน: ขอบบนผนังหลังตรงเต็มกว้าง
     // หูมุมผนังหลัง + รอยตัดช่วงหด
@@ -56834,16 +57169,16 @@ function rollEndLayout(box, mat, opts = {}) {
       ...over ? [
         crease(`M ${lx0} ${y1} L ${lx1} ${y1}`),
         // ลิ้นหน้า|ฝา
-        crease(`M ${lx0} 0 L ${lx0} ${y1}`),
+        crease(`M ${lx0} 0 L ${lx0} ${ey}`),
         // หูซ้าย
-        crease(`M ${lx1} 0 L ${lx1} ${y1}`)
+        crease(`M ${lx1} 0 L ${lx1} ${ey}`)
         // หูขวา
       ] : [crease(`M ${la} ${y1} L ${lb} ${y1}`)],
       // ลิ้นหน้า|ฝา
-      crease(`M ${lx0} ${y1 + flapIn} L ${lx0} ${y2 - flapIn}`),
+      crease(`M ${cx0} ${y1 + flapIn} L ${cx0} ${y2 - flapIn}`),
       // ปีกข้างฝา
-      crease(`M ${lx1} ${y1 + flapIn} L ${lx1} ${y2 - flapIn}`),
-      crease(`M ${lx0} ${y2} L ${lx1} ${y2}`)
+      crease(`M ${cx1} ${y1 + flapIn} L ${cx1} ${y2 - flapIn}`),
+      crease(`M ${cx0} ${y2} L ${cx1} ${y2}`)
       // ฝา|ผนังหลัง
     ] : [],
     crease(`M ${cx0} ${y3} L ${cx1} ${y3}`),
@@ -57598,6 +57933,50 @@ function generateCard(box) {
   return { width, height: h, segments, panels, dims, captions };
 }
 
+// src/core/templates/printMedia.ts
+var BANNER_PX_PER_MM = 4;
+var bannerPx = (mm) => Math.round(mm * BANNER_PX_PER_MM);
+var bannerMm = (px) => px / BANNER_PX_PER_MM;
+var BANNER_DPI = BANNER_PX_PER_MM * 25.4;
+var PRINT_MEDIA_IDS = ["banner", "poster"];
+var isPrintMedia = (id) => PRINT_MEDIA_IDS.includes(id);
+var BANNER_PRESETS = [
+  { id: "square", nameTh: "\u0E42\u0E1E\u0E2A\u0E15\u0E4C\u0E2A\u0E35\u0E48\u0E40\u0E2B\u0E25\u0E35\u0E48\u0E22\u0E21", nameEn: "Square post", w: 1080, h: 1080 },
+  { id: "portrait", nameTh: "\u0E42\u0E1E\u0E2A\u0E15\u0E4C\u0E41\u0E19\u0E27\u0E15\u0E31\u0E49\u0E07 4:5", nameEn: "Portrait post 4:5", w: 1080, h: 1350 },
+  { id: "story", nameTh: "\u0E2A\u0E15\u0E2D\u0E23\u0E35\u0E48 / Reels / TikTok", nameEn: "Story / Reels / TikTok", w: 1080, h: 1920 },
+  { id: "landscape", nameTh: "\u0E42\u0E1E\u0E2A\u0E15\u0E4C\u0E41\u0E19\u0E27\u0E19\u0E2D\u0E19 / \u0E25\u0E34\u0E07\u0E01\u0E4C", nameEn: "Landscape / link post", w: 1200, h: 630 },
+  { id: "youtube", nameTh: "\u0E20\u0E32\u0E1E\u0E1B\u0E01 YouTube", nameEn: "YouTube thumbnail", w: 1280, h: 720 },
+  { id: "cover", nameTh: "\u0E20\u0E32\u0E1E\u0E1B\u0E01\u0E40\u0E1E\u0E08 / X", nameEn: "Page / X cover", w: 1500, h: 500 }
+];
+var POSTER_PRESETS = [
+  { id: "a4", nameTh: "A4", nameEn: "A4", w: 210, h: 297 },
+  { id: "a3", nameTh: "A3", nameEn: "A3", w: 297, h: 420 },
+  { id: "a2", nameTh: "A2", nameEn: "A2", w: 420, h: 594 },
+  { id: "a1", nameTh: "A1", nameEn: "A1", w: 594, h: 841 }
+];
+var MEDIA_SIZE = {
+  banner: { min: bannerMm(200), max: bannerMm(2560) },
+  poster: { min: 100, max: 900 }
+};
+function sheet(id, w, h, dims) {
+  const panels = [{ id, parentId: null, outline: rect(0, 0, w, h), stage: 0 }];
+  return { width: w, height: h, segments: [{ kind: "cut", d: `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z` }], panels, dims };
+}
+function generateBanner(box) {
+  const { W: w, H: h } = box;
+  return sheet("banner", w, h, [
+    { a: P(0, h + 12), b: P(w, h + 12), label: `W ${bannerPx(w)} px` },
+    { a: P(-10, 0), b: P(-10, h), label: `H ${bannerPx(h)} px` }
+  ]);
+}
+function generatePoster(box) {
+  const { W: w, H: h } = box;
+  return sheet("poster", w, h, [
+    { a: P(0, h + 12), b: P(w, h + 12), label: `W ${fmt(w)}` },
+    { a: P(-10, 0), b: P(-10, h), label: `H ${fmt(h)}` }
+  ]);
+}
+
 // src/core/templates/sticker.ts
 var MIN_CORNER = 1;
 function arcTo(cx, cy, r, a0, a1, seg) {
@@ -58037,99 +58416,8 @@ function generateSlideBox(box, mat) {
 }
 
 // src/core/templates/displayBox.ts
-function generateDisplayBox(box, _mat) {
-  const { W, D, H } = box;
-  const cx0 = H;
-  const cx1 = cx0 + W;
-  const ty0 = 0;
-  const ty1 = ty0 + D;
-  const ky1 = ty1 + H;
-  const by0 = ky1;
-  const by1 = by0 + D;
-  const dy1 = by1 + H;
-  const width = cx1 + H;
-  const height = dy1;
-  const m = Math.max(8, Math.min(W, H) * 0.2);
-  const win = [
-    P(cx0 + m, by1 + m),
-    P(cx1 - m, by1 + m),
-    P(cx1 - m, dy1 - m),
-    P(cx0 + m, dy1 - m)
-  ];
-  const panels = [
-    { id: "base", parentId: null, outline: rect(cx0, by0, cx1, by1), stage: 0 },
-    {
-      id: "back",
-      parentId: "base",
-      outline: rect(cx0, ty1, cx1, by0),
-      hingeA: P(cx0, by0),
-      hingeB: P(cx1, by0),
-      foldAngle: 90,
-      stage: 0
-    },
-    {
-      id: "top",
-      parentId: "back",
-      outline: rect(cx0, ty0, cx1, ty1),
-      hingeA: P(cx0, ty1),
-      hingeB: P(cx1, ty1),
-      foldAngle: 90,
-      stage: 1
-    },
-    {
-      id: "left",
-      parentId: "base",
-      outline: rect(0, by0, cx0, by1),
-      hingeA: P(cx0, by0),
-      hingeB: P(cx0, by1),
-      foldAngle: -90,
-      stage: 0
-    },
-    {
-      id: "right",
-      parentId: "base",
-      outline: rect(cx1, by0, cx1 + H, by1),
-      hingeA: P(cx1, by0),
-      hingeB: P(cx1, by1),
-      foldAngle: 90,
-      stage: 0
-    },
-    {
-      id: "door",
-      parentId: "base",
-      outline: rect(cx0, by1, cx1, dy1),
-      holes: [win],
-      hingeA: P(cx0, by1),
-      hingeB: P(cx1, by1),
-      foldAngle: -90,
-      stage: 1
-    }
-  ];
-  const cut = (d) => ({ kind: "cut", d });
-  const crease = (d) => ({ kind: "crease", d });
-  const segments = [
-    // ขอบนอกไล่รอบ
-    cut(`M ${cx0} ${ty0} L ${cx1} ${ty0} L ${cx1} ${by0} L ${cx1 + H} ${by0} L ${cx1 + H} ${by1} L ${cx1} ${by1} L ${cx1} ${dy1} L ${cx0} ${dy1} L ${cx0} ${by1} L 0 ${by1} L 0 ${by0} L ${cx0} ${by0} Z`),
-    // หน้าต่าง (เจาะ)
-    cut(`M ${cx0 + m} ${by1 + m} L ${cx1 - m} ${by1 + m} L ${cx1 - m} ${dy1 - m} L ${cx0 + m} ${dy1 - m} Z`),
-    // รอยพับ
-    crease(`M ${cx0} ${ty1} L ${cx1} ${ty1}`),
-    // ผนังหลัง|ฝาบน
-    crease(`M ${cx0} ${by0} L ${cx1} ${by0}`),
-    // ฐาน|ผนังหลัง
-    crease(`M ${cx0} ${by1} L ${cx1} ${by1}`),
-    // ฐาน|ฝาหน้า
-    crease(`M ${cx0} ${by0} L ${cx0} ${by1}`),
-    // ฐาน|ผนังซ้าย
-    crease(`M ${cx1} ${by0} L ${cx1} ${by1}`)
-    // ฐาน|ผนังขวา
-  ];
-  const dims = [
-    { a: P(cx0, dy1 + 4), b: P(cx1, dy1 + 4), label: `W ${fmt(W)}` },
-    { a: P(width + 6, by0), b: P(width + 6, by1), label: `D ${fmt(D)}` },
-    { a: P(-6, ty1), b: P(-6, by0), label: `H ${fmt(H)}` }
-  ];
-  return { width, height, segments, panels, dims };
+function generateDisplayBox(box, mat) {
+  return generateWindowTuckBox(box, mat);
 }
 
 // src/core/templates/hangingDoorBox.ts
@@ -58267,19 +58555,23 @@ function generateTaperedLidBox({ W, D, H }, { thickness: t }) {
   const sideAngle = 90 + Math.atan2(taper, height) * 180 / Math.PI;
   const inset = t + 0.6;
   const layer = t + 0.05;
-  const lidDepth = depth - t - 0.55;
+  const lidDepth = depth;
+  const low = (height - t) / height;
+  const sideLen = sideHeight * low;
   const lip = Math.min(15, H / 2);
-  const left = sideHeight;
+  const left = sideLen;
   const right = left + width;
   const topLeft = left + taper;
   const topRight = right - taper;
-  const lidLeft = topLeft + inset;
-  const lidRight = topRight - inset;
+  const lowLeft = left + taper * low;
+  const lowRight = right - taper * low;
+  const tongueLeft = topLeft + inset;
+  const tongueRight = topRight - inset;
   const backTop = lidDepth + lip;
   const backBase = backTop + height;
   const frontBase = backBase + depth;
-  const frontTop = frontBase + height;
-  const sheetWidth = right + sideHeight;
+  const frontTop = frontBase + height - t;
+  const sheetWidth = right + sideLen;
   const panels = [
     { id: "base", parentId: null, outline: rect(left, backBase, right, frontBase), stage: 0 },
     {
@@ -58312,7 +58604,7 @@ function generateTaperedLidBox({ W, D, H }, { thickness: t }) {
     {
       id: "front",
       parentId: "base",
-      outline: [P(left, frontBase), P(right, frontBase), P(topRight, frontTop), P(topLeft, frontTop)],
+      outline: [P(left, frontBase), P(right, frontBase), P(lowRight, frontTop), P(lowLeft, frontTop)],
       hingeA: P(left, frontBase),
       hingeB: P(right, frontBase),
       foldAngle: -90,
@@ -58321,18 +58613,18 @@ function generateTaperedLidBox({ W, D, H }, { thickness: t }) {
     {
       id: "lid",
       parentId: "back",
-      outline: rect(lidLeft, lip, lidRight, backTop),
-      hingeA: P(lidLeft, backTop),
-      hingeB: P(lidRight, backTop),
+      outline: rect(topLeft, lip, topRight, backTop),
+      hingeA: P(topLeft, backTop),
+      hingeB: P(topRight, backTop),
       foldAngle: 90,
       stage: 3
     },
     {
       id: "tongue-lid",
       parentId: "lid",
-      outline: [P(lidLeft + 3, lip), P(lidLeft + 7, 0), P(lidRight - 7, 0), P(lidRight - 3, lip)],
-      hingeA: P(lidLeft + 3, lip),
-      hingeB: P(lidRight - 3, lip),
+      outline: [P(tongueLeft + 3, lip), P(tongueLeft + 7, 0), P(tongueRight - 7, 0), P(tongueRight - 3, lip)],
+      hingeA: P(tongueLeft + 3, lip),
+      hingeB: P(tongueRight - 3, lip),
       foldAngle: 90,
       stage: 4,
       zOffset: layer,
@@ -58362,12 +58654,24 @@ function generateTaperedLidBox({ W, D, H }, { thickness: t }) {
     dims: [
       { a: P(left, frontTop + 8), b: P(right, frontTop + 8), label: `W ${fmt(width)}` },
       { a: P(-8, backBase), b: P(-8, frontBase), label: `D ${fmt(depth)}` },
-      { a: P(sheetWidth + 8, frontBase), b: P(sheetWidth + 8, frontTop), label: `H ${fmt(height)}` }
+      { a: P(sheetWidth + 8, backTop), b: P(sheetWidth + 8, backBase), label: `H ${fmt(height)}` }
     ]
   };
 }
 
 // src/core/templates/fefco0215.ts
+var ST_BACK = 1;
+var ST_SIDES = 2;
+var ST_RETURN = 3;
+var ST_FRONT = 4;
+var ST_TOP = 5;
+var ST_TONGUE = 6;
+var SIDE_WIN = [0, 0.75];
+var FRONT_WIN = [(0.62 - 0.58) / 0.12, (0.77 - 0.58) / 0.12];
+var TAB_WIN = [(0.7 - 0.58) / 0.12, (0.77 - 0.58) / 0.12];
+var DUST_WIN = [0.3, 0.7];
+var LID_WIN = [0.5, 1];
+var OVER_SIDE = 30;
 function generateFefco0215(box, mat) {
   const { W, D, H } = box;
   const t = mat.thickness;
@@ -58376,66 +58680,129 @@ function generateFefco0215(box, mat) {
   const Hp = H + 2 * t;
   const glueW = Math.max(12, 10 + 2 * t);
   const taper = 4;
-  const cover = Math.max(6, Dp - t);
-  const tongue = Math.min(22, Math.max(10, 0.6 * Dp));
-  const dustIn = Math.max(1.5, 2 * t + 0.5);
+  const cover = Dp;
+  const tongue = tongueDepth(Dp);
   const tuckIn = Math.max(1, t + 0.5);
-  const dustH = Math.max(8, Math.min(0.75 * Dp, Wp / 2 - dustIn - 2) - t);
-  const slant = Math.min(5, dustH * 0.45);
+  const dustBackIn = Math.max(1.5, 2 * t + 0.5);
+  const dustFrontIn = Math.max(1, t + 0.5);
+  const dustH = Math.max(8, Math.min(0.75 * Dp, Wp / 2 - dustBackIn - 2) - t);
+  const dustSlant = Math.min(0.24 * dustH, 0.3 * Dp);
   const layer = t + 0.05;
+  const half = Dp / 2;
+  const sdMax = Wp / 2 - Math.max(2, 2 * t + 1, Math.min(4, Wp * 0.05));
+  const tabL = Math.min(Math.min(25, 0.2 * Dp), Math.max(Math.max(5, 0.08 * Dp), sdMax - half));
+  const neckW = Wp / 3;
+  const clear = Math.max(0.5, t / 2);
+  const notchW = neckW + 2 * clear;
+  const rr = Math.min(4, tabL * 0.3);
+  const barb = Math.min(tabL * 0.3, Dp * 0.05);
+  const sideIn = Math.max(0.5, t);
+  const sd = Math.max(Math.min(sdMax, half + tabL), Math.min(sdMax, Wp / 3 + tabL));
+  const vDiag = Math.min(Wp / 2 - notchW / 2, sd - 1.5);
+  const hookV = vDiag + Math.min(1.2 * tabL, 0.6 * (sd - vDiag));
+  const hr = Math.min(rr, sd - hookV);
+  const backDepth = half + tabL;
   const x1 = glueW;
-  const x2 = x1 + Dp;
-  const x3 = x2 + Wp;
-  const x4 = x3 + Dp;
-  const x5 = x4 + Wp;
-  const baseLR = Dp * 0.5;
-  const baseFB = Dp * 0.62;
-  const lrSlant = Math.min(6, baseLR * 0.4);
+  const back = { x0: x1, x1: x1 + Wp };
+  const sideL = { x0: back.x1, x1: back.x1 + Dp };
+  const front = { x0: sideL.x1, x1: sideL.x1 + Wp };
+  const sideR = { x0: front.x1, x1: front.x1 + Dp };
+  const x5 = sideR.x1;
   const top = cover + tongue;
   const bot = top + Hp;
   const width = x5;
-  const height = bot + baseFB + 4;
+  const height = bot + Math.max(backDepth, sd);
   const tiTop = top - cover;
-  const r = Math.min(7, tongue * 0.45, (Wp - 2 * tuckIn) / 2);
-  const rect2 = (xa, ya, xb, yb) => [
-    P(xa, ya),
-    P(xb, ya),
-    P(xb, yb),
-    P(xa, yb)
+  const gT = top + t;
+  const bcx = (back.x0 + back.x1) / 2;
+  const nL = bcx - notchW / 2;
+  const nR = bcx + notchW / 2;
+  const yb = bot + backDepth;
+  const backFlap = [
+    P(back.x0 + sideIn, bot),
+    P(back.x0 + sideIn, yb),
+    P(nL - rr, yb),
+    ...arcPts(nL - rr, yb - rr, rr, Math.PI / 2, 0, 4).slice(1),
+    P(nL, bot + half),
+    P(nR, bot + half),
+    ...arcPts(nR + rr, yb - rr, rr, Math.PI, Math.PI / 2, 4).slice(0, -1),
+    P(nR + rr, yb),
+    P(back.x1 - sideIn, yb),
+    P(back.x1 - sideIn, bot)
   ];
-  const dust = (xa, xb, y, dir) => [
-    P(xa + dustIn, y),
-    P(xa + dustIn + slant, y + dir * dustH),
-    P(xb - dustIn - slant, y + dir * dustH),
-    P(xb - dustIn, y)
+  const tL = front.x0 + Wp / 3;
+  const tR = front.x1 - Wp / 3;
+  const yn = bot + half;
+  const yt = yn + tabL;
+  const tabPts = [
+    P(tL, yn),
+    ...arcPts(tL + rr, yt - rr, rr, Math.PI, Math.PI / 2, 4),
+    ...arcPts(tR - rr, yt - rr, rr, Math.PI / 2, 0, 4),
+    P(tR, yn)
   ];
-  const baseFlap = (xa, xb, depth) => [
-    P(xa + dustIn, bot),
-    P(xa + dustIn + lrSlant, bot + depth),
-    P(xb - dustIn - lrSlant, bot + depth),
-    P(xb - dustIn, bot)
+  const frontFlap = [P(front.x0, bot), ...tabPts, P(front.x1, bot)];
+  const frontBody = [P(front.x0, bot), P(tL, yn), P(tR, yn), P(front.x1, bot)];
+  const tabBend = Math.asin(Math.min(0.9, 4 * layer / tabL)) * 180 / Math.PI;
+  const sideFlap = (xb, dir) => {
+    const at = (u, v) => P(xb + dir * u, bot + v);
+    const u0 = half - barb;
+    const pts = [
+      at(0, 0),
+      at(half, vDiag),
+      at(u0, hookV),
+      ...sd - hr > hookV + 0.01 ? [at(u0, sd - hr)] : [],
+      ...arcPts(0, 0, hr, Math.PI, Math.PI / 2, 4).slice(1).map((q) => at(u0 + hr + q.x, sd - hr + q.y)),
+      at(Dp - sideIn, sd),
+      at(Dp - sideIn, 0)
+    ];
+    return dir === 1 ? pts : pts.reverse();
+  };
+  const flapL = sideFlap(sideL.x0, 1);
+  const steep = Math.max(1, ...flapL.map((q) => ({ u: q.x - sideL.x0, v: q.y - bot })).filter((q) => q.u > 0.5 && q.u <= backDepth).map((q) => q.v / q.u));
+  const deg = (r) => r * 180 / Math.PI;
+  const rad = (a) => a * Math.PI / 180;
+  const overSide = Math.min(OVER_SIDE, deg(Math.atan(Math.tan(rad(70)) / (steep * 1.25))));
+  const overBack = Math.min(70, Math.max(overSide, deg(Math.atan(Math.tan(rad(overSide)) * steep * 1.25))));
+  const flapR = sideFlap(sideR.x1, -1);
+  const dustL = [
+    P(sideL.x0 + dustBackIn, gT),
+    P(sideL.x0 + dustBackIn, gT - dustH),
+    P(sideL.x1 - dustFrontIn - dustSlant, gT - dustH),
+    P(sideL.x1 - dustFrontIn, gT)
   ];
-  const tongueTopOutline = [
-    P(x4 + tuckIn, tiTop),
-    ...arcPts(x4 + tuckIn + r, tiTop - tongue + r, r, Math.PI, Math.PI * 1.5),
-    ...arcPts(x5 - tuckIn - r, tiTop - tongue + r, r, Math.PI * 1.5, Math.PI * 2),
-    P(x5 - tuckIn, tiTop)
+  const dustR = [
+    P(sideR.x0 + dustFrontIn, gT),
+    P(sideR.x0 + dustFrontIn + dustSlant, gT - dustH),
+    P(sideR.x1 - dustBackIn, gT - dustH),
+    P(sideR.x1 - dustBackIn, gT)
   ];
+  const lidL = back.x0 + tuckIn;
+  const lidR = back.x1 - tuckIn;
+  const tg = tongueFlap(P(lidL + TONGUE_IN, tiTop), P(lidR - TONGUE_IN, tiTop), P(0, -1), tongue);
   const panels = [
-    { id: "front", parentId: null, outline: rect2(x2, top, x3, bot), stage: 0 },
+    { id: "front", parentId: null, outline: rect(front.x0, gT, front.x1, bot), stage: 0 },
     {
       id: "side-left",
       parentId: "front",
-      outline: rect2(x1, top, x2, bot),
-      hingeA: P(x2, top),
-      hingeB: P(x2, bot),
+      outline: rect(sideL.x0, gT, sideL.x1, bot),
+      hingeA: P(front.x0, top),
+      hingeB: P(front.x0, bot),
+      foldAngle: -90,
+      stage: 0
+    },
+    {
+      id: "back",
+      parentId: "side-left",
+      outline: rect(back.x0, top, back.x1, bot),
+      hingeA: P(sideL.x0, top),
+      hingeB: P(sideL.x0, bot),
       foldAngle: -90,
       stage: 0
     },
     {
       id: "glue",
-      parentId: "side-left",
-      outline: [P(x1, top), P(0, top + taper), P(0, bot - taper), P(x1, bot)],
+      parentId: "back",
+      outline: [P(x1, gT), P(0, gT + taper), P(0, bot - taper), P(x1, bot)],
       hingeA: P(x1, top),
       hingeB: P(x1, bot),
       foldAngle: -90,
@@ -58445,141 +58812,156 @@ function generateFefco0215(box, mat) {
     {
       id: "side-right",
       parentId: "front",
-      outline: rect2(x3, top, x4, bot),
-      hingeA: P(x3, top),
-      hingeB: P(x3, bot),
+      outline: rect(sideR.x0, gT, sideR.x1, bot),
+      hingeA: P(front.x1, top),
+      hingeB: P(front.x1, bot),
       foldAngle: 90,
       stage: 0
     },
-    {
-      id: "back",
-      parentId: "side-right",
-      outline: rect2(x4, top, x5, bot),
-      hingeA: P(x4, top),
-      hingeB: P(x4, bot),
-      foldAngle: 90,
-      stage: 0
-    },
-    // --- ฝาเสียบบน ---
+    // --- ปากบน (หลังก้นเสร็จ): ลิ้นกันฝุ่น → ฝา → ลิ้นเสียบ ---
     {
       id: "dust-tl",
       parentId: "side-left",
-      outline: dust(x1, x2, top, -1),
-      hingeA: P(x1, top),
-      hingeB: P(x2, top),
+      outline: dustL,
+      hingeA: P(sideL.x0, gT),
+      hingeB: P(sideL.x1, gT),
       foldAngle: 90,
-      stage: 1,
+      stage: ST_TOP,
+      within: DUST_WIN,
       zOffset: layer
     },
     {
       id: "dust-tr",
       parentId: "side-right",
-      outline: dust(x3, x4, top, -1),
-      hingeA: P(x3, top),
-      hingeB: P(x4, top),
+      outline: dustR,
+      hingeA: P(sideR.x0, gT),
+      hingeB: P(sideR.x1, gT),
       foldAngle: 90,
-      stage: 1,
+      stage: ST_TOP,
+      within: DUST_WIN,
       zOffset: layer
     },
     {
       id: "tuck-top",
       parentId: "back",
-      outline: rect2(x4 + tuckIn, tiTop, x5 - tuckIn, top),
-      hingeA: P(x4, top),
-      hingeB: P(x5, top),
+      outline: rect(back.x0, tiTop, back.x1, top),
+      hingeA: P(back.x0, top),
+      hingeB: P(back.x1, top),
       foldAngle: 90,
-      stage: 2
+      stage: ST_TOP,
+      within: LID_WIN
     },
     {
       id: "tongue-top",
       parentId: "tuck-top",
-      outline: tongueTopOutline,
-      hingeA: P(x4 + tuckIn, tiTop),
-      hingeB: P(x5 - tuckIn, tiTop),
+      outline: tg.pts,
+      hingeA: P(lidL, tiTop),
+      hingeB: P(lidR, tiTop),
       foldAngle: 90,
-      stage: 3,
-      zOffset: 0.15,
+      stage: ST_TONGUE,
+      zOffset: layer,
       tuck: true
     },
-    // --- ก้น auto-lock: ลิ้นข้างก่อน (stage 1) แล้วลิ้นหน้า-หลังทับ (stage 2) ---
+    // --- ก้นล็อก 1-2-3: ลิ้นหลัง (1) → ลิ้นข้าง (2) ขอคร่อมขอบช่องบาก → ลิ้นหน้า (3) ชิ้นเดียว ลิ้นปลายลงแนวช่องบาก ---
+    // พับเลยระนาบ (foldAngle −90 − เกิน) แล้ว refold คืน +เกิน ที่จังหวะ ST_RETURN พร้อมกัน (สัดส่วนมุมคงที่ ลิ้นข้างจึงอยู่ใต้ลิ้นหลังตลอด)
     {
       id: "base-left",
       parentId: "side-left",
-      outline: baseFlap(x1, x2, baseLR),
-      hingeA: P(x1, bot),
-      hingeB: P(x2, bot),
-      foldAngle: -90,
-      stage: 1,
-      zOffset: layer
+      outline: flapL,
+      hingeA: P(sideL.x0, bot),
+      hingeB: P(sideL.x1, bot),
+      foldAngle: -90 - overSide,
+      stage: ST_SIDES,
+      within: SIDE_WIN,
+      refold: { angle: overSide, stage: ST_RETURN },
+      zOffset: 2 * layer
     },
     {
       id: "base-right",
       parentId: "side-right",
-      outline: baseFlap(x3, x4, baseLR),
-      hingeA: P(x3, bot),
-      hingeB: P(x4, bot),
-      foldAngle: -90,
-      stage: 1,
-      zOffset: layer
-    },
-    {
-      id: "base-front",
-      parentId: "front",
-      outline: baseFlap(x2, x3, baseFB),
-      hingeA: P(x2, bot),
-      hingeB: P(x3, bot),
-      foldAngle: -90,
-      stage: 2,
+      outline: flapR,
+      hingeA: P(sideR.x0, bot),
+      hingeB: P(sideR.x1, bot),
+      foldAngle: -90 - overSide,
+      stage: ST_SIDES,
+      within: SIDE_WIN,
+      refold: { angle: overSide, stage: ST_RETURN },
       zOffset: 2 * layer
     },
     {
       id: "base-back",
       parentId: "back",
-      outline: baseFlap(x4, x5, baseFB),
-      hingeA: P(x4, bot),
-      hingeB: P(x5, bot),
+      outline: backFlap,
+      hingeA: P(back.x0, bot),
+      hingeB: P(back.x1, bot),
+      foldAngle: -90 - overBack,
+      stage: ST_BACK,
+      refold: { angle: overBack, stage: ST_RETURN },
+      zOffset: 3 * layer
+    },
+    {
+      id: "base-front",
+      parentId: "front",
+      outline: frontBody,
+      hingeA: P(front.x0, bot),
+      hingeB: P(front.x1, bot),
       foldAngle: -90,
-      stage: 2,
-      zOffset: 2 * layer
+      stage: ST_FRONT,
+      within: FRONT_WIN
+    },
+    // ลิ้นปลาย: เนื้อเดียวกับลิ้นหน้า (บานพับที่คอ ไม่มีรอยพับบนแผ่นคลี่ — viewer ไม่วาดเส้นตามบานพับ จึงดูเป็นชิ้นเดียวงอ)
+    // งอขึ้นท้ายจังหวะ ให้ปลายลอดร่องขึ้นไปพักบนผิวในลิ้นหลัง = สอดลงร่อง
+    {
+      id: "base-tab",
+      parentId: "base-front",
+      outline: tabPts,
+      hingeA: P(tL, yn),
+      hingeB: P(tR, yn),
+      foldAngle: -tabBend,
+      stage: ST_FRONT,
+      within: TAB_WIN
     }
   ];
   const cut = (d) => ({ kind: "cut", d });
   const crease = (d) => ({ kind: "crease", d });
-  const dustCut = (xa, xb, y, dir) => `M ${xa} ${y} L ${xa + dustIn} ${y} L ${xa + dustIn + slant} ${y + dir * dustH} L ${xb - dustIn - slant} ${y + dir * dustH} L ${xb - dustIn} ${y} L ${xb} ${y}`;
-  const baseCut = (xa, xb, depth) => `M ${xa} ${bot} L ${xa + dustIn} ${bot} L ${xa + dustIn + lrSlant} ${bot + depth} L ${xb - dustIn - lrSlant} ${bot + depth} L ${xb - dustIn} ${bot} L ${xb} ${bot}`;
-  const tuckCut = (y) => {
-    const yi = y - cover;
-    const yt = yi - tongue;
-    return `M ${x4} ${y} L ${x4 + tuckIn} ${y} L ${x4 + tuckIn} ${yi} L ${x4 + tuckIn} ${yt + r} Q ${x4 + tuckIn} ${yt} ${x4 + tuckIn + r} ${yt} L ${x5 - tuckIn - r} ${yt} Q ${x5 - tuckIn} ${yt} ${x5 - tuckIn} ${yt + r} L ${x5 - tuckIn} ${yi} L ${x5 - tuckIn} ${y} L ${x5} ${y}`;
-  };
+  const n = (v) => Math.round(v * 1e3) / 1e3;
+  const poly = (pts) => pts.map((q, i) => `${i ? "L" : "M"} ${n(q.x)} ${n(q.y)}`).join(" ");
+  const slit = tuckSlit(lidR - lidL);
+  const bottomLine = [
+    P(back.x0, bot),
+    ...backFlap,
+    P(back.x1, bot),
+    ...flapL,
+    P(sideL.x1, bot),
+    ...frontFlap,
+    ...flapR
+  ];
   const segments = [
-    cut(`M ${x1} ${top} L 0 ${top + taper} L 0 ${bot - taper} L ${x1} ${bot}`),
-    cut(`M ${x2} ${top} L ${x3} ${top}`),
-    cut(`M ${x5} ${top} L ${x5} ${bot}`),
-    cut(dustCut(x1, x2, top, -1)),
-    cut(dustCut(x3, x4, top, -1)),
-    cut(tuckCut(top)),
-    cut(baseCut(x1, x2, baseLR)),
-    cut(baseCut(x2, x3, baseFB)),
-    cut(baseCut(x3, x4, baseLR)),
-    cut(baseCut(x4, x5, baseFB)),
-    crease(`M ${x1} ${top} L ${x1} ${bot}`),
-    crease(`M ${x2} ${top} L ${x2} ${bot}`),
-    crease(`M ${x3} ${top} L ${x3} ${bot}`),
-    crease(`M ${x4} ${top} L ${x4} ${bot}`),
-    crease(`M ${x1 + dustIn} ${top} L ${x2 - dustIn} ${top}`),
-    crease(`M ${x3 + dustIn} ${top} L ${x4 - dustIn} ${top}`),
-    crease(`M ${x4 + tuckIn} ${top} L ${x5 - tuckIn} ${top}`),
-    crease(`M ${x4 + tuckIn} ${tiTop} L ${x5 - tuckIn} ${tiTop}`),
-    crease(`M ${x1 + dustIn} ${bot} L ${x2 - dustIn} ${bot}`),
-    crease(`M ${x2 + dustIn} ${bot} L ${x3 - dustIn} ${bot}`),
-    crease(`M ${x3 + dustIn} ${bot} L ${x4 - dustIn} ${bot}`),
-    crease(`M ${x4 + dustIn} ${bot} L ${x5 - dustIn} ${bot}`)
+    cut(`M ${x1} ${gT} L 0 ${gT + taper} L 0 ${bot - taper} L ${x1} ${bot}`),
+    cut(`M ${x5} ${gT} L ${x5} ${bot}`),
+    // ปากบน: ขอบผนังหลังช่วงสูงกว่า + ขอบข้างฝา → ขอบหน้าฝาถึงร่องล็อก → ลิ้นเสียบ → ฝั่งขวา → ลิ้นกันฝุ่นซ้าย → ขอบปากผนังหน้า → ลิ้นกันฝุ่นขวา
+    cut(`M ${back.x0} ${gT} L ${back.x0} ${tiTop} L ${lidL + slit} ${tiTop}`),
+    cut(`M ${lidL + TONGUE_IN} ${tiTop} ${tg.d}`),
+    cut(`M ${lidR - slit} ${tiTop} L ${back.x1} ${tiTop} L ${back.x1} ${gT} ${poly(dustL).replace(/^M/, "L")} L ${sideL.x1} ${gT}`),
+    cut(`M ${front.x0} ${gT} L ${front.x1} ${gT} ${poly(dustR).replace(/^M/, "L")} L ${x5} ${gT}`),
+    cut(poly(bottomLine)),
+    // รอยพับแนวตั้งระหว่างผนัง
+    ...[x1, back.x1, sideL.x1, front.x1].map((xc) => crease(`M ${xc} ${gT} L ${xc} ${bot}`)),
+    crease(`M ${dustL[0].x} ${gT} L ${dustL[3].x} ${gT}`),
+    crease(`M ${dustR[0].x} ${gT} L ${dustR[3].x} ${gT}`),
+    crease(`M ${back.x0} ${top} L ${back.x1} ${top}`),
+    crease(`M ${lidL + slit} ${tiTop} L ${lidR - slit} ${tiTop}`),
+    crease(`M ${back.x0 + sideIn} ${bot} L ${back.x1 - sideIn} ${bot}`),
+    crease(`M ${sideL.x0} ${bot} L ${sideL.x1 - sideIn} ${bot}`),
+    crease(`M ${front.x0} ${bot} L ${front.x1} ${bot}`),
+    crease(`M ${sideR.x0 + sideIn} ${bot} L ${sideR.x1} ${bot}`)
   ];
   const dims = [
-    { a: P(x2, bot + baseFB + 2), b: P(x3, bot + baseFB + 2), label: `W ${fmt(Wp)}` },
-    { a: P(x1, top - dustH - 8), b: P(x2, top - dustH - 8), label: `D ${fmt(Dp)}` },
-    { a: P(-8, top), b: P(-8, bot), label: `H ${fmt(Hp)}` }
+    { a: P(front.x0, top - 10), b: P(front.x1, top - 10), label: `W ${fmt(Wp)}` },
+    { a: P(sideL.x0, gT - dustH - 8), b: P(sideL.x1, gT - dustH - 8), label: `D ${fmt(Dp)}` },
+    { a: P(-8, top), b: P(-8, bot), label: `H ${fmt(Hp)}` },
+    { a: P(0, -10), b: P(x5, -10), label: fmt(width) },
+    { a: P(x5 + 10, 0), b: P(x5 + 10, height), label: fmt(height) }
   ];
   return { width, height, segments, panels, dims };
 }
@@ -58595,34 +58977,39 @@ function generateFefco0202(box, mat) {
   const taper = 4;
   const fin = Math.max(1.5, t + 0.5);
   const layer = t + 0.05;
-  const outerLen = Dp;
+  const backLen = Dp;
+  const outerLen = Dp - t;
   const innerLen = Math.max(6, Math.min(Dp / 2, Wp / 2 - fin));
   const x1 = glueW;
   const x2 = x1 + Dp;
   const x3 = x2 + Wp;
   const x4 = x3 + Dp;
   const x5 = x4 + Wp;
-  const top = outerLen;
+  const top = backLen;
   const bot = top + Hp;
+  const gT = top + t;
+  const gB = bot - t;
   const width = x5;
-  const height = bot + outerLen;
+  const height = bot + backLen;
+  const under = 0.05;
+  const innerZ = t + 2 * under;
   const panels = [
-    { id: "front", parentId: null, outline: rect(x2, top, x3, bot), stage: 0 },
+    { id: "front", parentId: null, outline: rect(x2, gT, x3, gB), stage: 0 },
     {
       id: "side-left",
       parentId: "front",
-      outline: rect(x1, top, x2, bot),
-      hingeA: P(x2, top),
-      hingeB: P(x2, bot),
+      outline: rect(x1, gT, x2, gB),
+      hingeA: P(x2, gT),
+      hingeB: P(x2, gB),
       foldAngle: -90,
       stage: 0
     },
     {
       id: "glue",
       parentId: "side-left",
-      outline: [P(x1, top), P(0, top + taper), P(0, bot - taper), P(x1, bot)],
-      hingeA: P(x1, top),
-      hingeB: P(x1, bot),
+      outline: [P(x1, gT), P(0, gT + taper), P(0, gB - taper), P(x1, gB)],
+      hingeA: P(x1, gT),
+      hingeB: P(x1, gB),
       foldAngle: -90,
       stage: 0,
       zOffset: layer
@@ -58630,9 +59017,9 @@ function generateFefco0202(box, mat) {
     {
       id: "side-right",
       parentId: "front",
-      outline: rect(x3, top, x4, bot),
-      hingeA: P(x3, top),
-      hingeB: P(x3, bot),
+      outline: rect(x3, gT, x4, gB),
+      hingeA: P(x3, gT),
+      hingeB: P(x3, gB),
       foldAngle: 90,
       stage: 0
     },
@@ -58640,8 +59027,8 @@ function generateFefco0202(box, mat) {
       id: "back",
       parentId: "side-right",
       outline: rect(x4, top, x5, bot),
-      hingeA: P(x4, top),
-      hingeB: P(x4, bot),
+      hingeA: P(x4, gT),
+      hingeB: P(x4, gB),
       foldAngle: 90,
       stage: 0
     },
@@ -58649,112 +59036,109 @@ function generateFefco0202(box, mat) {
     {
       id: "flap-t-sl",
       parentId: "side-left",
-      outline: rect(x1 + fin, top - innerLen, x2 - fin, top),
-      hingeA: P(x1, top),
-      hingeB: P(x2, top),
+      outline: rect(x1 + fin, gT - innerLen, x2 - fin, gT),
+      hingeA: P(x1, gT),
+      hingeB: P(x2, gT),
       foldAngle: 90,
       stage: 1,
-      zOffset: 3 * layer
+      zOffset: innerZ
     },
     {
       id: "flap-t-sr",
       parentId: "side-right",
-      outline: rect(x3 + fin, top - innerLen, x4 - fin, top),
-      hingeA: P(x3, top),
-      hingeB: P(x4, top),
+      outline: rect(x3 + fin, gT - innerLen, x4 - fin, gT),
+      hingeA: P(x3, gT),
+      hingeB: P(x4, gT),
       foldAngle: 90,
       stage: 1,
-      zOffset: 3 * layer
+      zOffset: innerZ
     },
     {
       id: "flap-b-sl",
       parentId: "side-left",
-      outline: rect(x1 + fin, bot, x2 - fin, bot + innerLen),
-      hingeA: P(x1, bot),
-      hingeB: P(x2, bot),
+      outline: rect(x1 + fin, gB, x2 - fin, gB + innerLen),
+      hingeA: P(x1, gB),
+      hingeB: P(x2, gB),
       foldAngle: -90,
       stage: 1,
-      zOffset: 3 * layer
+      zOffset: innerZ
     },
     {
       id: "flap-b-sr",
       parentId: "side-right",
-      outline: rect(x3 + fin, bot, x4 - fin, bot + innerLen),
-      hingeA: P(x3, bot),
-      hingeB: P(x4, bot),
+      outline: rect(x3 + fin, gB, x4 - fin, gB + innerLen),
+      hingeA: P(x3, gB),
+      hingeB: P(x4, gB),
       foldAngle: -90,
       stage: 1,
-      zOffset: 3 * layer
+      zOffset: innerZ
     },
     // ลิ้นหน้า (outer เต็มลึก) พับก่อน แล้วลิ้นหลังพับทับบนสุด (เกยเต็ม)
     {
       id: "flap-t-front",
       parentId: "front",
-      outline: rect(x2 + fin, top - outerLen, x3 - fin, top),
-      hingeA: P(x2, top),
-      hingeB: P(x3, top),
+      outline: rect(x2 + fin, gT - outerLen, x3 - fin, gT),
+      hingeA: P(x2, gT),
+      hingeB: P(x3, gT),
       foldAngle: 90,
       stage: 2,
-      zOffset: 2 * layer
+      zOffset: under
     },
     {
       id: "flap-t-back",
       parentId: "back",
-      outline: rect(x4 + fin, top - outerLen, x5 - fin, top),
+      outline: rect(x4, top - backLen, x5, top),
       hingeA: P(x4, top),
       hingeB: P(x5, top),
       foldAngle: 90,
-      stage: 3,
-      zOffset: layer
+      stage: 3
     },
     {
       id: "flap-b-front",
       parentId: "front",
-      outline: rect(x2 + fin, bot, x3 - fin, bot + outerLen),
-      hingeA: P(x2, bot),
-      hingeB: P(x3, bot),
+      outline: rect(x2 + fin, gB, x3 - fin, gB + outerLen),
+      hingeA: P(x2, gB),
+      hingeB: P(x3, gB),
       foldAngle: -90,
       stage: 2,
-      zOffset: 2 * layer
+      zOffset: under
     },
     {
       id: "flap-b-back",
       parentId: "back",
-      outline: rect(x4 + fin, bot, x5 - fin, bot + outerLen),
+      outline: rect(x4, bot, x5, bot + backLen),
       hingeA: P(x4, bot),
       hingeB: P(x5, bot),
       foldAngle: -90,
-      stage: 3,
-      zOffset: layer
+      stage: 3
     }
   ];
   const cut = (d) => ({ kind: "cut", d });
   const crease = (d) => ({ kind: "crease", d });
-  const topFlapCut = (xa, xb, len) => `M ${xa} ${top} L ${xa + fin} ${top} L ${xa + fin} ${top - len} L ${xb - fin} ${top - len} L ${xb - fin} ${top} L ${xb} ${top}`;
-  const botFlapCut = (xa, xb, len) => `M ${xa} ${bot} L ${xa + fin} ${bot} L ${xa + fin} ${bot + len} L ${xb - fin} ${bot + len} L ${xb - fin} ${bot} L ${xb} ${bot}`;
+  const topFlapCut = (xa, xb, len) => `M ${xa} ${gT} L ${xa + fin} ${gT} L ${xa + fin} ${gT - len} L ${xb - fin} ${gT - len} L ${xb - fin} ${gT} L ${xb} ${gT}`;
+  const botFlapCut = (xa, xb, len) => `M ${xa} ${gB} L ${xa + fin} ${gB} L ${xa + fin} ${gB + len} L ${xb - fin} ${gB + len} L ${xb - fin} ${gB} L ${xb} ${gB}`;
   const segments = [
-    cut(`M ${x1} ${top} L 0 ${top + taper} L 0 ${bot - taper} L ${x1} ${bot}`),
+    cut(`M ${x1} ${gT} L 0 ${gT + taper} L 0 ${gB - taper} L ${x1} ${gB}`),
     cut(topFlapCut(x1, x2, innerLen)),
     cut(topFlapCut(x2, x3, outerLen)),
     cut(topFlapCut(x3, x4, innerLen)),
-    cut(topFlapCut(x4, x5, outerLen)),
     cut(botFlapCut(x1, x2, innerLen)),
     cut(botFlapCut(x2, x3, outerLen)),
     cut(botFlapCut(x3, x4, innerLen)),
-    cut(botFlapCut(x4, x5, outerLen)),
-    cut(`M ${x5} ${top} L ${x5} ${bot}`),
-    crease(`M ${x1} ${top} L ${x1} ${bot}`),
-    crease(`M ${x2} ${top} L ${x2} ${bot}`),
-    crease(`M ${x3} ${top} L ${x3} ${bot}`),
-    crease(`M ${x4} ${top} L ${x4} ${bot}`),
-    crease(`M ${x1 + fin} ${top} L ${x2 - fin} ${top}`),
-    crease(`M ${x2 + fin} ${top} L ${x3 - fin} ${top}`),
-    crease(`M ${x3 + fin} ${top} L ${x4 - fin} ${top}`),
-    crease(`M ${x4 + fin} ${top} L ${x5 - fin} ${top}`),
-    crease(`M ${x1 + fin} ${bot} L ${x2 - fin} ${bot}`),
-    crease(`M ${x2 + fin} ${bot} L ${x3 - fin} ${bot}`),
-    crease(`M ${x3 + fin} ${bot} L ${x4 - fin} ${bot}`),
-    crease(`M ${x4 + fin} ${bot} L ${x5 - fin} ${bot}`)
+    // ผนังหลัง + ลิ้นหลังบน-ล่างเต็มกว้าง: ขอบซ้ายช่วงที่สูงกว่าผนังข้าง → รอบนอกทั้งแถบ
+    cut(`M ${x4} ${gT} L ${x4} ${top - backLen} L ${x5} ${top - backLen} L ${x5} ${bot + backLen} L ${x4} ${bot + backLen} L ${x4} ${gB}`),
+    crease(`M ${x1} ${gT} L ${x1} ${gB}`),
+    crease(`M ${x2} ${gT} L ${x2} ${gB}`),
+    crease(`M ${x3} ${gT} L ${x3} ${gB}`),
+    crease(`M ${x4} ${gT} L ${x4} ${gB}`),
+    crease(`M ${x1 + fin} ${gT} L ${x2 - fin} ${gT}`),
+    crease(`M ${x2 + fin} ${gT} L ${x3 - fin} ${gT}`),
+    crease(`M ${x3 + fin} ${gT} L ${x4 - fin} ${gT}`),
+    crease(`M ${x4} ${top} L ${x5} ${top}`),
+    crease(`M ${x1 + fin} ${gB} L ${x2 - fin} ${gB}`),
+    crease(`M ${x2 + fin} ${gB} L ${x3 - fin} ${gB}`),
+    crease(`M ${x3 + fin} ${gB} L ${x4 - fin} ${gB}`),
+    crease(`M ${x4} ${bot} L ${x5} ${bot}`)
   ];
   const dims = [
     { a: P(x2, height + 12), b: P(x3, height + 12), label: `W ${fmt(Wp)}` },
@@ -59080,7 +59464,9 @@ var TEMPLATES = [
   {
     id: "tuck-end",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1D\u0E32\u0E40\u0E2A\u0E35\u0E22\u0E1A (tuck end)",
+    nameEn: "Straight tuck end box",
     detail: "\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E2A\u0E33\u0E2D\u0E32\u0E07 \xB7 \u0E22\u0E32/\u0E2D\u0E32\u0E2B\u0E32\u0E23\u0E40\u0E2A\u0E23\u0E34\u0E21 \xB7 \u0E02\u0E19\u0E21 \xB7 \u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E0A\u0E34\u0E49\u0E19\u0E40\u0E14\u0E35\u0E22\u0E27\u0E17\u0E31\u0E48\u0E27\u0E44\u0E1B",
+    detailEn: "Cosmetics \xB7 medicine/supplements \xB7 snacks \xB7 single items",
     defaults: { W: 80, D: 50, H: 120 },
     tilt: 0,
     supportsHandle: true,
@@ -59091,7 +59477,9 @@ var TEMPLATES = [
   {
     id: "reverse-tuck",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1D\u0E32\u0E40\u0E2A\u0E35\u0E22\u0E1A\u0E2A\u0E25\u0E31\u0E1A (reverse tuck)",
+    nameEn: "Reverse tuck end box",
     detail: "\u0E1C\u0E31\u0E07\u0E21\u0E32\u0E15\u0E23\u0E10\u0E32\u0E19\u0E42\u0E23\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C \xB7 \u0E1D\u0E32\u0E1A\u0E19-\u0E25\u0E48\u0E32\u0E07\u0E04\u0E19\u0E25\u0E30\u0E14\u0E49\u0E32\u0E19 \xB7 \u0E22\u0E32/\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E2A\u0E33\u0E2D\u0E32\u0E07/\u0E02\u0E19\u0E21",
+    detailEn: "Standard print layout \xB7 top and bottom tucks on opposite sides \xB7 medicine/cosmetics/snacks",
     defaults: { W: 80, D: 50, H: 120 },
     tilt: 0,
     supportsHandle: true,
@@ -59102,7 +59490,9 @@ var TEMPLATES = [
   {
     id: "mailer",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E44\u0E1B\u0E23\u0E29\u0E13\u0E35\u0E22\u0E4C\u0E1D\u0E32\u0E1E\u0E31\u0E1A (\u2248FEFCO 0426)",
+    nameEn: "Mailer box (\u2248FEFCO 0426)",
     detail: "\u0E2A\u0E48\u0E07\u0E02\u0E2D\u0E07\u0E2D\u0E2D\u0E19\u0E44\u0E25\u0E19\u0E4C \xB7 \u0E01\u0E25\u0E48\u0E2D\u0E07 subscription \xB7 \u0E0A\u0E38\u0E14\u0E02\u0E2D\u0E07\u0E1D\u0E32\u0E01\u0E2B\u0E25\u0E32\u0E22\u0E0A\u0E34\u0E49\u0E19",
+    detailEn: "Online shipping \xB7 subscription boxes \xB7 multi-item gift sets",
     defaults: { W: 200, D: 140, H: 60 },
     // กล่องไปรษณีย์ไทยเบอร์ A (14×20×6 ซม.)
     tilt: -Math.PI / 2,
@@ -59114,7 +59504,9 @@ var TEMPLATES = [
   {
     id: "rollover-mailer",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E44\u0E1B\u0E23\u0E29\u0E13\u0E35\u0E22\u0E4C\u0E02\u0E2D\u0E1A\u0E21\u0E49\u0E27\u0E19 (rollover mailer)",
+    nameEn: "Rollover mailer box",
     detail: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E41\u0E1A\u0E23\u0E19\u0E14\u0E4C\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21 \xB7 \u0E2A\u0E48\u0E07\u0E40\u0E2A\u0E37\u0E49\u0E2D\u0E1C\u0E49\u0E32/\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E2A\u0E33\u0E2D\u0E32\u0E07 \xB7 \u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D",
+    detailEn: "Premium brand boxes \xB7 clothing/cosmetics shipping \xB7 gifts",
     defaults: { W: 250, D: 170, H: 90 },
     // กล่องไปรษณีย์ไทยเบอร์ B (17×25×9 ซม.)
     tilt: -Math.PI / 2,
@@ -59125,7 +59517,9 @@ var TEMPLATES = [
   {
     id: "fefco-0427",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E44\u0E1B\u0E23\u0E29\u0E13\u0E35\u0E22\u0E4C\u0E1D\u0E32\u0E25\u0E47\u0E2D\u0E01 (FEFCO 0427)",
+    nameEn: "Locking mailer box (FEFCO 0427)",
     detail: "\u0E2A\u0E48\u0E07\u0E2B\u0E19\u0E31\u0E07\u0E2A\u0E37\u0E2D/\u0E02\u0E2D\u0E07\u0E2B\u0E19\u0E31\u0E01 \xB7 \u0E2D\u0E35\u0E04\u0E2D\u0E21\u0E40\u0E21\u0E34\u0E23\u0E4C\u0E0B \xB7 \u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E01\u0E31\u0E19\u0E01\u0E23\u0E30\u0E41\u0E17\u0E01",
+    detailEn: "Books/heavy items \xB7 e-commerce \xB7 protective shipping",
     defaults: { W: 200, D: 140, H: 60 },
     // กล่องไปรษณีย์ไทยเบอร์ A (14×20×6 ซม.)
     tilt: -Math.PI / 2,
@@ -59138,8 +59532,11 @@ var TEMPLATES = [
   {
     id: "fefco-0215",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1D\u0E32\u0E1A\u0E19\u0E01\u0E49\u0E19\u0E25\u0E47\u0E2D\u0E01 (FEFCO 0215)",
+    nameEn: "Tuck top, lock bottom box (FEFCO 0215)",
     detail: "\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E23\u0E35\u0E40\u0E17\u0E25\u0E27\u0E32\u0E07\u0E0A\u0E31\u0E49\u0E19 \xB7 \u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E2A\u0E33\u0E2D\u0E32\u0E07 \xB7 \u0E02\u0E19\u0E21/\u0E2D\u0E32\u0E2B\u0E32\u0E23\u0E41\u0E2B\u0E49\u0E07",
+    detailEn: "Shelf retail \xB7 cosmetics \xB7 snacks/dry food",
     defaults: { W: 90, D: 60, H: 150 },
+    maxD: 200,
     tilt: 0,
     supportsHandle: false,
     foldDepth: (b, m) => b.D + 2 * m.thickness,
@@ -59148,7 +59545,9 @@ var TEMPLATES = [
   {
     id: "fefco-0202",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E25\u0E39\u0E01\u0E1F\u0E39\u0E01\u0E25\u0E34\u0E49\u0E19\u0E40\u0E01\u0E22 OSC (FEFCO 0202)",
+    nameEn: "Overlap slotted carton OSC (FEFCO 0202)",
     detail: "\u0E02\u0E2D\u0E07\u0E2B\u0E19\u0E31\u0E01/\u0E17\u0E23\u0E07\u0E2A\u0E39\u0E07\u0E41\u0E04\u0E1A \xB7 \u0E02\u0E27\u0E14 \xB7 \u0E2D\u0E30\u0E44\u0E2B\u0E25\u0E48/\u0E0A\u0E34\u0E49\u0E19\u0E2A\u0E48\u0E27\u0E19",
+    detailEn: "Heavy/tall narrow items \xB7 bottles \xB7 spare parts",
     defaults: { W: 120, D: 90, H: 180 },
     tilt: 0,
     supportsHandle: false,
@@ -59159,7 +59558,9 @@ var TEMPLATES = [
   {
     id: "rsc",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E25\u0E39\u0E01\u0E1F\u0E39\u0E01 RSC (FEFCO 0201)",
+    nameEn: "Regular slotted carton RSC (FEFCO 0201)",
     detail: "\u0E25\u0E31\u0E07\u0E02\u0E19\u0E2A\u0E48\u0E07\u0E17\u0E31\u0E48\u0E27\u0E44\u0E1B \xB7 \u0E2A\u0E15\u0E47\u0E2D\u0E01/\u0E01\u0E23\u0E30\u0E08\u0E32\u0E22\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \xB7 \u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E08\u0E33\u0E19\u0E27\u0E19\u0E21\u0E32\u0E01",
+    detailEn: "General shipping cartons \xB7 stock/distribution \xB7 bulk goods",
     defaults: { W: 300, D: 200, H: 110 },
     // กล่องไปรษณีย์ไทยเบอร์ C (20×30×11 ซม.) — ฝาชน RSC
     tilt: 0,
@@ -59171,7 +59572,9 @@ var TEMPLATES = [
   {
     id: "fefco-0217",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2B\u0E39\u0E2B\u0E34\u0E49\u0E27\u0E17\u0E23\u0E07\u0E08\u0E31\u0E48\u0E27 (FEFCO 0217)",
+    nameEn: "Gable carry box (FEFCO 0217)",
     detail: "\u0E40\u0E04\u0E49\u0E01/\u0E40\u0E1A\u0E40\u0E01\u0E2D\u0E23\u0E35\u0E48 \xB7 \u0E02\u0E2D\u0E07\u0E1D\u0E32\u0E01\u0E16\u0E37\u0E2D\u0E01\u0E25\u0E31\u0E1A \xB7 \u0E0A\u0E38\u0E14\u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D",
+    detailEn: "Cakes/bakery \xB7 take-home gifts \xB7 gift sets",
     defaults: { W: 300, D: 150, H: 180 },
     tilt: 0,
     supportsHandle: false,
@@ -59181,7 +59584,9 @@ var TEMPLATES = [
   {
     id: "bottle-carrier",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2B\u0E39\u0E2B\u0E34\u0E49\u0E27\u0E02\u0E27\u0E14 (bottle carrier)",
+    nameEn: "Bottle carrier",
     detail: "\u0E02\u0E27\u0E14\u0E19\u0E49\u0E33/\u0E19\u0E49\u0E33\u0E1C\u0E25\u0E44\u0E21\u0E49 \xB7 \u0E40\u0E1A\u0E35\u0E22\u0E23\u0E4C\u0E04\u0E23\u0E32\u0E1F\u0E17\u0E4C \xB7 \u0E0B\u0E2D\u0E2A/\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E1B\u0E23\u0E38\u0E07 (2-6 \u0E02\u0E27\u0E14)",
+    detailEn: "Water/juice bottles \xB7 craft beer \xB7 sauces/condiments (2\u20136 bottles)",
     defaults: { W: 150, D: 150, H: 230 },
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -59191,7 +59596,9 @@ var TEMPLATES = [
   {
     id: "sleeve",
     nameTh: "\u0E1B\u0E25\u0E2D\u0E01\u0E2A\u0E27\u0E21 (sleeve)",
+    nameEn: "Sleeve",
     detail: "\u0E41\u0E1A\u0E19\u0E14\u0E4C\u0E23\u0E2D\u0E1A\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2D\u0E32\u0E2B\u0E32\u0E23 \xB7 \u0E2A\u0E1A\u0E39\u0E48/\u0E40\u0E17\u0E35\u0E22\u0E19\u0E2B\u0E2D\u0E21 \xB7 \u0E40\u0E0B\u0E47\u0E15\u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D",
+    detailEn: "Bands around food boxes \xB7 soap/candles \xB7 gift sets",
     defaults: { W: 80, D: 50, H: 60 },
     tilt: 0,
     supportsHandle: false,
@@ -59201,7 +59608,9 @@ var TEMPLATES = [
   {
     id: "lid-box",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1D\u0E32\u0E04\u0E23\u0E2D\u0E1A (FEFCO 0300 telescope)",
+    nameEn: "Telescope lid box (FEFCO 0300)",
     detail: "\u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21 \xB7 \u0E23\u0E2D\u0E07\u0E40\u0E17\u0E49\u0E32 \xB7 \u0E40\u0E0B\u0E47\u0E15\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E2A\u0E33\u0E2D\u0E32\u0E07",
+    detailEn: "Premium gifts \xB7 shoes \xB7 cosmetic sets",
     defaults: { W: 160, D: 110, H: 70 },
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -59211,7 +59620,9 @@ var TEMPLATES = [
   {
     id: "slide-box",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1D\u0E32\u0E2A\u0E44\u0E25\u0E14\u0E4C (matchbox)",
+    nameEn: "Slide box (matchbox)",
     detail: "\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E1B\u0E23\u0E30\u0E14\u0E31\u0E1A \xB7 \u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D\u0E0A\u0E34\u0E49\u0E19\u0E40\u0E25\u0E47\u0E01 \xB7 \u0E0A\u0E47\u0E2D\u0E01\u0E42\u0E01\u0E41\u0E25\u0E15/\u0E02\u0E19\u0E21",
+    detailEn: "Jewellery \xB7 small gifts \xB7 chocolate/sweets",
     defaults: { W: 90, D: 120, H: 35 },
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -59231,18 +59642,22 @@ var TEMPLATES = [
   // },
   {
     id: "display-box",
-    nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1D\u0E32\u0E02\u0E49\u0E32\u0E07/\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E48\u0E32\u0E07 (display)",
+    nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E48\u0E32\u0E07 (display)",
+    nameEn: "Window display box",
     detail: "\u0E02\u0E2D\u0E07\u0E42\u0E0A\u0E27\u0E4C\u0E2B\u0E19\u0E49\u0E32\u0E23\u0E49\u0E32\u0E19 \xB7 \u0E1F\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C/\u0E02\u0E2D\u0E07\u0E2A\u0E30\u0E2A\u0E21 \xB7 \u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D\u0E42\u0E0A\u0E27\u0E4C\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32",
-    defaults: { W: 140, D: 90, H: 140 },
-    tilt: -Math.PI / 2,
+    detailEn: "Shop displays \xB7 figures/collectibles \xB7 show-the-product gifts",
+    defaults: { W: 120, D: 60, H: 180 },
+    tilt: 0,
     supportsHandle: false,
-    foldDepth: (b, m) => b.H + m.thickness,
+    foldDepth: (b, m) => b.D + 2 * m.thickness,
     generate: generateDisplayBox
   },
   {
     id: "hanging-door-box",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E41\u0E02\u0E27\u0E19\u0E1D\u0E32\u0E40\u0E1B\u0E34\u0E14\u0E2B\u0E19\u0E49\u0E32\u0E41\u0E1A\u0E1A\u0E1A\u0E32\u0E19\u0E1B\u0E23\u0E30\u0E15\u0E39",
+    nameEn: "Hanging box with side-opening front lid",
     detail: "\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E2B\u0E19\u0E49\u0E32\u0E23\u0E49\u0E32\u0E19 \xB7 \u0E21\u0E35\u0E41\u0E1C\u0E07\u0E40\u0E08\u0E32\u0E30\u0E23\u0E39\u0E41\u0E02\u0E27\u0E19\u0E14\u0E49\u0E32\u0E19\u0E1A\u0E19 \xB7 \u0E40\u0E1B\u0E34\u0E14\u0E1D\u0E32\u0E44\u0E1B\u0E14\u0E49\u0E32\u0E19\u0E02\u0E49\u0E32\u0E07",
+    detailEn: "Retail \xB7 hang-tab panel with a hole on top \xB7 lid opens to the side",
     defaults: { W: 84, D: 36, H: 128 },
     tilt: 0,
     supportsHandle: false,
@@ -59252,7 +59667,9 @@ var TEMPLATES = [
   {
     id: TAPERED_LID_BOX_ID,
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E17\u0E23\u0E07\u0E04\u0E32\u0E07\u0E2B\u0E21\u0E39\u0E1D\u0E32\u0E1E\u0E31\u0E1A",
+    nameEn: "Tapered box with hinged lid",
     detail: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E02\u0E2D\u0E07\u0E1D\u0E32\u0E01 \xB7 \u0E1B\u0E32\u0E01\u0E2A\u0E2D\u0E1A \xB7 \u0E1D\u0E32\u0E1E\u0E31\u0E1A\u0E15\u0E34\u0E14\u0E14\u0E49\u0E32\u0E19\u0E2B\u0E25\u0E31\u0E07\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E25\u0E34\u0E49\u0E19\u0E40\u0E2A\u0E35\u0E22\u0E1A",
+    detailEn: "Gift boxes \xB7 tapered sides \xB7 lid hinged at the back with a tuck flap",
     defaults: { W: 142, D: 54, H: 112 },
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -59262,7 +59679,9 @@ var TEMPLATES = [
   {
     id: "tray",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E16\u0E32\u0E14 (open tray)",
+    nameEn: "Open tray",
     detail: "\u0E16\u0E32\u0E14\u0E2D\u0E32\u0E2B\u0E32\u0E23/\u0E40\u0E1A\u0E40\u0E01\u0E2D\u0E23\u0E35\u0E48 \xB7 \u0E14\u0E34\u0E2A\u0E40\u0E1E\u0E25\u0E22\u0E4C\u0E2B\u0E19\u0E49\u0E32\u0E23\u0E49\u0E32\u0E19 \xB7 \u0E25\u0E34\u0E49\u0E19\u0E0A\u0E31\u0E01\u0E04\u0E39\u0E48\u0E1B\u0E25\u0E2D\u0E01\u0E2A\u0E27\u0E21",
+    detailEn: "Food/bakery trays \xB7 shop displays \xB7 drawer for a sleeve",
     defaults: { W: 160, D: 110, H: 40 },
     tilt: -Math.PI / 2,
     supportsHandle: false,
@@ -59273,7 +59692,9 @@ var TEMPLATES = [
   {
     id: "gable",
     nameTh: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2B\u0E39\u0E2B\u0E34\u0E49\u0E27\u0E17\u0E23\u0E07\u0E08\u0E31\u0E48\u0E27 (gable)",
+    nameEn: "Gable carry box",
     detail: "\u0E40\u0E1A\u0E40\u0E01\u0E2D\u0E23\u0E35\u0E48/\u0E02\u0E19\u0E21 \xB7 \u0E2D\u0E32\u0E2B\u0E32\u0E23\u0E16\u0E37\u0E2D\u0E01\u0E25\u0E31\u0E1A \xB7 \u0E0A\u0E38\u0E14\u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D",
+    detailEn: "Bakery/snacks \xB7 takeaway food \xB7 gift sets",
     defaults: { W: 200, D: 100, H: 120 },
     tilt: 0,
     supportsHandle: false,
@@ -59284,7 +59705,9 @@ var TEMPLATES = [
   {
     id: "card",
     nameTh: "\u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23 (business card)",
+    nameEn: "Business card",
     detail: "\u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23 \xB7 \u0E01\u0E32\u0E23\u0E4C\u0E14\u0E2A\u0E30\u0E2A\u0E21 \xB7 \u0E04\u0E39\u0E1B\u0E2D\u0E07/\u0E01\u0E32\u0E23\u0E4C\u0E14\u0E40\u0E0A\u0E34\u0E0D",
+    detailEn: "Business cards \xB7 collectible cards \xB7 coupons/invitations",
     defaults: { W: 90, D: 55, H: 55 },
     // นามบัตรขนาดที่โรงพิมพ์ไทยใช้ 9×5.5 ซม.
     tilt: 0,
@@ -59293,9 +59716,35 @@ var TEMPLATES = [
     generate: generateCard
   },
   {
+    id: "banner",
+    nameTh: "\u0E41\u0E1A\u0E19\u0E40\u0E19\u0E2D\u0E23\u0E4C (banner)",
+    nameEn: "Banner",
+    detail: "\u0E42\u0E1E\u0E2A\u0E15\u0E4C\u0E42\u0E0B\u0E40\u0E0A\u0E35\u0E22\u0E25\u0E21\u0E35\u0E40\u0E14\u0E35\u0E22 \xB7 \u0E2A\u0E15\u0E2D\u0E23\u0E35\u0E48 \xB7 \u0E20\u0E32\u0E1E\u0E1B\u0E01 \u2014 \u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01 PNG/JPG",
+    detailEn: "Social media posts \xB7 stories \xB7 covers \u2014 exports PNG/JPG",
+    defaults: { W: bannerMm(BANNER_PRESETS[0].w), D: 55, H: bannerMm(BANNER_PRESETS[0].h) },
+    tilt: 0,
+    supportsHandle: false,
+    foldDepth: () => 0,
+    generate: generateBanner
+  },
+  {
+    id: "poster",
+    nameTh: "\u0E42\u0E1B\u0E2A\u0E40\u0E15\u0E2D\u0E23\u0E4C (poster)",
+    nameEn: "Poster",
+    detail: "\u0E07\u0E32\u0E19\u0E1E\u0E34\u0E21\u0E1E\u0E4C A4\u2013A1 \xB7 \u0E43\u0E1A\u0E1B\u0E25\u0E34\u0E27 \xB7 \u0E1B\u0E49\u0E32\u0E22\u0E1B\u0E23\u0E30\u0E01\u0E32\u0E28",
+    detailEn: "Print A4\u2013A1 \xB7 flyers \xB7 notices",
+    defaults: { W: POSTER_PRESETS[1].w, D: 55, H: POSTER_PRESETS[1].h },
+    tilt: 0,
+    supportsHandle: false,
+    foldDepth: () => 0,
+    generate: generatePoster
+  },
+  {
     id: "sticker",
     nameTh: "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E44\u0E14\u0E04\u0E31\u0E17 (die-cut sticker)",
+    nameEn: "Die-cut sticker",
     detail: "\u0E09\u0E25\u0E32\u0E01\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \xB7 \u0E42\u0E25\u0E42\u0E01\u0E49\u0E41\u0E1A\u0E23\u0E19\u0E14\u0E4C \xB7 \u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C\u0E15\u0E01\u0E41\u0E15\u0E48\u0E07",
+    detailEn: "Product labels \xB7 brand logos \xB7 decorative stickers",
     defaults: { W: 60, D: 60, H: 60 },
     tilt: 0,
     supportsHandle: false,
@@ -59303,6 +59752,21 @@ var TEMPLATES = [
     generate: (box) => generateSticker(box)
   }
 ];
+var D_MAX = 150;
+var D_MAX_ANY = 200;
+function templateMaxD(templateId, foldable) {
+  if (!foldable) return D_MAX;
+  return TEMPLATES.find((t) => t.id === templateId)?.maxD ?? D_MAX;
+}
+var W_MAX_ANY = 900;
+var H_MAX_ANY = 900;
+function templateSizeRange(templateId) {
+  if (isPrintMedia(templateId)) {
+    const r = MEDIA_SIZE[templateId];
+    return { min: r.min, maxW: r.max, maxH: r.max };
+  }
+  return { min: templateId === "sticker" ? 10 : 30, maxW: 250, maxH: 300 };
+}
 
 // src/core/finish.ts
 var FINISHES = [
@@ -59428,7 +59892,7 @@ var TEXT_FX_RANGE = {
   pad: [0, 100],
   round: [0, 100]
 };
-var LETTER_SPACING_RANGE = [-20, 100];
+var LETTER_SPACING_RANGE = [-30, 100];
 var TEXT_STRETCH_RANGE = [0.2, 5];
 
 // shared/contracts/projects.ts
@@ -59455,6 +59919,8 @@ var baseFields = {
   locked: external_exports.boolean().optional(),
   name: external_exports.string().max(120).optional(),
   groupId: shortId.optional(),
+  cell: external_exports.object({ r: external_exports.number().int().min(0).max(199), c: external_exports.number().int().min(0).max(199) }).strict().optional(),
+  // ช่องตาราง (tableOps.ts)
   flipX: external_exports.boolean().optional(),
   flipY: external_exports.boolean().optional(),
   opacity: finite.min(0).max(1).optional(),
@@ -59472,7 +59938,9 @@ var gradientSchema = external_exports.object({
   from: color,
   to: color,
   angle: finite.min(-36e3).max(36e3),
-  radial: external_exports.boolean().optional()
+  radial: external_exports.boolean().optional(),
+  kind: external_exports.enum(["angular", "diamond"]).optional(),
+  stops: external_exports.array(external_exports.object({ color, at: finite.min(0).max(1), alpha: finite.min(0).max(1).optional() }).strict()).min(2).max(8).optional()
 }).strict();
 var imageSchema = external_exports.object({
   ...baseFields,
@@ -59539,6 +60007,26 @@ var textSchema = external_exports.object({
   sx: finite.min(TEXT_STRETCH_RANGE[0]).max(TEXT_STRETCH_RANGE[1]).optional(),
   boxW: finite.positive().max(2e3).optional()
 }).strict();
+var shapeFxSchema = external_exports.object({
+  kind: external_exports.enum(["drop", "glow"]),
+  color: external_exports.union([external_exports.literal(""), color]).optional(),
+  dist: finite.min(SHAPE_FX_RANGE.dist[0]).max(SHAPE_FX_RANGE.dist[1]).optional(),
+  angle: finite.min(SHAPE_FX_RANGE.angle[0]).max(SHAPE_FX_RANGE.angle[1]).optional(),
+  blur: finite.min(SHAPE_FX_RANGE.blur[0]).max(SHAPE_FX_RANGE.blur[1]).optional(),
+  alpha: finite.min(SHAPE_FX_RANGE.alpha[0]).max(SHAPE_FX_RANGE.alpha[1]).optional()
+}).strict();
+var shapeOutlineSchema = external_exports.object({
+  width: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]),
+  color,
+  width2: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]).optional(),
+  color2: color.optional()
+}).strict();
+var shapePatternSchema = external_exports.object({
+  kind: external_exports.enum(["dots", "stripes", "grid", "checker"]),
+  color,
+  size: finite.min(PATTERN_SIZE_RANGE[0]).max(PATTERN_SIZE_RANGE[1]),
+  angle: finite.min(PATTERN_ANGLE_RANGE[0]).max(PATTERN_ANGLE_RANGE[1])
+}).strict();
 var shapeSchema = external_exports.object({
   ...baseFields,
   type: external_exports.literal("shape"),
@@ -59550,7 +60038,18 @@ var shapeSchema = external_exports.object({
   strokeW: finite.min(0).max(1e3),
   grad: gradientSchema.optional(),
   sides: external_exports.number().int().min(3).max(100).optional(),
-  dash: external_exports.boolean().optional()
+  flat: external_exports.boolean().optional(),
+  dash: external_exports.union([external_exports.boolean(), external_exports.enum(["short", "dot"])]).optional(),
+  radius: finite.min(0).max(500).optional(),
+  edge: external_exports.object({
+    kind: external_exports.enum(["scallop", "zigzag", "wave"]),
+    n: external_exports.number().int().min(3).max(200),
+    depth: finite.min(0).max(100)
+  }).strict().optional(),
+  cutout: external_exports.boolean().optional(),
+  fx: shapeFxSchema.optional(),
+  outline: shapeOutlineSchema.optional(),
+  pattern: shapePatternSchema.optional()
 }).strict();
 var nutritionRowSchema = external_exports.object({
   label: external_exports.string().max(1e3),
@@ -59593,6 +60092,8 @@ var pathSchema = external_exports.object({
   ...baseFields,
   type: external_exports.literal("path"),
   anchors: external_exports.array(anchorSchema).min(2).max(2e4),
+  // เส้นรอบรูปเพิ่มจากรวม/หักลบรูปร่าง (src/core/shapeBoolean.ts) — เติม evenodd
+  subpaths: external_exports.array(external_exports.array(anchorSchema).min(3).max(2e4)).max(1e3).optional(),
   closed: external_exports.boolean(),
   w: positiveSize,
   h: positiveSize,
@@ -59600,7 +60101,11 @@ var pathSchema = external_exports.object({
   stroke: paint,
   strokeW: finite.min(0).max(1e3),
   grad: gradientSchema.optional(),
-  dash: external_exports.boolean().optional()
+  dash: external_exports.union([external_exports.boolean(), external_exports.enum(["short", "dot"])]).optional(),
+  cutout: external_exports.boolean().optional(),
+  fx: shapeFxSchema.optional(),
+  outline: shapeOutlineSchema.optional(),
+  pattern: shapePatternSchema.optional()
 }).strict();
 var decoSchema = external_exports.discriminatedUnion("type", [
   imageSchema,
@@ -59612,15 +60117,17 @@ var decoSchema = external_exports.discriminatedUnion("type", [
 var currentSpecSchema = external_exports.object({
   template: external_exports.string().refine((value) => TEMPLATES.some((template) => template.id === value), "unknown template"),
   materialId: external_exports.string().refine((value) => MATERIALS.some((material) => material.id === value), "unknown material"),
-  // สติกเกอร์เล็กได้ถึง 10 มม. (แผ่นหลายดวง) — งานอื่นขั้นต่ำ 30 (ตรงกับ parseSpec ฝั่ง client)
-  W: finite.min(10).max(250),
-  D: finite.min(20).max(150),
-  H: finite.min(10).max(300),
+  // ช่วงขนาดต่อ template ตาม templateSizeRange (ตรงกับ parseSpec ฝั่ง client): สติกเกอร์ ≥ 10, แบนเนอร์/โปสเตอร์ใหญ่ได้ถึง 900
+  W: finite.min(10).max(W_MAX_ANY),
+  D: finite.min(20).max(D_MAX_ANY),
+  H: finite.min(10).max(H_MAX_ANY),
   handle: external_exports.boolean()
 }).strict().superRefine((spec, context) => {
-  if (spec.template === "sticker") return;
+  const range = templateSizeRange(spec.template);
   for (const key of ["W", "H"]) {
-    if (spec[key] < 30) context.addIssue({ code: "custom", path: [key], message: `${key} \u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E19\u0E49\u0E2D\u0E22\u0E01\u0E27\u0E48\u0E32 30` });
+    const max = key === "W" ? range.maxW : range.maxH;
+    if (spec[key] < range.min) context.addIssue({ code: "custom", path: [key], message: `${key} \u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E19\u0E49\u0E2D\u0E22\u0E01\u0E27\u0E48\u0E32 ${range.min}` });
+    else if (spec[key] > max) context.addIssue({ code: "custom", path: [key], message: `${key} \u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E40\u0E01\u0E34\u0E19 ${max}` });
   }
 });
 var aiInfoSchema = external_exports.object({
@@ -59648,6 +60155,7 @@ var cloudProjectDocumentSchema = external_exports.object({
   qty: external_exports.number().int().min(1).max(1e6),
   fillColor: color.nullable(),
   fillImage: fillImageSchema.nullable().optional(),
+  fillGrad: gradientSchema.optional(),
   labelStyle: external_exports.enum(["body", "full", "band", "neck"]).optional(),
   neckH: finite.min(1).max(300).optional(),
   rectDepth: finite.min(1).max(300).optional(),
@@ -59662,6 +60170,8 @@ var cloudProjectDocumentSchema = external_exports.object({
   }).strict().optional(),
   capStyle: external_exports.enum(["none", "screw", "flip", "pump", "cork", "foil", "crown", "oval"]).optional(),
   capColor: color.optional(),
+  bleed: finite.min(3).max(10).optional(),
+  // ระยะตัดตก มม.
   pouchStyle: external_exports.enum(["stand", "kseal", "flat", "gusset", "box", "pillow", "spout"]).optional(),
   zipper: external_exports.boolean().optional(),
   pouchAddons: external_exports.object({
@@ -59689,7 +60199,7 @@ var cloudProjectDocumentSchema = external_exports.object({
   histIdx: external_exports.number().int().min(-1).max(29)
 }).strict().superRefine((document2, context) => {
   const pathPoints = document2.decos.reduce(
-    (total, deco) => total + (deco.type === "path" ? deco.anchors.length : 0),
+    (total, deco) => total + (deco.type === "path" ? deco.anchors.length + (deco.subpaths ?? []).reduce((n, ring) => n + ring.length, 0) : 0),
     0
   );
   if (pathPoints > 2e4) {
@@ -60156,6 +60666,72 @@ function createSupabaseSessionService(config2) {
   return new SupabaseSessionService(client, config2.issuer);
 }
 
+// server/modules/admin/aiCheck.ts
+init_sdk();
+
+// server/modules/ai/providerFailure.ts
+function isAnthropicBillingError(error62) {
+  return error62.status === 402 || error62.status === 400 && /credit balance|spend limit|billing/i.test(error62.message);
+}
+
+// server/modules/admin/aiCheck.ts
+var RESULT_TTL_MS = 15e3;
+function providerStatus(error62) {
+  if (!(error62 instanceof Anthropic.APIError)) return "provider_unavailable";
+  if (isAnthropicBillingError(error62)) return "billing_limit";
+  switch (error62.status) {
+    case 401:
+      return "invalid_key";
+    case 403:
+      return "permission_denied";
+    case 404:
+      return "model_unavailable";
+    case 429:
+      return "rate_limited";
+    case 400:
+      return "request_rejected";
+    default:
+      return "provider_unavailable";
+  }
+}
+async function probeAnthropicAi(config2) {
+  if (!config2) return { status: "not_configured", model: null, checkedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  let status;
+  try {
+    const client = new Anthropic({
+      apiKey: config2.anthropicApiKey,
+      authToken: null,
+      timeout: 8e3,
+      maxRetries: 0,
+      logLevel: "off"
+    });
+    const result = await client.messages.create({
+      model: config2.model,
+      max_tokens: 16,
+      messages: [{ role: "user", content: "Reply with OK." }]
+    });
+    status = result?.type === "message" ? "available" : "provider_unavailable";
+  } catch (error62) {
+    status = providerStatus(error62);
+  }
+  return { status, model: config2.model, checkedAt: (/* @__PURE__ */ new Date()).toISOString() };
+}
+function createAdminAiCheck(config2) {
+  let recent;
+  let inFlight;
+  return function checkAi() {
+    if (inFlight) return inFlight;
+    if (recent && recent.expiresAt > Date.now()) return Promise.resolve(recent.result);
+    inFlight = probeAnthropicAi(config2).then((result) => {
+      recent = { result, expiresAt: Date.now() + RESULT_TTL_MS };
+      return result;
+    }).finally(() => {
+      inFlight = void 0;
+    });
+    return inFlight;
+  };
+}
+
 // server/modules/ai/aiService.ts
 init_sdk();
 
@@ -60163,9 +60739,14 @@ init_sdk();
 import { execFile as execFile2 } from "node:child_process";
 import { promisify as promisify2 } from "node:util";
 init_sdk();
+var TEMPLATES2 = TEMPLATES.filter((t) => !isPrintMedia(t.id));
 var execFileP = promisify2(execFile2);
 var LIMITS = { W: [30, 250], D: [20, 150], H: [30, 300] };
-var TEMPLATE_IDS = TEMPLATES.map((t) => t.id);
+var TEMPLATE_IDS = TEMPLATES2.map((t) => t.id);
+var dLimit = (template, materialId) => [
+  LIMITS.D[0],
+  templateMaxD(template, MATERIALS.find((m) => m.id === materialId)?.foldable ?? true)
+];
 var clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(v * 2) / 2));
 var COMMON_ITEMS = [
   { re: /แยม/, w: 65, d: 65, h: 110, label: "\u0E02\u0E27\u0E14\u0E41\u0E22\u0E21 200 \u0E21\u0E25. \u2248 \u230065\xD7110 \u0E21\u0E21.", fragile: true },
@@ -60181,7 +60762,7 @@ function systemPrompt(answer, why) {
   return `\u0E04\u0E38\u0E13\u0E04\u0E37\u0E2D\u0E27\u0E34\u0E28\u0E27\u0E01\u0E23\u0E1A\u0E23\u0E23\u0E08\u0E38\u0E20\u0E31\u0E13\u0E11\u0E4C \u0E2B\u0E19\u0E49\u0E32\u0E17\u0E35\u0E48\u0E04\u0E37\u0E2D\u0E41\u0E1B\u0E25\u0E07\u0E04\u0E33\u0E2D\u0E18\u0E34\u0E1A\u0E32\u0E22\u0E02\u0E2D\u0E07\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32 (\u0E20\u0E32\u0E29\u0E32\u0E1E\u0E39\u0E14) \u0E40\u0E1B\u0E47\u0E19\u0E2A\u0E40\u0E1B\u0E01\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E17\u0E35\u0E48\u0E04\u0E33\u0E19\u0E27\u0E13\u0E41\u0E25\u0E49\u0E27 ${answer}
 
 ## \u0E23\u0E39\u0E1B\u0E41\u0E1A\u0E1A\u0E01\u0E25\u0E48\u0E2D\u0E07 (template)
-${TEMPLATES.map((t) => `- ${t.id}: ${t.nameTh} \u2014 ${t.detail}`).join("\n")}
+${TEMPLATES2.map((t) => `- ${t.id}: ${t.nameTh} \u2014 ${t.detail}`).join("\n")}
 \u0E41\u0E19\u0E27\u0E01\u0E32\u0E23\u0E40\u0E25\u0E37\u0E2D\u0E01: \u0E02\u0E2D\u0E07\u0E0A\u0E34\u0E49\u0E19\u0E40\u0E14\u0E35\u0E22\u0E27/\u0E41\u0E19\u0E27\u0E15\u0E31\u0E49\u0E07/\u0E23\u0E35\u0E40\u0E17\u0E25 \u2192 tuck-end (\u0E2B\u0E23\u0E37\u0E2D reverse-tuck \u0E40\u0E21\u0E37\u0E48\u0E2D\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E02\u0E2D\u0E1D\u0E32\u0E40\u0E2A\u0E35\u0E22\u0E1A\u0E2A\u0E25\u0E31\u0E1A/\u0E1C\u0E31\u0E07\u0E21\u0E32\u0E15\u0E23\u0E10\u0E32\u0E19\u0E42\u0E23\u0E07\u0E1E\u0E34\u0E21\u0E1E\u0E4C \u0E1D\u0E32\u0E1A\u0E19-\u0E25\u0E48\u0E32\u0E07\u0E04\u0E19\u0E25\u0E30\u0E14\u0E49\u0E32\u0E19); \u0E2A\u0E48\u0E07\u0E44\u0E1B\u0E23\u0E29\u0E13\u0E35\u0E22\u0E4C/\u0E02\u0E2D\u0E07\u0E2B\u0E25\u0E32\u0E22\u0E0A\u0E34\u0E49\u0E19/\u0E02\u0E2D\u0E07\u0E41\u0E1A\u0E19/\u0E40\u0E1B\u0E34\u0E14\u0E07\u0E48\u0E32\u0E22 \u2192 mailer; \u0E07\u0E32\u0E19\u0E2A\u0E48\u0E07\u0E17\u0E35\u0E48\u0E40\u0E19\u0E49\u0E19\u0E41\u0E02\u0E47\u0E07\u0E41\u0E23\u0E07/\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21/\u0E1C\u0E25\u0E34\u0E15\u0E08\u0E33\u0E19\u0E27\u0E19\u0E21\u0E32\u0E01\u0E41\u0E1A\u0E1A\u0E44\u0E21\u0E48\u0E43\u0E0A\u0E49\u0E01\u0E32\u0E27 (subscription box, \u0E02\u0E2D\u0E07\u0E41\u0E15\u0E01\u0E07\u0E48\u0E32\u0E22) \u2192 fefco-0427; \u0E0A\u0E38\u0E14\u0E02\u0E27\u0E14/\u0E01\u0E23\u0E30\u0E1B\u0E4B\u0E2D\u0E07\u0E2B\u0E25\u0E32\u0E22\u0E43\u0E1A\u0E41\u0E1A\u0E1A\u0E22\u0E01\u0E2B\u0E34\u0E49\u0E27 (4-pack, 6-pack, \u0E02\u0E2D\u0E07\u0E1D\u0E32\u0E01\u0E42\u0E0A\u0E27\u0E4C\u0E02\u0E27\u0E14) \u2192 bottle-carrier; \u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D/\u0E40\u0E1A\u0E40\u0E01\u0E2D\u0E23\u0E35\u0E48/\u0E04\u0E38\u0E01\u0E01\u0E35\u0E49/\u0E2D\u0E32\u0E2B\u0E32\u0E23\u0E17\u0E35\u0E48\u0E2D\u0E22\u0E32\u0E01\u0E44\u0E14\u0E49\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2B\u0E39\u0E2B\u0E34\u0E49\u0E27\u0E17\u0E23\u0E07\u0E08\u0E31\u0E48\u0E27 (\u0E16\u0E37\u0E2D\u0E2A\u0E27\u0E22) \u2192 gable; \u0E16\u0E32\u0E14\u0E2D\u0E32\u0E2B\u0E32\u0E23/\u0E14\u0E34\u0E2A\u0E40\u0E1E\u0E25\u0E22\u0E4C/\u0E25\u0E34\u0E49\u0E19\u0E0A\u0E31\u0E01 \u2192 tray; \u0E41\u0E04\u0E48\u0E1B\u0E25\u0E2D\u0E01\u0E23\u0E31\u0E14\u0E23\u0E2D\u0E1A\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E17\u0E35\u0E48\u0E21\u0E35\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2D\u0E22\u0E39\u0E48\u0E41\u0E25\u0E49\u0E27 \u2192 sleeve. \u0E2A\u0E33\u0E2B\u0E23\u0E31\u0E1A mailer/fefco-0427: H \u0E04\u0E37\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E2A\u0E39\u0E07\u0E01\u0E25\u0E48\u0E2D\u0E07 (\u0E21\u0E31\u0E01\u0E40\u0E15\u0E35\u0E49\u0E22 \u0E40\u0E0A\u0E48\u0E19 40-80) \u0E2A\u0E48\u0E27\u0E19 W\xD7D \u0E04\u0E37\u0E2D footprint; \u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23/business card \u2192 card
 
 ## \u0E04\u0E27\u0E32\u0E21\u0E2B\u0E21\u0E32\u0E22\u0E02\u0E2D\u0E07 W/D/H \u0E15\u0E48\u0E2D template (\u0E2A\u0E33\u0E04\u0E31\u0E0D)
@@ -60192,7 +60773,7 @@ ${TEMPLATES.map((t) => `- ${t.id}: ${t.nameTh} \u2014 ${t.detail}`).join("\n")}
 - rollover-mailer: \u0E01\u0E25\u0E48\u0E2D\u0E07\u0E44\u0E1B\u0E23\u0E29\u0E13\u0E35\u0E22\u0E4C\u0E1D\u0E32\u0E1E\u0E31\u0E1A \u0E1C\u0E19\u0E31\u0E07\u0E02\u0E49\u0E32\u0E07\u0E21\u0E49\u0E27\u0E19\u0E17\u0E1A\u0E2A\u0E2D\u0E07\u0E0A\u0E31\u0E49\u0E19 (rollover) \u0E02\u0E2D\u0E1A\u0E40\u0E23\u0E35\u0E22\u0E1A\u0E41\u0E02\u0E47\u0E07\u0E41\u0E23\u0E07 \u2014 e-commerce \u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21; W\xD7D = footprint, H = \u0E04\u0E27\u0E32\u0E21\u0E2A\u0E39\u0E07 (\u0E21\u0E31\u0E01\u0E40\u0E15\u0E35\u0E49\u0E22), handle=false
 - lid-box (\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1D\u0E32\u0E04\u0E23\u0E2D\u0E1A): \u0E10\u0E32\u0E19\u0E16\u0E32\u0E14\u0E25\u0E36\u0E01 + \u0E1D\u0E32\u0E04\u0E23\u0E2D\u0E1A\u0E16\u0E32\u0E14\u0E15\u0E37\u0E49\u0E19\u0E2A\u0E27\u0E21\u0E17\u0E31\u0E1A (2 \u0E0A\u0E34\u0E49\u0E19) \u2014 W\xD7D\xD7H = \u0E02\u0E19\u0E32\u0E14\u0E14\u0E49\u0E32\u0E19\u0E43\u0E19\u0E02\u0E2D\u0E07\u0E10\u0E32\u0E19; \u0E23\u0E30\u0E1A\u0E1A\u0E2A\u0E23\u0E49\u0E32\u0E07\u0E1D\u0E32\u0E43\u0E2B\u0E49\u0E40\u0E2D\u0E07 (\u0E01\u0E27\u0E49\u0E32\u0E07/\u0E25\u0E36\u0E01\u0E01\u0E27\u0E48\u0E32\u0E40\u0E25\u0E47\u0E01\u0E19\u0E49\u0E2D\u0E22 \u0E2A\u0E39\u0E07 ~40%), handle=false; \u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D/\u0E23\u0E2D\u0E07\u0E40\u0E17\u0E49\u0E32/\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E2A\u0E33\u0E2D\u0E32\u0E07\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21 \u0E17\u0E35\u0E48\u0E15\u0E49\u0E2D\u0E07\u0E01\u0E32\u0E23\u0E1D\u0E32\u0E04\u0E23\u0E2D\u0E1A\u0E41\u0E22\u0E01\u0E0A\u0E34\u0E49\u0E19
 - slide-box (\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1D\u0E32\u0E2A\u0E44\u0E25\u0E14\u0E4C/matchbox): \u0E25\u0E34\u0E49\u0E19\u0E0A\u0E31\u0E01 (\u0E16\u0E32\u0E14) \u0E40\u0E25\u0E37\u0E48\u0E2D\u0E19\u0E40\u0E02\u0E49\u0E32-\u0E2D\u0E2D\u0E01\u0E43\u0E19\u0E1B\u0E25\u0E2D\u0E01\u0E2A\u0E27\u0E21\u0E20\u0E32\u0E22\u0E19\u0E2D\u0E01 (2 \u0E0A\u0E34\u0E49\u0E19) \u2014 W\xD7D\xD7H = \u0E02\u0E19\u0E32\u0E14\u0E14\u0E49\u0E32\u0E19\u0E43\u0E19\u0E02\u0E2D\u0E07\u0E25\u0E34\u0E49\u0E19\u0E0A\u0E31\u0E01 (D = \u0E17\u0E34\u0E28\u0E40\u0E25\u0E37\u0E48\u0E2D\u0E19), \u0E23\u0E30\u0E1A\u0E1A\u0E2A\u0E23\u0E49\u0E32\u0E07\u0E1B\u0E25\u0E2D\u0E01\u0E2A\u0E27\u0E21\u0E43\u0E2B\u0E49\u0E40\u0E2D\u0E07, handle=false; \u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E1B\u0E23\u0E30\u0E14\u0E31\u0E1A/\u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D\u0E0A\u0E34\u0E49\u0E19\u0E40\u0E25\u0E47\u0E01/\u0E44\u0E21\u0E49\u0E02\u0E35\u0E14
-- display-box (\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1D\u0E32\u0E02\u0E49\u0E32\u0E07/\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E48\u0E32\u0E07): \u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1B\u0E34\u0E14 5 \u0E14\u0E49\u0E32\u0E19 + \u0E1D\u0E32\u0E2B\u0E19\u0E49\u0E32\u0E40\u0E1B\u0E34\u0E14\u0E44\u0E14\u0E49 \u0E40\u0E08\u0E32\u0E30\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E48\u0E32\u0E07\u0E42\u0E0A\u0E27\u0E4C\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \u2014 W\xD7D\xD7H = \u0E02\u0E19\u0E32\u0E14\u0E14\u0E49\u0E32\u0E19\u0E43\u0E19, handle=false; \u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E42\u0E0A\u0E27\u0E4C\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32/\u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D/\u0E02\u0E2D\u0E07\u0E2A\u0E30\u0E2A\u0E21\u0E17\u0E35\u0E48\u0E2D\u0E22\u0E32\u0E01\u0E43\u0E2B\u0E49\u0E40\u0E2B\u0E47\u0E19\u0E02\u0E49\u0E32\u0E07\u0E43\u0E19
+- display-box (\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E48\u0E32\u0E07): \u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1D\u0E32\u0E40\u0E2A\u0E35\u0E22\u0E1A\u0E1A\u0E19-\u0E25\u0E48\u0E32\u0E07 \u0E40\u0E08\u0E32\u0E30\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E48\u0E32\u0E07\u0E21\u0E38\u0E21\u0E21\u0E19\u0E1A\u0E19\u0E41\u0E1C\u0E07\u0E2B\u0E19\u0E49\u0E32 (\u0E1D\u0E32\u0E17\u0E31\u0E49\u0E07\u0E2A\u0E2D\u0E07\u0E15\u0E48\u0E2D\u0E08\u0E32\u0E01\u0E41\u0E1C\u0E07\u0E2B\u0E19\u0E49\u0E32) \u2014 W\xD7D = footprint \u0E14\u0E49\u0E32\u0E19\u0E43\u0E19, H = \u0E2A\u0E39\u0E07\u0E14\u0E49\u0E32\u0E19\u0E43\u0E19, handle=false; \u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E42\u0E0A\u0E27\u0E4C\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32/\u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D/\u0E02\u0E2D\u0E07\u0E2A\u0E30\u0E2A\u0E21\u0E17\u0E35\u0E48\u0E2D\u0E22\u0E32\u0E01\u0E43\u0E2B\u0E49\u0E40\u0E2B\u0E47\u0E19\u0E02\u0E49\u0E32\u0E07\u0E43\u0E19
 - hanging-door-box: \u0E01\u0E25\u0E48\u0E2D\u0E07\u0E41\u0E02\u0E27\u0E19\u0E2B\u0E19\u0E49\u0E32\u0E23\u0E49\u0E32\u0E19 \u0E1D\u0E32\u0E2B\u0E19\u0E49\u0E32\u0E17\u0E36\u0E1A\u0E40\u0E1B\u0E34\u0E14\u0E08\u0E32\u0E01\u0E1A\u0E32\u0E19\u0E1E\u0E31\u0E1A\u0E14\u0E49\u0E32\u0E19\u0E02\u0E49\u0E32\u0E07\u0E41\u0E25\u0E30\u0E1B\u0E34\u0E14\u0E14\u0E49\u0E27\u0E22\u0E25\u0E34\u0E49\u0E19\u0E40\u0E2A\u0E35\u0E22\u0E1A \u0E21\u0E35\u0E41\u0E1C\u0E07\u0E40\u0E08\u0E32\u0E30\u0E23\u0E39\u0E41\u0E02\u0E27\u0E19\u0E40\u0E2B\u0E19\u0E37\u0E2D\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E43\u0E19\u0E15\u0E31\u0E27 \u0E43\u0E2B\u0E49\u0E43\u0E0A\u0E49 handle=false \u0E41\u0E25\u0E30\u0E23\u0E30\u0E1A\u0E38 H \u0E40\u0E1B\u0E47\u0E19\u0E04\u0E27\u0E32\u0E21\u0E2A\u0E39\u0E07\u0E14\u0E49\u0E32\u0E19\u0E43\u0E19\u0E02\u0E2D\u0E07\u0E15\u0E31\u0E27\u0E01\u0E25\u0E48\u0E2D\u0E07
 - tapered-lid-box: \u0E01\u0E25\u0E48\u0E2D\u0E07\u0E17\u0E23\u0E07\u0E04\u0E32\u0E07\u0E2B\u0E21\u0E39\u0E1D\u0E32\u0E1E\u0E31\u0E1A\u0E15\u0E34\u0E14\u0E14\u0E49\u0E32\u0E19\u0E2B\u0E25\u0E31\u0E07\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E25\u0E34\u0E49\u0E19\u0E40\u0E2A\u0E35\u0E22\u0E1A; W/D \u0E04\u0E37\u0E2D\u0E02\u0E19\u0E32\u0E14\u0E14\u0E49\u0E32\u0E19\u0E43\u0E19\u0E17\u0E35\u0E48\u0E10\u0E32\u0E19 \u0E1B\u0E32\u0E01\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E01\u0E27\u0E49\u0E32\u0E07\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13 73% \u0E02\u0E2D\u0E07 W, H \u0E04\u0E37\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E2A\u0E39\u0E07\u0E14\u0E49\u0E32\u0E19\u0E43\u0E19, handle=false
 - gable: \u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2B\u0E39\u0E2B\u0E34\u0E49\u0E27 (carry box) \u0E17\u0E48\u0E2D\u0E17\u0E32\u0E01\u0E32\u0E27\u0E02\u0E49\u0E32\u0E07 + \u0E01\u0E49\u0E19\u0E25\u0E47\u0E2D\u0E01 \u2014 \u0E1D\u0E32\u0E41\u0E1A\u0E19\u0E08\u0E32\u0E01\u0E1C\u0E19\u0E31\u0E07\u0E2B\u0E19\u0E49\u0E32-\u0E2B\u0E25\u0E31\u0E07\u0E1E\u0E31\u0E1A\u0E1B\u0E34\u0E14\u0E1B\u0E32\u0E01 \u0E2B\u0E39\u0E2B\u0E34\u0E49\u0E27\u0E04\u0E32\u0E07\u0E2B\u0E21\u0E39\u0E40\u0E08\u0E32\u0E30\u0E23\u0E39\u0E08\u0E31\u0E1A\u0E15\u0E31\u0E49\u0E07\u0E01\u0E25\u0E32\u0E07\u0E2A\u0E2D\u0E07\u0E0A\u0E31\u0E49\u0E19 \u0E41\u0E1C\u0E07\u0E1B\u0E34\u0E14\u0E1A\u0E19\u0E08\u0E32\u0E01\u0E1C\u0E19\u0E31\u0E07\u0E02\u0E49\u0E32\u0E07\u0E41\u0E22\u0E01\u0E2A\u0E2D\u0E07\u0E0B\u0E35\u0E01\u0E1E\u0E31\u0E1A\u0E17\u0E31\u0E1A\u0E1D\u0E32\u0E02\u0E49\u0E32\u0E07\u0E25\u0E30\u0E0B\u0E35\u0E01\u0E02\u0E2D\u0E07\u0E2B\u0E39\u0E2B\u0E34\u0E49\u0E27 \u0E1B\u0E25\u0E32\u0E22\u0E40\u0E2A\u0E35\u0E22\u0E1A\u0E25\u0E47\u0E2D\u0E01\u0E23\u0E48\u0E2D\u0E07\u0E01\u0E25\u0E32\u0E07 (handle \u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19 false \u2014 \u0E2B\u0E39\u0E2B\u0E34\u0E49\u0E27\u0E21\u0E35\u0E43\u0E19\u0E15\u0E31\u0E27); W\xD7D = footprint, H = \u0E2A\u0E39\u0E07\u0E1C\u0E19\u0E31\u0E07 (\u0E23\u0E30\u0E1A\u0E1A\u0E40\u0E1E\u0E34\u0E48\u0E21\u0E2B\u0E39\u0E2B\u0E34\u0E49\u0E27\u0E40\u0E2B\u0E19\u0E37\u0E2D\u0E1B\u0E32\u0E01\u0E43\u0E2B\u0E49\u0E40\u0E2D\u0E07) \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E40\u0E1A\u0E40\u0E01\u0E2D\u0E23\u0E35\u0E48/\u0E2D\u0E32\u0E2B\u0E32\u0E23\u0E16\u0E37\u0E2D\u0E01\u0E25\u0E31\u0E1A/\u0E02\u0E2D\u0E07\u0E02\u0E27\u0E31\u0E0D
@@ -60233,11 +60814,11 @@ ${COMMON_ITEMS.map((i) => `- ${i.label}${i.fragile ? " (\u0E40\u0E1B\u0E23\u0E32
 2. \u0E08\u0E31\u0E14 layout \u0E41\u0E16\u0E27 \xD7 \u0E04\u0E2D\u0E25\u0E31\u0E21\u0E19\u0E4C: W = \u0E04\u0E2D\u0E25\u0E31\u0E21\u0E19\u0E4C\xD7\u0E01\u0E27\u0E49\u0E32\u0E07\u0E0A\u0E34\u0E49\u0E19 + \u0E0A\u0E48\u0E2D\u0E07\u0E44\u0E1F, D = \u0E41\u0E16\u0E27\xD7\u0E25\u0E36\u0E01\u0E0A\u0E34\u0E49\u0E19 + \u0E0A\u0E48\u0E2D\u0E07\u0E44\u0E1F
 3. \u0E0A\u0E48\u0E2D\u0E07\u0E44\u0E1F\u0E23\u0E30\u0E2B\u0E27\u0E48\u0E32\u0E07\u0E0A\u0E34\u0E49\u0E19\u0E41\u0E25\u0E30\u0E02\u0E2D\u0E1A 3-5 \u0E21\u0E21. \u0E02\u0E2D\u0E07\u0E40\u0E1B\u0E23\u0E32\u0E30 (\u0E41\u0E01\u0E49\u0E27 \u0E40\u0E0B\u0E23\u0E32\u0E21\u0E34\u0E01 \u0E02\u0E27\u0E14\u0E41\u0E01\u0E49\u0E27) \u0E40\u0E1C\u0E37\u0E48\u0E2D 5-8 \u0E21\u0E21. \u0E15\u0E48\u0E2D\u0E14\u0E49\u0E32\u0E19\u0E2A\u0E33\u0E2B\u0E23\u0E31\u0E1A\u0E27\u0E31\u0E2A\u0E14\u0E38\u0E01\u0E31\u0E19\u0E01\u0E23\u0E30\u0E41\u0E17\u0E01
 4. H = \u0E04\u0E27\u0E32\u0E21\u0E2A\u0E39\u0E07\u0E0A\u0E34\u0E49\u0E19 + 4-6 \u0E21\u0E21. (tuck-end/sleeve) \u2014 \u0E2A\u0E33\u0E2B\u0E23\u0E31\u0E1A mailer \u0E02\u0E2D\u0E07\u0E21\u0E31\u0E01\u0E27\u0E32\u0E07\u0E19\u0E2D\u0E19 H = \u0E04\u0E27\u0E32\u0E21\u0E2B\u0E19\u0E32\u0E0A\u0E34\u0E49\u0E19 + \u0E40\u0E1C\u0E37\u0E48\u0E2D
-5. \u0E02\u0E2D\u0E1A\u0E40\u0E02\u0E15: W 30-250, D 20-150, H 30-300 \u2014 \u0E16\u0E49\u0E32\u0E40\u0E01\u0E34\u0E19\u0E43\u0E2B\u0E49\u0E08\u0E31\u0E14 layout \u0E43\u0E2B\u0E21\u0E48 (\u0E40\u0E1E\u0E34\u0E48\u0E21\u0E41\u0E16\u0E27) \u0E08\u0E19\u0E2D\u0E22\u0E39\u0E48\u0E43\u0E19\u0E0A\u0E48\u0E27\u0E07
+5. \u0E02\u0E2D\u0E1A\u0E40\u0E02\u0E15: W 30-250, D 20-150 (fefco-0215 \u0E44\u0E14\u0E49\u0E16\u0E36\u0E07 200), H 30-300 \u2014 \u0E16\u0E49\u0E32\u0E40\u0E01\u0E34\u0E19\u0E43\u0E2B\u0E49\u0E08\u0E31\u0E14 layout \u0E43\u0E2B\u0E21\u0E48 (\u0E40\u0E1E\u0E34\u0E48\u0E21\u0E41\u0E16\u0E27) \u0E08\u0E19\u0E2D\u0E22\u0E39\u0E48\u0E43\u0E19\u0E0A\u0E48\u0E27\u0E07
 
 ## \u0E40\u0E0A\u0E47\u0E04\u0E43\u0E2B\u0E49\u0E1C\u0E48\u0E32\u0E19\u0E01\u0E48\u0E2D\u0E19\u0E2A\u0E48\u0E07\u0E04\u0E33\u0E15\u0E2D\u0E1A\u0E17\u0E38\u0E01\u0E04\u0E23\u0E31\u0E49\u0E07 (fit check)
 1. \u0E04\u0E33\u0E19\u0E27\u0E13\u0E1E\u0E37\u0E49\u0E19\u0E17\u0E35\u0E48\u0E17\u0E35\u0E48\u0E02\u0E2D\u0E07\u0E15\u0E49\u0E2D\u0E07\u0E43\u0E0A\u0E49\u0E08\u0E23\u0E34\u0E07 (\u0E23\u0E27\u0E21\u0E0A\u0E48\u0E2D\u0E07\u0E44\u0E1F/\u0E01\u0E31\u0E19\u0E01\u0E23\u0E30\u0E41\u0E17\u0E01) \u0E40\u0E17\u0E35\u0E22\u0E1A\u0E01\u0E31\u0E1A W\xD7D\xD7H \u0E17\u0E35\u0E48\u0E08\u0E30\u0E15\u0E2D\u0E1A \u2014 \u0E16\u0E49\u0E32\u0E43\u0E2A\u0E48\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E08\u0E23\u0E34\u0E07 \u0E2B\u0E49\u0E32\u0E21\u0E40\u0E02\u0E35\u0E22\u0E19 assumptions/layoutNote/${why} \u0E40\u0E2B\u0E21\u0E37\u0E2D\u0E19\u0E43\u0E2A\u0E48\u0E44\u0E14\u0E49
-2. \u0E16\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E23\u0E37\u0E2D\u0E08\u0E33\u0E19\u0E27\u0E19\u0E17\u0E35\u0E48\u0E02\u0E2D\u0E40\u0E01\u0E34\u0E19\u0E25\u0E34\u0E21\u0E34\u0E15\u0E23\u0E30\u0E1A\u0E1A (\u0E15\u0E49\u0E2D\u0E07\u0E43\u0E0A\u0E49 W>250 / D>150 / H>300): \u0E43\u0E2B\u0E49 assumptions \u0E02\u0E49\u0E2D\u0E41\u0E23\u0E01\u0E02\u0E36\u0E49\u0E19\u0E15\u0E49\u0E19\u0E14\u0E49\u0E27\u0E22 "\u0E02\u0E49\u0E2D\u0E08\u0E33\u0E01\u0E31\u0E14:" \u0E1A\u0E2D\u0E01\u0E15\u0E23\u0E07\u0E46 \u0E27\u0E48\u0E32\u0E43\u0E2A\u0E48\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14 \u0E43\u0E2A\u0E48\u0E44\u0E14\u0E49\u0E08\u0E23\u0E34\u0E07\u0E01\u0E35\u0E48\u0E0A\u0E34\u0E49\u0E19/\u0E02\u0E19\u0E32\u0E14\u0E44\u0E2B\u0E19 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E17\u0E32\u0E07\u0E40\u0E25\u0E37\u0E2D\u0E01 (\u0E41\u0E22\u0E01\u0E2B\u0E25\u0E32\u0E22\u0E01\u0E25\u0E48\u0E2D\u0E07, \u0E0B\u0E49\u0E2D\u0E19\u0E2B\u0E25\u0E32\u0E22\u0E0A\u0E31\u0E49\u0E19, \u0E15\u0E31\u0E14\u0E08\u0E33\u0E19\u0E27\u0E19) \u2014 \u0E41\u0E25\u0E49\u0E27\u0E15\u0E31\u0E49\u0E07 W/D/H \u0E40\u0E1B\u0E47\u0E19\u0E04\u0E48\u0E32\u0E17\u0E35\u0E48\u0E14\u0E35\u0E17\u0E35\u0E48\u0E2A\u0E38\u0E14\u0E40\u0E17\u0E48\u0E32\u0E17\u0E35\u0E48\u0E17\u0E33\u0E44\u0E14\u0E49
+2. \u0E16\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E23\u0E37\u0E2D\u0E08\u0E33\u0E19\u0E27\u0E19\u0E17\u0E35\u0E48\u0E02\u0E2D\u0E40\u0E01\u0E34\u0E19\u0E25\u0E34\u0E21\u0E34\u0E15\u0E23\u0E30\u0E1A\u0E1A (\u0E15\u0E49\u0E2D\u0E07\u0E43\u0E0A\u0E49 W>250 / D>150 (fefco-0215: D>200) / H>300): \u0E43\u0E2B\u0E49 assumptions \u0E02\u0E49\u0E2D\u0E41\u0E23\u0E01\u0E02\u0E36\u0E49\u0E19\u0E15\u0E49\u0E19\u0E14\u0E49\u0E27\u0E22 "\u0E02\u0E49\u0E2D\u0E08\u0E33\u0E01\u0E31\u0E14:" \u0E1A\u0E2D\u0E01\u0E15\u0E23\u0E07\u0E46 \u0E27\u0E48\u0E32\u0E43\u0E2A\u0E48\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14 \u0E43\u0E2A\u0E48\u0E44\u0E14\u0E49\u0E08\u0E23\u0E34\u0E07\u0E01\u0E35\u0E48\u0E0A\u0E34\u0E49\u0E19/\u0E02\u0E19\u0E32\u0E14\u0E44\u0E2B\u0E19 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E17\u0E32\u0E07\u0E40\u0E25\u0E37\u0E2D\u0E01 (\u0E41\u0E22\u0E01\u0E2B\u0E25\u0E32\u0E22\u0E01\u0E25\u0E48\u0E2D\u0E07, \u0E0B\u0E49\u0E2D\u0E19\u0E2B\u0E25\u0E32\u0E22\u0E0A\u0E31\u0E49\u0E19, \u0E15\u0E31\u0E14\u0E08\u0E33\u0E19\u0E27\u0E19) \u2014 \u0E41\u0E25\u0E49\u0E27\u0E15\u0E31\u0E49\u0E07 W/D/H \u0E40\u0E1B\u0E47\u0E19\u0E04\u0E48\u0E32\u0E17\u0E35\u0E48\u0E14\u0E35\u0E17\u0E35\u0E48\u0E2A\u0E38\u0E14\u0E40\u0E17\u0E48\u0E32\u0E17\u0E35\u0E48\u0E17\u0E33\u0E44\u0E14\u0E49
 3. prompt \u0E01\u0E33\u0E01\u0E27\u0E21\u0E23\u0E30\u0E2B\u0E27\u0E48\u0E32\u0E07 "\u0E1C\u0E25\u0E34\u0E15\u0E20\u0E32\u0E0A\u0E19\u0E30\u0E40\u0E2D\u0E07" (\u0E02\u0E27\u0E14/\u0E01\u0E23\u0E30\u0E1B\u0E4B\u0E2D\u0E07/\u0E42\u0E2B\u0E25) \u0E01\u0E31\u0E1A "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E43\u0E2A\u0E48\u0E21\u0E31\u0E19" \u2192 \u0E1B\u0E23\u0E30\u0E01\u0E32\u0E28\u0E01\u0E32\u0E23\u0E15\u0E35\u0E04\u0E27\u0E32\u0E21\u0E17\u0E35\u0E48\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E44\u0E27\u0E49\u0E43\u0E19 assumptions \u0E02\u0E49\u0E2D\u0E41\u0E23\u0E01
 4. handle=true \u0E01\u0E31\u0E1A\u0E02\u0E2D\u0E07\u0E2B\u0E19\u0E31\u0E01 (\u0E40\u0E0B\u0E23\u0E32\u0E21\u0E34\u0E01/\u0E41\u0E01\u0E49\u0E27/\u0E02\u0E27\u0E14\u0E2B\u0E25\u0E32\u0E22\u0E0A\u0E34\u0E49\u0E19 \u0E23\u0E27\u0E21 >2 \u0E01\u0E01.) \u2192 \u0E40\u0E15\u0E37\u0E2D\u0E19\u0E43\u0E19 assumptions \u0E27\u0E48\u0E32\u0E23\u0E39\u0E2B\u0E34\u0E49\u0E27\u0E01\u0E23\u0E30\u0E14\u0E32\u0E29\u0E23\u0E31\u0E1A\u0E19\u0E49\u0E33\u0E2B\u0E19\u0E31\u0E01\u0E08\u0E33\u0E01\u0E31\u0E14 \u0E04\u0E27\u0E23\u0E22\u0E01\u0E1B\u0E23\u0E30\u0E04\u0E2D\u0E07\u0E01\u0E49\u0E19\u0E01\u0E25\u0E48\u0E2D\u0E07
 
@@ -60288,7 +60869,7 @@ function sanitize(raw, mock) {
     template,
     materialId,
     W: clamp(Number(raw.W) || 80, LIMITS.W),
-    D: clamp(Number(raw.D) || 50, LIMITS.D),
+    D: clamp(Number(raw.D) || 50, dLimit(template, materialId)),
     H: clamp(Number(raw.H) || 120, LIMITS.H),
     handle: raw.handle === true && template !== "sleeve",
     assumptions: Array.isArray(raw.assumptions) ? raw.assumptions.filter((a) => typeof a === "string").slice(0, 8) : [],
@@ -60311,7 +60892,7 @@ function parseCurrent(v) {
     template,
     materialId,
     W: clamp(W, LIMITS.W),
-    D: clamp(D, LIMITS.D),
+    D: clamp(D, dLimit(template, materialId)),
     H: clamp(H, LIMITS.H),
     handle: o.handle === true
   };
@@ -60498,6 +61079,7 @@ var PRESETS = [
     id: "badge-burst",
     cat: "badge",
     nameTh: "\u0E15\u0E23\u0E32\u0E41\u0E09\u0E01",
+    nameEn: "Starburst badge",
     aspect: 1,
     svg: (c) => wrap(
       100,
@@ -60509,6 +61091,7 @@ var PRESETS = [
     id: "badge-seal",
     cat: "badge",
     nameTh: "\u0E15\u0E23\u0E32\u0E01\u0E25\u0E21",
+    nameEn: "Round badge",
     aspect: 1,
     svg: (c) => wrap(
       100,
@@ -60520,6 +61103,7 @@ var PRESETS = [
     id: "badge-shield",
     cat: "badge",
     nameTh: "\u0E42\u0E25\u0E48",
+    nameEn: "Shield",
     aspect: 100 / 112,
     svg: (c) => wrap(
       100,
@@ -60531,6 +61115,7 @@ var PRESETS = [
     id: "badge-sale",
     cat: "badge",
     nameTh: "\u0E1B\u0E49\u0E32\u0E22\u0E40\u0E0B\u0E25",
+    nameEn: "Sale tag",
     aspect: 1,
     svg: (c) => wrap(
       100,
@@ -60543,6 +61128,7 @@ var PRESETS = [
     id: "ribbon-banner",
     cat: "ribbon",
     nameTh: "\u0E41\u0E1A\u0E19\u0E40\u0E19\u0E2D\u0E23\u0E4C",
+    nameEn: "Banner",
     aspect: 200 / 62,
     svg: (c) => wrap(
       200,
@@ -60555,6 +61141,7 @@ var PRESETS = [
     id: "ribbon-corner",
     cat: "ribbon",
     nameTh: "\u0E23\u0E34\u0E1A\u0E1A\u0E34\u0E49\u0E19\u0E21\u0E38\u0E21",
+    nameEn: "Corner ribbon",
     aspect: 1,
     svg: (c) => wrap(
       100,
@@ -60566,6 +61153,7 @@ var PRESETS = [
     id: "ribbon-tag",
     cat: "ribbon",
     nameTh: "\u0E1B\u0E49\u0E32\u0E22\u0E2B\u0E49\u0E2D\u0E22",
+    nameEn: "Hang tag",
     aspect: 120 / 68,
     svg: (c) => wrap(
       120,
@@ -60578,6 +61166,7 @@ var PRESETS = [
     id: "icon-star",
     cat: "icon",
     nameTh: "\u0E14\u0E32\u0E27",
+    nameEn: "Star",
     aspect: 1,
     svg: (c) => wrap(100, 100, `<path d="${burst(5, 48, 20)}" fill="${c}"/>`)
   },
@@ -60585,6 +61174,7 @@ var PRESETS = [
     id: "icon-leaf",
     cat: "icon",
     nameTh: "\u0E43\u0E1A\u0E44\u0E21\u0E49",
+    nameEn: "Leaf",
     aspect: 1,
     svg: (c) => wrap(
       100,
@@ -60596,6 +61186,7 @@ var PRESETS = [
     id: "icon-heart",
     cat: "icon",
     nameTh: "\u0E2B\u0E31\u0E27\u0E43\u0E08",
+    nameEn: "Heart",
     aspect: 100 / 90,
     svg: (c) => wrap(100, 90, `<path d="M50 84 C6 52 10 18 34 18 C44 18 50 26 50 30 C50 26 56 18 66 18 C90 18 94 52 50 84 Z" fill="${c}"/>`)
   }
@@ -60664,7 +61255,7 @@ var textSchema2 = obj({
   lh: nullable2(num2("\u0E15\u0E31\u0E27\u0E04\u0E39\u0E13\u0E23\u0E30\u0E22\u0E30\u0E1A\u0E23\u0E23\u0E17\u0E31\u0E14 (\u0E04\u0E48\u0E32\u0E40\u0E23\u0E34\u0E48\u0E21\u0E15\u0E49\u0E19 1.25)")),
   strokeColor: nullable2(str()),
   strokeW: nullable2(num2("\u0E21\u0E21.")),
-  ls: nullable2(num2("\u0E23\u0E30\u0E22\u0E30\u0E2B\u0E48\u0E32\u0E07\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23 % \u0E02\u0E19\u0E32\u0E14\u0E1F\u0E2D\u0E19\u0E15\u0E4C (-20..100)")),
+  ls: nullable2(num2("\u0E23\u0E30\u0E22\u0E30\u0E2B\u0E48\u0E32\u0E07\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23 % \u0E02\u0E19\u0E32\u0E14\u0E1F\u0E2D\u0E19\u0E15\u0E4C (-30..100)")),
   grad: nullable2(gradSchema),
   fx: nullable2(fxSchema),
   curve: nullable2(num2("\u0E14\u0E31\u0E14\u0E42\u0E04\u0E49\u0E07 \u0E2D\u0E07\u0E28\u0E32 (+ \u0E42\u0E01\u0E48\u0E07\u0E02\u0E36\u0E49\u0E19) \u2014 \u0E2B\u0E49\u0E32\u0E21\u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E20\u0E32\u0E29\u0E32\u0E44\u0E17\u0E22"))
@@ -60812,7 +61403,7 @@ function parseElement(v, i, issues, svgBudget) {
       e.strokeW = clamp2(sw, 0, 10);
     }
     const ls = finite2(v.ls);
-    if (ls) e.ls = clamp2(ls, -20, 100);
+    if (ls) e.ls = clamp2(ls, LETTER_SPACING_RANGE[0], LETTER_SPACING_RANGE[1]);
     const grad = parseGrad(v.grad);
     if (grad) e.grad = grad;
     const fx = parseFx(v.fx);
@@ -61643,15 +62234,23 @@ function parseArtworkRequest(body) {
 
 // server/modules/ai/aiService.ts
 var AiProviderError = class extends Error {
-  constructor(kind, source) {
+  constructor(kind, source, mayUseFallback = false) {
     super(kind);
     this.kind = kind;
+    this.mayUseFallback = mayUseFallback;
     this.name = "AiProviderError";
     this.providerMessage = source === void 0 ? kind : errorMessageForLog(source);
   }
   // providerMessage = ข้อความจากต้นทางที่ผ่าน redact แล้ว ไว้ให้ router log (ไม่ส่งถึง client)
   providerMessage;
 };
+function classifyAnthropicFailure(error62, noResponseReceived) {
+  if (error62.status === 401) return new AiProviderError("authentication", void 0, noResponseReceived);
+  if (error62.status === 403) return new AiProviderError("permission", void 0, noResponseReceived);
+  if (isAnthropicBillingError(error62)) return new AiProviderError("billing", void 0, noResponseReceived);
+  if (error62.status === 429) return new AiProviderError("rate-limit");
+  return new AiProviderError("provider", error62);
+}
 var CLOUD_AI_LIMITS = { timeoutMs: 5e4, maxRetries: 0 };
 var CLOUD_ARTWORK_LIMITS = { timeoutMs: 13e4, maxRetries: 0, budgetMs: 22e4 };
 var AnthropicAiService = class {
@@ -61667,9 +62266,7 @@ var AnthropicAiService = class {
       if (error62 instanceof BoxSpecResponseError) {
         throw new AiProviderError(error62.reason === "refusal" ? "refusal" : "provider", error62);
       }
-      if (error62 instanceof Anthropic.AuthenticationError) throw new AiProviderError("authentication", error62);
-      if (error62 instanceof Anthropic.RateLimitError) throw new AiProviderError("rate-limit", error62);
-      if (error62 instanceof Anthropic.APIError) throw new AiProviderError("provider", error62);
+      if (error62 instanceof Anthropic.APIError) throw classifyAnthropicFailure(error62, true);
       throw new AiProviderError("internal", error62);
     }
   }
@@ -61688,13 +62285,92 @@ var AnthropicAiService = class {
       if (error62 instanceof AiProviderError) throw error62;
       if (error62 instanceof ArtworkResponseError) throw new AiProviderError(error62.reason === "refusal" ? "refusal" : "provider", error62);
       if (error62 instanceof ArtworkDeadlineError || error62 instanceof ArtworkAttemptTimeout) throw new AiProviderError("timeout", error62);
-      if (error62 instanceof Anthropic.AuthenticationError) throw new AiProviderError("authentication", error62);
-      if (error62 instanceof Anthropic.RateLimitError) throw new AiProviderError("rate-limit", error62);
-      if (error62 instanceof Anthropic.APIError) throw new AiProviderError("provider", error62);
+      if (error62 instanceof Anthropic.APIError) throw classifyAnthropicFailure(error62, usage() === null);
       throw new AiProviderError("internal", error62);
     }
   }
 };
+
+// server/modules/ai/aiFallback.ts
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+var purpose = Buffer.from("packit:anthropic:fallback:v1");
+var AiFallback = class {
+  constructor(repository, encryptionKey, model, primaryKey) {
+    this.repository = repository;
+    this.model = model;
+    this.primaryKey = primaryKey;
+    this.wrappingKey = Buffer.from(encryptionKey, "hex");
+  }
+  wrappingKey;
+  seal(token) {
+    const nonce = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", this.wrappingKey, nonce);
+    cipher.setAAD(purpose);
+    const encrypted = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
+    return ["v1", nonce.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
+  }
+  open(stored) {
+    if (!stored.ciphertext) return null;
+    try {
+      const parts = stored.ciphertext.split(".");
+      if (parts.length !== 4 || parts[0] !== "v1") throw new Error();
+      const [nonce, tag, encrypted] = parts.slice(1).map((part) => Buffer.from(part, "base64url"));
+      if (nonce.length !== 12 || tag.length !== 16) throw new Error();
+      const decipher = createDecipheriv("aes-256-gcm", this.wrappingKey, nonce);
+      decipher.setAAD(purpose);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+    } catch {
+      throw new HttpError(503, "CONFIGURATION_ERROR", "\u0E40\u0E1B\u0E34\u0E14\u0E04\u0E35\u0E22\u0E4C AI \u0E2A\u0E33\u0E23\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49 \u0E01\u0E23\u0E38\u0E13\u0E32\u0E15\u0E23\u0E27\u0E08\u0E04\u0E35\u0E22\u0E4C\u0E40\u0E02\u0E49\u0E32\u0E23\u0E2B\u0E31\u0E2A\u0E02\u0E2D\u0E07\u0E40\u0E0B\u0E34\u0E23\u0E4C\u0E1F\u0E40\u0E27\u0E2D\u0E23\u0E4C");
+    }
+  }
+  metadata(row) {
+    return { storageEnabled: true, configured: row.ciphertext !== null, revision: row.revision, updatedAt: row.updatedAt };
+  }
+  async status() {
+    return this.metadata(await this.repository.read());
+  }
+  async readKey() {
+    return this.open(await this.repository.read());
+  }
+  async check() {
+    const token = await this.readKey();
+    return probeAnthropicAi(token ? { anthropicApiKey: token, model: this.model } : null);
+  }
+  async save(actorId, revision, token) {
+    if (token === this.primaryKey) throw new HttpError(422, "VALIDATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C\u0E2A\u0E33\u0E23\u0E2D\u0E07\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19\u0E04\u0E19\u0E25\u0E30\u0E04\u0E35\u0E22\u0E4C\u0E01\u0E31\u0E1A\u0E04\u0E35\u0E22\u0E4C\u0E2B\u0E25\u0E31\u0E01");
+    if ((await this.repository.read()).revision !== revision) {
+      throw new HttpError(409, "REVISION_CONFLICT", "\u0E04\u0E35\u0E22\u0E4C\u0E2A\u0E33\u0E23\u0E2D\u0E07\u0E21\u0E35\u0E01\u0E32\u0E23\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E41\u0E1B\u0E25\u0E07 \u0E01\u0E23\u0E38\u0E13\u0E32\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E25\u0E48\u0E32\u0E2A\u0E38\u0E14");
+    }
+    const checked = await probeAnthropicAi({ anthropicApiKey: token, model: this.model });
+    if (checked.status !== "available") {
+      throw new HttpError(422, "VALIDATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C\u0E2A\u0E33\u0E23\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E1C\u0E48\u0E32\u0E19\u0E01\u0E32\u0E23\u0E17\u0E14\u0E2A\u0E2D\u0E1A", { status: checked.status });
+    }
+    const saved = await this.repository.write(actorId, revision, this.seal(token));
+    return this.metadata(saved);
+  }
+  async remove(actorId, revision) {
+    const saved = await this.repository.write(actorId, revision, null);
+    return this.metadata(saved);
+  }
+};
+async function prepareAiCall(primary, loadFallback) {
+  if (!primary) {
+    const fallback = await loadFallback();
+    if (!fallback) throw new HttpError(503, "CONFIGURATION_ERROR", "Server \u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E15\u0E31\u0E49\u0E07\u0E04\u0E48\u0E32\u0E04\u0E35\u0E22\u0E4C AI");
+    return (run) => run(fallback);
+  }
+  return async (run) => {
+    try {
+      return await run(primary);
+    } catch (error62) {
+      if (!(error62 instanceof AiProviderError) || !error62.mayUseFallback) throw error62;
+      const fallback = await loadFallback().catch(() => null);
+      if (!fallback || fallback === primary) throw error62;
+      return run(fallback);
+    }
+  };
+}
 
 // server/modules/assets/validation.ts
 var assetIdSchema = external_exports.uuid();
@@ -61931,7 +62607,7 @@ async function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
 }
 
 // server/http/marketplace.ts
-import { createHash as createHash3, randomBytes } from "node:crypto";
+import { createHash as createHash3, randomBytes as randomBytes2 } from "node:crypto";
 var marketplacePaths = [
   ["context", /^\/api\/v1\/marketplace\/context$/, ["GET"]],
   ["notifications", /^\/api\/v1\/marketplace\/notifications$/, ["GET"]],
@@ -62035,7 +62711,7 @@ async function serveMarketplaceRoute(route, request, repository) {
     case "invite": {
       const supplierId = validated(supplierIdSchema, parameter);
       const { email: email3, role } = validated(createSupplierInviteInput, await request.readBody());
-      const token = randomBytes(32).toString("base64url");
+      const token = randomBytes2(32).toString("base64url");
       const invite = await repository.invite(actor, supplierId, email3, role, hashInviteToken(token));
       return { status: 201, data: { invite, token } };
     }
@@ -62121,41 +62797,6 @@ async function serveMarketplaceRoute(route, request, repository) {
     }
   }
 }
-
-// server/modules/commerce/validation.ts
-var uuid3 = external_exports.string().uuid();
-var termsSchema = external_exports.object({ requestRevisionId: uuid3, totalMinor: external_exports.number().int().min(1).max(1e11), currency: external_exports.literal("THB"), leadDays: external_exports.number().int().min(1).max(365), validUntil: external_exports.string().datetime({ offset: true }), depositMinor: external_exports.number().int().min(0).max(1e11), requiresProof: external_exports.boolean(), notes: external_exports.string().max(4e3) }).strict();
-var saveQuotationSchema = termsSchema.extend({ operationId: uuid3, expectedRevision: external_exports.number().int().min(0) }).refine((v) => v.depositMinor <= v.totalMinor);
-var quoteActionSchema = external_exports.object({ operationId: uuid3, expectedRevision: external_exports.number().int().min(1) }).strict();
-var quotationRevisionSchema = termsSchema.extend({ id: uuid3, quotationId: uuid3, revision: external_exports.number().int().positive(), sentAt: external_exports.string() });
-var quotationSchema = external_exports.object({ id: uuid3, requestId: uuid3, supplierId: uuid3, supplierName: external_exports.string(), requestTitle: external_exports.string(), revision: external_exports.number().int().positive(), status: external_exports.enum(["draft", "sent", "withdrawn"]), draft: termsSchema.nullable(), current: quotationRevisionSchema.nullable(), createdAt: external_exports.string(), updatedAt: external_exports.string() });
-var quotationPageSchema = external_exports.object({ items: external_exports.array(quotationSchema), nextCursor: uuid3.nullable() });
-var commerceQuery = external_exports.object({ cursor: uuid3.optional() }).strict();
-var orderActionSchema = external_exports.object({ operationId: uuid3, expectedRevision: external_exports.number().int().positive(), reason: external_exports.string().trim().min(1).max(1e3).optional(), fileId: uuid3.nullable().optional(), notes: external_exports.string().max(2e3).optional(), proofId: uuid3.optional(), amountMinor: external_exports.number().int().positive().max(1e11).optional(), reference: external_exports.string().trim().min(1).max(200).optional(), paymentReportId: uuid3.optional() }).strict();
-var selectQuotationSchema = external_exports.object({ operationId: uuid3, quoteRevisionId: uuid3 }).strict();
-var productionOrderSchema = external_exports.object({
-  id: uuid3,
-  requestId: uuid3,
-  supplierId: uuid3,
-  supplierName: external_exports.string(),
-  requestTitle: external_exports.string(),
-  acceptedQuoteRevisionId: uuid3,
-  terms: quotationRevisionSchema,
-  status: external_exports.enum(["pending_supplier_confirmation", "confirmed", "declined", "expired", "cancelled", "in_production", "shipped", "completed"]),
-  revision: external_exports.number().int().positive(),
-  createdAt: external_exports.string(),
-  confirmationDeadline: external_exports.string(),
-  requestSnapshot: external_exports.object({ title: external_exports.string(), quantity: external_exports.number(), notes: external_exports.string(), spec: external_exports.record(external_exports.string(), external_exports.unknown()) }),
-  permissions: external_exports.object({ side: external_exports.enum(["buyer", "supplier"]), canConfirm: external_exports.boolean(), canApproveProof: external_exports.boolean(), canReportPayment: external_exports.boolean(), canConfirmPayment: external_exports.boolean(), canUploadProof: external_exports.boolean(), canUpdateStatus: external_exports.boolean(), canCancel: external_exports.boolean() }),
-  proofs: external_exports.array(external_exports.object({ id: uuid3, version: external_exports.number().int().positive(), fileId: uuid3, notes: external_exports.string(), createdAt: external_exports.string(), approvedAt: external_exports.string().nullable() })),
-  payments: external_exports.array(external_exports.object({ id: uuid3, amountMinor: external_exports.number().int().positive(), reference: external_exports.string(), fileId: uuid3.nullable(), reportedAt: external_exports.string(), confirmedAt: external_exports.string().nullable() }))
-});
-var productionOrderPageSchema = external_exports.object({ items: external_exports.array(productionOrderSchema), nextCursor: uuid3.nullable() });
-var requestSpecSchema = external_exports.object({ template: external_exports.string().min(1).max(120), materialId: external_exports.string().min(1).max(120), W: external_exports.number().min(10).max(250), D: external_exports.number().min(20).max(150), H: external_exports.number().min(10).max(300), handle: external_exports.boolean() }).strict();
-var requestRevisionSchema = external_exports.object({ id: uuid3, revision: external_exports.number().int().positive(), title: external_exports.string(), quantity: external_exports.number().int().positive(), notes: external_exports.string(), spec: requestSpecSchema, createdAt: external_exports.string() });
-var requestTradingSchema = external_exports.object({ status: external_exports.enum(["open", "closed", "selection_pending", "awarded"]), acceptingUntil: external_exports.string(), currentRevision: requestRevisionSchema, revisions: external_exports.array(requestRevisionSchema), revisionsNextCursor: external_exports.number().int().nullable().default(null) });
-var reviseRequestSchema = external_exports.object({ operationId: uuid3, expectedRevisionId: uuid3, title: external_exports.string().trim().min(1).max(100), quantity: external_exports.number().int().min(1).max(1e6), notes: external_exports.string().max(1e3), spec: requestSpecSchema, acceptingUntil: external_exports.string().datetime({ offset: true }) }).strict();
-var requestPreviewSchema = external_exports.object({ preview: external_exports.object({ mimeType: external_exports.enum(["image/webp", "image/jpeg"]), dataBase64: external_exports.string().max(87384), byteSize: external_exports.number().int().min(1).max(65536), sourceProjectRevision: external_exports.null(), sourceRequestRevisionId: uuid3, frozenRequestProjectRevision: external_exports.number().int().positive(), projectRevisionAtCapture: external_exports.number().int().positive(), thumbnailUpdatedAt: external_exports.string(), capturedAt: external_exports.string(), match: external_exports.enum(["unverified_reference", "original_reference"]) }).nullable() });
 
 // server/http/commerce.ts
 var paths = [
@@ -62298,11 +62939,17 @@ async function serveConversationRoute(route, request, repository) {
   }
 }
 
+// shared/contracts/admin.ts
+var MARKETPLACE_ADMIN_SCOPES = ["operations", "support", "support_supervisor", "auditor", "user_moderator", "ai_credentials"];
+function canManageAdminAi(scopes) {
+  return scopes.includes("operations") || scopes.includes("ai_credentials");
+}
+
 // server/modules/admin/validation.ts
 var uuid5 = external_exports.string().uuid();
 var reason = external_exports.string().trim().min(5).max(500);
 var permission = external_exports.enum(["messages", "message_files", "order_details", "order_files"]);
-var adminContextSchema = external_exports.object({ scopes: external_exports.array(external_exports.enum(["operations", "support", "support_supervisor", "auditor", "user_moderator"])), requiresMfa: external_exports.boolean() });
+var adminContextSchema = external_exports.object({ scopes: external_exports.array(external_exports.enum(MARKETPLACE_ADMIN_SCOPES)), requiresMfa: external_exports.boolean() });
 var adminDashboardSchema = external_exports.object({ suppliers: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()), requests: external_exports.number().int().nonnegative(), orders: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()), openCases: external_exports.number().int().nonnegative(), overdueConfirmations: external_exports.number().int().nonnegative() });
 var adminSearchQuery = external_exports.object({ q: external_exports.string().trim().min(1).max(100), kind: external_exports.enum(["supplier", "request", "order"]), cursor: uuid5.optional() }).strict();
 var adminPageQuery = external_exports.object({ cursor: uuid5.optional() }).strict();
@@ -62333,6 +62980,9 @@ var routes = [
   ["userStatus", /^\/api\/v1\/admin\/users\/([^/]+)\/status$/, ["POST"]],
   ["maintenance", /^\/api\/v1\/admin\/maintenance$/, ["POST"]],
   ["context", /^\/api\/v1\/admin\/context$/, ["GET"]],
+  ["aiCheck", /^\/api\/v1\/admin\/ai-check$/, ["POST"]],
+  ["aiFallback", /^\/api\/v1\/admin\/ai-fallback$/, ["GET", "PUT", "DELETE"]],
+  ["aiFallbackCheck", /^\/api\/v1\/admin\/ai-fallback\/check$/, ["POST"]],
   ["dashboard", /^\/api\/v1\/admin\/dashboard$/, ["GET"]],
   ["search", /^\/api\/v1\/admin\/search$/, ["GET"]],
   ["cases", /^\/api\/v1\/admin\/support-cases$/, ["GET", "POST"]],
@@ -62348,7 +62998,7 @@ function matchAdminRoute(path6) {
   }
   return null;
 }
-async function serveAdminRoute(route, request, repository) {
+async function serveAdminRoute(route, request, repository, aiDiagnostic) {
   const actor = await request.authenticate({ verifyMfa: true });
   if (route.kind === "context") {
     const context = await repository.context(actor.userId);
@@ -62357,6 +63007,42 @@ async function serveAdminRoute(route, request, repository) {
   if (actor.hasVerifiedMfa !== true) throw new HttpError(403, "MARKETPLACE_MFA_REQUIRED", "\u0E22\u0E37\u0E19\u0E22\u0E31\u0E19\u0E15\u0E31\u0E27\u0E15\u0E19\u0E2A\u0E2D\u0E07\u0E02\u0E31\u0E49\u0E19\u0E15\u0E2D\u0E19\u0E01\u0E48\u0E2D\u0E19\u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19\u0E2B\u0E19\u0E49\u0E32\u0E41\u0E2D\u0E14\u0E21\u0E34\u0E19");
   const query = Object.fromEntries(request.query);
   if (Object.keys(query).length !== request.query.size) throw new HttpError(422, "VALIDATION_ERROR", "query parameter \u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E0B\u0E49\u0E33");
+  if (route.kind === "aiCheck") {
+    if (!aiDiagnostic) throw new HttpError(503, "CONFIGURATION_ERROR", "\u0E23\u0E30\u0E1A\u0E1A\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E16\u0E32\u0E19\u0E30 AI \u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19");
+    if (!await aiDiagnostic.isSupplierReviewer(actor) && !canManageAdminAi((await repository.context(actor.userId)).scopes)) {
+      throw new HttpError(403, "MARKETPLACE_FORBIDDEN", "\u0E1A\u0E31\u0E0D\u0E0A\u0E35\u0E19\u0E35\u0E49\u0E44\u0E21\u0E48\u0E21\u0E35\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E16\u0E32\u0E19\u0E30 AI");
+    }
+    const empty = external_exports.object({}).strict();
+    empty.parse(query);
+    empty.parse(await request.readBody());
+    return { status: 200, data: await aiDiagnostic.check() };
+  }
+  if (route.kind === "aiFallback" || route.kind === "aiFallbackCheck") {
+    if (!canManageAdminAi((await repository.context(actor.userId)).scopes)) {
+      throw new HttpError(403, "MARKETPLACE_FORBIDDEN", "\u0E1A\u0E31\u0E0D\u0E0A\u0E35\u0E19\u0E35\u0E49\u0E44\u0E21\u0E48\u0E21\u0E35\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E08\u0E31\u0E14\u0E01\u0E32\u0E23\u0E04\u0E35\u0E22\u0E4C AI \u0E2A\u0E33\u0E23\u0E2D\u0E07");
+    }
+    const empty = external_exports.object({}).strict();
+    empty.parse(query);
+    const fallback = aiDiagnostic?.fallback;
+    if (route.kind === "aiFallback" && request.method === "GET") {
+      return { status: 200, data: fallback ? await fallback.status() : { storageEnabled: false } };
+    }
+    if (!fallback) throw new HttpError(503, "CONFIGURATION_ERROR", "\u0E40\u0E0B\u0E34\u0E23\u0E4C\u0E1F\u0E40\u0E27\u0E2D\u0E23\u0E4C\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E15\u0E31\u0E49\u0E07\u0E04\u0E48\u0E32\u0E17\u0E35\u0E48\u0E40\u0E01\u0E47\u0E1A\u0E04\u0E35\u0E22\u0E4C AI \u0E2A\u0E33\u0E23\u0E2D\u0E07");
+    const body = await request.readBody();
+    if (route.kind === "aiFallbackCheck") {
+      empty.parse(body);
+      return { status: 200, data: await fallback.check() };
+    }
+    const input2 = external_exports.object({ revision: external_exports.string().uuid() });
+    if (request.method === "DELETE") {
+      const { revision: revision2 } = input2.strict().parse(body);
+      return { status: 200, data: await fallback.remove(actor.userId, revision2) };
+    }
+    const { revision, token } = input2.extend({
+      token: external_exports.string().trim().max(512).regex(/^sk-ant-api[A-Za-z0-9_-]{16,}$/)
+    }).strict().parse(body);
+    return { status: 200, data: await fallback.save(actor.userId, revision, token) };
+  }
   if (route.kind === "users") {
     const q = adminUserQuery.parse(query);
     return { status: 200, data: await repository.users(actor.userId, q.q, q.cursor ?? null) };
@@ -62388,80 +63074,6 @@ async function serveAdminRoute(route, request, repository) {
   const fileId = external_exports.string().uuid().parse(route.params[1]);
   const { reason: reason2 } = supportFileAccessSchema.parse(await request.readBody());
   return { status: 200, data: await repository.accessFile(actor.userId, id, fileId, reason2) };
-}
-
-// server/adapters/supabase/commerceRepository.ts
-function commerceDatabaseError(error62) {
-  if (["MARKETPLACE_NOT_FOUND", "QUOTE_REQUEST_NOT_FOUND", "CONVERSATION_NOT_FOUND"].includes(error62.message)) return new HttpError(404, "NOT_FOUND", "\u0E44\u0E21\u0E48\u0E1E\u0E1A\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E19\u0E35\u0E49");
-  if (error62.message === "MARKETPLACE_FORBIDDEN") return new HttpError(403, "MARKETPLACE_FORBIDDEN", "\u0E04\u0E38\u0E13\u0E44\u0E21\u0E48\u0E21\u0E35\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E17\u0E33\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E19\u0E35\u0E49");
-  if (error62.message === "IDEMPOTENCY_KEY_REUSED") return new HttpError(409, "IDEMPOTENCY_KEY_REUSED", "\u0E23\u0E2B\u0E31\u0E2A\u0E04\u0E33\u0E02\u0E2D\u0E19\u0E35\u0E49\u0E16\u0E39\u0E01\u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E2D\u0E37\u0E48\u0E19\u0E41\u0E25\u0E49\u0E27");
-  if (error62.message === "REVISION_CONFLICT") return new HttpError(409, "REVISION_CONFLICT", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E41\u0E25\u0E49\u0E27 \u0E01\u0E23\u0E38\u0E13\u0E32\u0E42\u0E2B\u0E25\u0E14\u0E43\u0E2B\u0E21\u0E48");
-  if (error62.message === "MARKETPLACE_CONFLICT" || error62.code === "23505") return new HttpError(409, "MARKETPLACE_CONFLICT", "\u0E2A\u0E16\u0E32\u0E19\u0E30\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E44\u0E21\u0E48\u0E2D\u0E19\u0E38\u0E0D\u0E32\u0E15\u0E43\u0E2B\u0E49\u0E17\u0E33\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E19\u0E35\u0E49");
-  if (error62.message === "VALIDATION_ERROR" || ["22007", "22P02", "22003", "23514"].includes(error62.code)) return new HttpError(422, "VALIDATION_ERROR", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07");
-  return new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E10\u0E32\u0E19\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19");
-}
-var SupabaseCommerceRepository = class {
-  constructor(client) {
-    this.client = client;
-  }
-  async rpc(name, args, schema) {
-    const { data, error: error62 } = await this.client.rpc(name, args);
-    if (error62) throw commerceDatabaseError(error62);
-    const result = schema.safeParse(data);
-    if (!result.success) throw new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07");
-    return result.data;
-  }
-  downloadOrderFile(actor, order, file2) {
-    return this.rpc("marketplace_order_download_file", { p_actor: actor, p_order: order, p_file: file2 }, external_exports.object({ file: external_exports.object({ id: external_exports.string().uuid(), name: external_exports.string(), mimeType: external_exports.enum(["application/pdf", "image/png", "image/jpeg"]), byteSize: external_exports.number(), createdAt: external_exports.string() }), dataBase64: external_exports.string() }));
-  }
-  getTrading(actor, request, supplier) {
-    return this.rpc("marketplace_request_trading_get", { p_actor: actor, p_request: request, p_supplier: supplier }, requestTradingSchema);
-  }
-  reviseRequest(actor, request, input2) {
-    return this.rpc("marketplace_request_revise", { p_actor: actor, p_request: request, p_input: input2 }, requestTradingSchema);
-  }
-  listNotifications(actor, after) {
-    return this.rpc("marketplace_commerce_notifications", { p_actor: actor, p_after: after }, external_exports.object({ items: external_exports.array(external_exports.object({ id: external_exports.string().uuid(), requestId: external_exports.string().uuid(), supplierId: external_exports.string().uuid(), kind: external_exports.string(), entityId: external_exports.string().uuid(), createdAt: external_exports.string(), readAt: external_exports.string().nullable(), requestTitle: external_exports.string(), supplierName: external_exports.string() })), nextCursor: external_exports.string().uuid().nullable() }));
-  }
-  readNotification(actor, event) {
-    return this.rpc("marketplace_commerce_notification_read", { p_actor: actor, p_event: event }, external_exports.object({ id: external_exports.string().uuid(), readAt: external_exports.string() }));
-  }
-  quoteHistory(actor, quotation, supplier, after) {
-    return this.rpc("marketplace_quotation_history", { p_actor: actor, p_quotation: quotation, p_supplier: supplier, p_after: after }, external_exports.object({ items: external_exports.array(quotationRevisionSchema), nextCursor: external_exports.number().int().nullable() }));
-  }
-  requestHistory(actor, request, supplier, after) {
-    return this.rpc("marketplace_request_history", { p_actor: actor, p_request: request, p_supplier: supplier, p_after: after }, external_exports.object({ items: external_exports.array(requestRevisionSchema), nextCursor: external_exports.number().int().nullable() }));
-  }
-  requestPreview(actor, request, revision, supplier) {
-    return this.rpc("marketplace_request_preview", { p_actor: actor, p_request: request, p_revision: revision, p_supplier: supplier }, requestPreviewSchema);
-  }
-  orderPreview(actor, order) {
-    return this.rpc("marketplace_order_preview", { p_actor: actor, p_order: order }, requestPreviewSchema);
-  }
-  getOrder(actor, order) {
-    return this.rpc("marketplace_order_get", { p_actor: actor, p_order: order }, productionOrderSchema);
-  }
-  listOrders(actor, supplier, after) {
-    return this.rpc("marketplace_order_list", { p_actor: actor, p_supplier: supplier, p_after: after }, productionOrderPageSchema);
-  }
-  selectQuotation(actor, request, input2) {
-    return this.rpc("marketplace_order_select", { p_actor: actor, p_request: request, p_input: input2 }, productionOrderSchema);
-  }
-  orderAction(actor, order, action, input2) {
-    return this.rpc("marketplace_order_action", { p_actor: actor, p_order: order, p_action: action, p_input: input2 }, productionOrderSchema);
-  }
-  getQuotation(actor, supplier, request) {
-    return this.rpc("marketplace_quotation_get", { p_actor: actor, p_supplier: supplier, p_request: request }, external_exports.object({ quotation: quotationSchema.nullable() }));
-  }
-  listQuotations(actor, supplier, request, after) {
-    return this.rpc("marketplace_quotation_list", { p_actor: actor, p_supplier: supplier, p_request: request, p_after: after }, quotationPageSchema);
-  }
-  writeQuotation(actor, supplier, request, action, input2) {
-    return this.rpc("marketplace_quotation_write", { p_actor: actor, p_supplier: supplier, p_request: request, p_action: action, p_input: input2 }, quotationSchema);
-  }
-};
-function createSupabaseCommerceRepository(config2) {
-  return new SupabaseCommerceRepository(createClient(config2.url, config2.secretKey, { auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false } }));
 }
 
 // server/adapters/supabase/adminRepository.ts
@@ -62668,6 +63280,10 @@ function aiRouteError(error62, requestId, route) {
   let httpError;
   if (error62 instanceof AiProviderError && error62.kind === "authentication") {
     httpError = new HttpError(503, "CONFIGURATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C AI \u0E02\u0E2D\u0E07 server \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07");
+  } else if (error62 instanceof AiProviderError && error62.kind === "permission") {
+    httpError = new HttpError(503, "CONFIGURATION_ERROR", "\u0E04\u0E35\u0E22\u0E4C AI \u0E02\u0E2D\u0E07 server \u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49");
+  } else if (error62 instanceof AiProviderError && error62.kind === "billing") {
+    httpError = new HttpError(503, "AI_PROVIDER_UNAVAILABLE", "\u0E40\u0E04\u0E23\u0E14\u0E34\u0E15\u0E2B\u0E23\u0E37\u0E2D\u0E27\u0E07\u0E40\u0E07\u0E34\u0E19\u0E02\u0E2D\u0E07\u0E1A\u0E23\u0E34\u0E01\u0E32\u0E23 AI \u0E44\u0E21\u0E48\u0E40\u0E1E\u0E35\u0E22\u0E07\u0E1E\u0E2D");
   } else if (error62 instanceof AiProviderError && error62.kind === "rate-limit") {
     httpError = new HttpError(429, "AI_RATE_LIMITED", "\u0E40\u0E23\u0E35\u0E22\u0E01 AI \u0E16\u0E35\u0E48\u0E40\u0E01\u0E34\u0E19\u0E44\u0E1B \u0E23\u0E2D\u0E2A\u0E31\u0E01\u0E04\u0E23\u0E39\u0E48\u0E41\u0E25\u0E49\u0E27\u0E25\u0E2D\u0E07\u0E43\u0E2B\u0E21\u0E48");
   } else if (error62 instanceof AiProviderError && error62.kind === "timeout") {
@@ -62740,11 +63356,19 @@ function createApiRouter(config2, dependencies = {}) {
   const storageQuota = config2.supabase && isStorageQuotaEnabled(config2) ? new StorageQuota(createSupabaseStorageQuotaRepository(config2.supabase), { openAccess: isOpenAccess(config2) }) : null;
   const projectService = dependencies.projectService === void 0 ? config2.supabase && new ProjectService(createSupabaseProjectRepository(config2.supabase), storageQuota) : dependencies.projectService;
   const assetService = dependencies.assetService === void 0 ? config2.supabase && createSupabaseAssetService(config2.supabase, storageQuota) : dependencies.assetService;
-  const aiService = dependencies.aiService === void 0 ? new AnthropicAiService(config2.ai?.model) : dependencies.aiService;
+  const aiModel = config2.ai?.model ?? config2.aiModel ?? DEFAULT_AI_MODEL;
+  const aiService = dependencies.aiService === void 0 ? new AnthropicAiService(aiModel) : dependencies.aiService;
   const billingRepository = dependencies.billingRepository === void 0 ? config2.supabase && createSupabaseBillingRepository(config2.supabase) : dependencies.billingRepository;
   const billingService = dependencies.billingService === void 0 ? billingRepository && new BillingService(billingRepository, billingFlags(config2)) : dependencies.billingService;
   const marketplaceRepository = config2.marketplaceSuppliersEnabled ? dependencies.marketplaceRepository === void 0 ? config2.supabase && createSupabaseMarketplaceRepository(config2.supabase) : dependencies.marketplaceRepository : null;
   const adminRepository = config2.marketplaceSuppliersEnabled && config2.supabase ? createSupabaseAdminRepository(config2.supabase) : null;
+  const aiFallback = config2.supabase && config2.aiFallbackEncryptionKey ? new AiFallback(createAiFallbackRepository(config2.supabase), config2.aiFallbackEncryptionKey, aiModel, config2.ai?.anthropicApiKey ?? null) : void 0;
+  const loadFallbackKey = () => aiFallback?.readKey() ?? Promise.resolve(null);
+  const adminAiDiagnostic = marketplaceRepository ? {
+    isSupplierReviewer: async (actor) => (await marketplaceRepository.context(actor)).isSupplierReviewer,
+    check: createAdminAiCheck(config2.ai),
+    fallback: aiFallback
+  } : void 0;
   const conversationRepository = config2.marketplaceSuppliersEnabled && config2.supabase ? createSupabaseConversationRepository(config2.supabase) : null;
   const commerceRepository = config2.marketplaceSuppliersEnabled && config2.supabase ? createSupabaseCommerceRepository(config2.supabase) : null;
   return async (req, res) => {
@@ -62816,7 +63440,7 @@ function createApiRouter(config2, dependencies = {}) {
             requireJsonContentType(req);
             return readJsonBody(req, limit2);
           }
-        }, adminRepository);
+        }, adminRepository, adminAiDiagnostic);
         sendJson(res, result.status, { data: result.data, requestId }, requestId);
       } catch (error63) {
         const httpError = error63 instanceof HttpError ? error63 : error63 instanceof ZodError ? new HttpError(422, "VALIDATION_ERROR", "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07") : new HttpError(503, "DEPENDENCY_UNAVAILABLE", "\u0E42\u0E2B\u0E25\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Marketplace \u0E44\u0E21\u0E48\u0E2A\u0E33\u0E40\u0E23\u0E47\u0E08");
@@ -62944,15 +63568,12 @@ function createApiRouter(config2, dependencies = {}) {
         } catch (error63) {
           throw new HttpError(422, "VALIDATION_ERROR", `\u0E04\u0E33\u0E02\u0E2D\u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E32\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07 (${error63 instanceof Error ? error63.message : "body"})`);
         }
-        const serverAi = config2.ai;
-        if (!serverAi) {
-          throw new HttpError(503, "CONFIGURATION_ERROR", "Server \u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E15\u0E31\u0E49\u0E07\u0E04\u0E48\u0E32\u0E04\u0E35\u0E22\u0E4C AI");
-        }
+        const generateWithKey = await prepareAiCall(config2.ai?.anthropicApiKey ?? null, loadFallbackKey);
         const modelChoice = isAiModelChoiceEnabled(config2);
         const { value, credits } = await chargedAiCall(
           { billingService, actor, workspaceId: input2.workspaceId, operationId: input2.operationId, kind: "artwork", requestId, route: AI_ARTWORK_ROUTE, hasImage: request.images.length > 0 },
           async () => {
-            const generated = await aiService.generateArtwork(serverAi.anthropicApiKey, request, modelChoice ? request.model : void 0);
+            const generated = await generateWithKey((key) => aiService.generateArtwork(key, request, modelChoice ? request.model : void 0));
             return { value: generated, model: generated.model, usage: generated.usage };
           }
         );
@@ -62984,18 +63605,15 @@ function createApiRouter(config2, dependencies = {}) {
         if (input2.image !== void 0 && !image) {
           throw new HttpError(422, "VALIDATION_ERROR", "\u0E23\u0E39\u0E1B\u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07\u0E2B\u0E23\u0E37\u0E2D\u0E43\u0E2B\u0E0D\u0E48\u0E40\u0E01\u0E34\u0E19\u0E44\u0E1B");
         }
-        const serverAi = config2.ai;
-        if (!serverAi) {
-          throw new HttpError(503, "CONFIGURATION_ERROR", "Server \u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E15\u0E31\u0E49\u0E07\u0E04\u0E48\u0E32\u0E04\u0E35\u0E22\u0E4C AI");
-        }
+        const generateWithKey = await prepareAiCall(config2.ai?.anthropicApiKey ?? null, loadFallbackKey);
         const { value: spec, credits } = await chargedAiCall(
           { billingService, actor, workspaceId: input2.workspaceId, operationId: input2.operationId, kind: "spec", requestId, route: AI_ROUTE, hasImage: image !== void 0 },
           async () => {
-            const generated = await aiService.generateBoxSpec(serverAi.anthropicApiKey, {
+            const generated = await generateWithKey((key) => aiService.generateBoxSpec(key, {
               prompt: input2.prompt.trim(),
               ...current ? { current } : {},
               ...image ? { image } : {}
-            });
+            }));
             return { value: generated.spec, model: generated.model, usage: generated.usage };
           }
         );

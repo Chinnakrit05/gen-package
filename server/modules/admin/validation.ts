@@ -1,8 +1,9 @@
 import { z } from 'zod'
+import { MARKETPLACE_ADMIN_SCOPES } from '../../../shared/contracts/admin'
 const uuid = z.string().uuid()
 const reason = z.string().trim().min(5).max(500)
 const permission = z.enum(['messages', 'message_files', 'order_details', 'order_files'])
-export const adminContextSchema = z.object({ scopes: z.array(z.enum(['operations', 'support', 'support_supervisor', 'auditor', 'user_moderator'])), requiresMfa: z.boolean() })
+export const adminContextSchema = z.object({ scopes: z.array(z.enum(MARKETPLACE_ADMIN_SCOPES)), requiresMfa: z.boolean() })
 export const adminDashboardSchema = z.object({ suppliers: z.record(z.string(), z.number().int().nonnegative()), requests: z.number().int().nonnegative(), orders: z.record(z.string(), z.number().int().nonnegative()), openCases: z.number().int().nonnegative(), overdueConfirmations: z.number().int().nonnegative() })
 export const adminSearchQuery = z.object({ q: z.string().trim().min(1).max(100), kind: z.enum(['supplier', 'request', 'order']), cursor: uuid.optional() }).strict()
 export const adminPageQuery = z.object({ cursor: uuid.optional() }).strict()

@@ -8,16 +8,20 @@ import type { HealthData } from '../../shared/contracts/system'
 import type { DeleteProjectInput, SaveProjectInput } from '../../shared/contracts/projects'
 import { EXPORT_FORMATS, type ExportFormat } from '../../shared/contracts/billing'
 import { createSupabaseAssetService } from '../adapters/supabase/assetService'
+import { createAiFallbackRepository } from '../adapters/supabase/aiFallbackRepository'
 import { createSupabaseBillingRepository, createSupabaseStorageQuotaRepository } from '../adapters/supabase/billingRepository'
 import { createSupabaseMarketplaceRepository } from '../adapters/supabase/marketplaceRepository'
 import { createSupabaseProjectRepository } from '../adapters/supabase/projectRepository'
 import { createSupabaseSessionService } from '../adapters/supabase/sessionService'
-import type { ServerConfig } from '../config'
+import { DEFAULT_AI_MODEL, type ServerConfig } from '../config'
 import { errorMessageForLog, logServerEvent } from '../logging'
+import { createAdminAiCheck } from '../modules/admin/aiCheck'
+import type { Actor } from '../modules/identity/actor'
 import type { SessionService } from '../modules/identity/sessionService'
 import type { MarketplaceRepository } from '../modules/marketplace/marketplaceRepository'
 import { AssetService } from '../modules/assets/assetService'
 import { AiProviderError, AnthropicAiService, type AiService, type AiUsage } from '../modules/ai/aiService'
+import { AiFallback, prepareAiCall } from '../modules/ai/aiFallback'
 import { parseArtworkRequest, type ArtworkRequest } from '../aiArtwork'
 import { parseCurrent, parseImage } from '../boxSpec'
 import {
@@ -230,6 +234,10 @@ function aiRouteError(error: unknown, requestId: string, route: string): HttpErr
   let httpError: HttpError
   if (error instanceof AiProviderError && error.kind === 'authentication') {
     httpError = new HttpError(503, 'CONFIGURATION_ERROR', 'คีย์ AI ของ server ไม่ถูกต้อง')
+  } else if (error instanceof AiProviderError && error.kind === 'permission') {
+    httpError = new HttpError(503, 'CONFIGURATION_ERROR', 'คีย์ AI ของ server ใช้งานไม่ได้')
+  } else if (error instanceof AiProviderError && error.kind === 'billing') {
+    httpError = new HttpError(503, 'AI_PROVIDER_UNAVAILABLE', 'เครดิตหรือวงเงินของบริการ AI ไม่เพียงพอ')
   } else if (error instanceof AiProviderError && error.kind === 'rate-limit') {
     httpError = new HttpError(429, 'AI_RATE_LIMITED', 'เรียก AI ถี่เกินไป รอสักครู่แล้วลองใหม่')
   } else if (error instanceof AiProviderError && error.kind === 'timeout') {
@@ -333,8 +341,9 @@ export function createApiRouter(config: ServerConfig, dependencies: ApiRouterDep
   const assetService = dependencies.assetService === undefined
     ? config.supabase && createSupabaseAssetService(config.supabase, storageQuota)
     : dependencies.assetService
+  const aiModel = config.ai?.model ?? config.aiModel ?? DEFAULT_AI_MODEL
   const aiService = dependencies.aiService === undefined
-    ? new AnthropicAiService(config.ai?.model)
+    ? new AnthropicAiService(aiModel)
     : dependencies.aiService
   const billingRepository = dependencies.billingRepository === undefined
     ? config.supabase && createSupabaseBillingRepository(config.supabase)
@@ -349,6 +358,15 @@ export function createApiRouter(config: ServerConfig, dependencies: ApiRouterDep
     : null
 
   const adminRepository = config.marketplaceSuppliersEnabled && config.supabase ? createSupabaseAdminRepository(config.supabase) : null
+  const aiFallback = config.supabase && config.aiFallbackEncryptionKey
+    ? new AiFallback(createAiFallbackRepository(config.supabase), config.aiFallbackEncryptionKey, aiModel, config.ai?.anthropicApiKey ?? null)
+    : undefined
+  const loadFallbackKey = () => aiFallback?.readKey() ?? Promise.resolve(null)
+  const adminAiDiagnostic = marketplaceRepository ? {
+    isSupplierReviewer: async (actor: Actor) => (await marketplaceRepository.context(actor)).isSupplierReviewer,
+    check: createAdminAiCheck(config.ai),
+    fallback: aiFallback,
+  } : undefined
   const conversationRepository = config.marketplaceSuppliersEnabled && config.supabase ? createSupabaseConversationRepository(config.supabase) : null
   const commerceRepository = config.marketplaceSuppliersEnabled && config.supabase ? createSupabaseCommerceRepository(config.supabase) : null
 
@@ -425,7 +443,7 @@ export function createApiRouter(config: ServerConfig, dependencies: ApiRouterDep
           method: req.method, query: requestUrl(req).searchParams,
           authenticate: (options) => sessionService.authenticate(bearerToken(req), requestId, options),
           readBody: (limit = 16 * 1024) => { requireJsonContentType(req); return readJsonBody(req, limit) },
-        }, adminRepository)
+        }, adminRepository, adminAiDiagnostic)
         sendJson(res, result.status, { data: result.data, requestId }, requestId)
       } catch (error) {
         const httpError = error instanceof HttpError ? error : error instanceof ZodError
@@ -564,17 +582,14 @@ export function createApiRouter(config: ServerConfig, dependencies: ApiRouterDep
         } catch (error) {
           throw new HttpError(422, 'VALIDATION_ERROR', `คำขอออกแบบหน้าตาไม่ถูกต้อง (${error instanceof Error ? error.message : 'body'})`)
         }
-        const serverAi = config.ai
-        if (!serverAi) {
-          throw new HttpError(503, 'CONFIGURATION_ERROR', 'Server ยังไม่ได้ตั้งค่าคีย์ AI')
-        }
+        const generateWithKey = await prepareAiCall(config.ai?.anthropicApiKey ?? null, loadFallbackKey)
 
         // รุ่นที่ผู้ทดสอบเลือก + สรุปโทเคน/ค่าใช้จ่าย เฉพาะช่วงพัฒนา — production ใช้รุ่นของ server และไม่ส่งค่าใช้จ่าย
         const modelChoice = isAiModelChoiceEnabled(config)
         const { value, credits } = await chargedAiCall(
           { billingService, actor, workspaceId: input.workspaceId, operationId: input.operationId, kind: 'artwork', requestId, route: AI_ARTWORK_ROUTE, hasImage: request.images.length > 0 },
           async () => {
-            const generated = await aiService.generateArtwork(serverAi.anthropicApiKey, request, modelChoice ? request.model : undefined)
+            const generated = await generateWithKey(key => aiService.generateArtwork(key, request, modelChoice ? request.model : undefined))
             return { value: generated, model: generated.model, usage: generated.usage }
           },
         )
@@ -610,19 +625,16 @@ export function createApiRouter(config: ServerConfig, dependencies: ApiRouterDep
         }
         // ตรวจคีย์ AI ของ server หลัง auth + validate (ไม่เปิดเผยสถานะ config ให้ผู้ไม่ได้ login)
         // และก่อนจองเครดิต เพื่อไม่หักเครดิตทั้งที่เรียก provider ไม่ได้
-        const serverAi = config.ai
-        if (!serverAi) {
-          throw new HttpError(503, 'CONFIGURATION_ERROR', 'Server ยังไม่ได้ตั้งค่าคีย์ AI')
-        }
+        const generateWithKey = await prepareAiCall(config.ai?.anthropicApiKey ?? null, loadFallbackKey)
 
         const { value: spec, credits } = await chargedAiCall(
           { billingService, actor, workspaceId: input.workspaceId, operationId: input.operationId, kind: 'spec', requestId, route: AI_ROUTE, hasImage: image !== undefined },
           async () => {
-            const generated = await aiService.generateBoxSpec(serverAi.anthropicApiKey, {
+            const generated = await generateWithKey(key => aiService.generateBoxSpec(key, {
               prompt: input.prompt.trim(),
               ...(current ? { current } : {}),
               ...(image ? { image } : {}),
-            })
+            }))
             return { value: generated.spec, model: generated.model, usage: generated.usage }
           },
         )
