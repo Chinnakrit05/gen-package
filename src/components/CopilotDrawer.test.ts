@@ -2,7 +2,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { LangCtx } from '../i18n'
-import { AiTrigger, CopilotDrawer, placeholderFields, SPEC_MODE_COMING_SOON, type CopilotArtworkContext } from './CopilotDrawer'
+import { AiTrigger, CopilotDrawer, copilotArtworkImages, copilotImageSlots, placeholderFields, SPEC_MODE_COMING_SOON, type CopilotArtworkContext } from './CopilotDrawer'
+import { resolveImageSrc } from '../core/aiArtwork'
 import type { Deco } from '../core/artwork'
 
 const current = { template: 'rsc', materialId: 'kraft-350', W: 200, D: 120, H: 80, handle: false }
@@ -56,6 +57,44 @@ describe('CopilotDrawer', () => {
     // ไม่มีบริบท artwork (ยังไม่มีแบบในงาน): โหมดหน้าตาถูกปิดพร้อมบอกเหตุผล
     expect(html).toContain('ต้องมีแบบในงานก่อน')
     expect(html).not.toContain('Anthropic API key')
+    expect(html).not.toContain('แนบรูปสินค้า')
+  })
+
+  it.each(['drawer', 'panel'] as const)('offers a separate PNG/JPEG product photo control in the %s', (variant) => {
+    const artwork = { existingCount: 0, prepareImages: vi.fn() } as unknown as CopilotArtworkContext
+    const drawer = createElement(CopilotDrawer, { ...base, artwork, variant })
+    const html = renderToStaticMarkup(drawer)
+    expect(html).toMatch(/<input type="file" accept="image\/png,image\/jpeg" hidden="" aria-label="แนบรูปสินค้า"/)
+    for (const label of ['แนบรูปอ้างอิง', 'แนบโลโก้', 'แนบรูปสินค้า']) {
+      expect(html).toMatch(new RegExp(`<button [^>]*aria-label="${label}"`))
+    }
+    const en = renderToStaticMarkup(createElement(LangCtx.Provider, { value: 'en' }, drawer))
+    expect(en).toContain('aria-label="Attach product photo"')
+  })
+
+  it('keeps room for 4 images total and allows replacing uploaded assets at capacity', () => {
+    expect(copilotImageSlots(0, false, false).refs).toBe(3)
+    expect(copilotImageSlots(0, true, true).refs).toBe(2)
+    expect(copilotImageSlots(2, true, true)).toEqual({ refs: 0, logo: true, product: true })
+    expect(copilotImageSlots(3, true, false)).toEqual({ refs: 0, logo: true, product: false })
+    expect(copilotImageSlots(3, false, true)).toEqual({ refs: 0, logo: false, product: true })
+  })
+
+  it('sends previews with the original aspect and resolves only the product and logo to local artwork assets', () => {
+    const ref = (name: string) => ({ name, base64: name + '-preview', preview: 'data:image/jpeg;base64,' + name })
+    const logo = { ref: ref('logo'), asset: { src: 'data:image/png;base64,logo', aspect: 2 } }
+    const product = { ref: ref('photo'), asset: { src: 'data:image/png;base64,photo', aspect: 0.6 } }
+    const { images, assets } = copilotArtworkImages([ref('style')], logo, product)
+    expect(images).toEqual([
+      { role: 'reference', mediaType: 'image/jpeg', data: 'style-preview', note: 'style' },
+      { role: 'logo', mediaType: 'image/jpeg', data: 'logo-preview', note: 'logo', assetId: 'logo', aspect: 2 },
+      { role: 'product', mediaType: 'image/jpeg', data: 'photo-preview', note: 'photo', assetId: 'product', aspect: 0.6 },
+    ])
+    expect(resolveImageSrc('asset:logo', assets)).toEqual(logo.asset)
+    expect(resolveImageSrc('asset:product', assets)).toEqual(product.asset)
+    expect(resolveImageSrc('asset:style', assets)).toBeNull()
+    expect(copilotArtworkImages([], null, product).assets).toEqual({ product: product.asset })
+    expect(copilotArtworkImages([], null, null)).toEqual({ images: [], assets: {} })
   })
 
   it('tags "Box from a prompt" as Coming soon, disables it, and opens straight in artwork mode', () => {

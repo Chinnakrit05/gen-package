@@ -268,7 +268,7 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
 - `server/boxStructure.ts` — วงรอบ `designStructure` (AI → parse → compile → ส่ง error ภาษาไทยกลับให้แก้ทั้งฉบับ ≤ 3 รอบ) + `/api/box-structure` (เปิดเฉพาะ `isLegacyAiRouteEnabled`; backend api/cli/mock เหมือน legacy); หน้าทดลอง `/tests/browser/structure.html` บน dev server; เช็คสด `PACKIT_LIVE_STRUCTURE=1 npx vitest run server/boxStructure.live.test.ts` (ใช้ claude CLI ถ้าไม่มีคีย์)
 - ยังไม่ผูก Project/cloud/billing — ถ้าจะผูก ดูหัวข้อ "ขั้นถัดไป" ในเอกสาร
 
-## AI ออกแบบหน้าตาบน template ที่มี (แผนงานศิลป์ — local dev เท่านั้น)
+## AI ออกแบบหน้าตาบน template ที่มี (Copilot ทั้ง local และ cloud)
 
 - หลักเดียวกับภาษาแผง: AI เขียน "เจตนา" เป็น JSON ตาม `ARTWORK_SCHEMA` (`src/core/aiArtwork.ts`) ไม่ได้วาดลงแผ่นคลี่เอง —
   ทุกชิ้นอ้าง `panel` id + x,y มม. จากมุมซ้ายบนของกรอบแผง (`panelBoxes(dieline)` + บทบาทจาก `panelRole(id)` เดาจาก convention ชื่อแผง:
@@ -285,9 +285,14 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
   (`server/artworkMotifs.ts` สร้าง SVG ก่อนตรวจแผน) หรือ `preset:<id>:<#สี>` (ไลบรารี), `asset:<id>` (รูปที่ผู้ใช้อัปโหลด),
   `svg:<markup>` ที่ AI วาดเอง → `sanitizeSvg` (allowlist แท็ก/แอตทริบิวต์, ไม่มี script/style/image/use/ลิงก์ภายนอก, `url(#id)` เท่านั้น,
   ≤ 60k ตัวอักษร/รูป) → data URL เหมือน preset; `background` = SVG รูปพื้นทั้งแผ่น → `FillImage`
-- `server/aiArtwork.ts` — route `/api/ai-artwork` (Vite middleware, เปิดเฉพาะ `isLegacyAiRouteEnabled`): คำขอจาก client มี prompt + panels
-  (client คำนวณ) + รูปแนบ ≤ 4 ({ role: reference|logo, assetId }) → วงรอบ `designArtwork` (parse → ตรวจแผงที่ไม่มี → feedback ≤ 2 รอบ;
-  ชิ้นที่ผิดถูกตัดตอน parse ถ้ายังเหลือ ≥ 4 ชิ้นไม่เสียรอบแก้) backend api/cli/mock เหมือน box-structure (cli เขียนรูปเป็นไฟล์ tmp ให้เปิดอ่าน);
+- เลเยอร์ภาพรองรับ `tone/adjust/frame/border/outline/fx` รูปทรงและเส้นรองรับ `pattern/outline/fx` ตามเงื่อนไขของ Editor คงสไตล์แยกจากไฟล์ภาพเพื่อให้แก้ต่อได้
+- `src/core/artworkContext.ts` ส่งกรอบหน้าหลังของถุง รูเจาะ ซิป วาล์ว และเมื่อเพิ่มต่อจะส่งกรอบของชิ้นเดิมที่มองเห็นพร้อมชุดสีและฟอนต์ รวมไม่เกิน 40 กรอบ
+  ไม่ส่งข้อความหรือไฟล์ภาพจากเลเยอร์เดิม ตัวตรวจอยู่ที่ `server/artworkContext.ts` บรีฟก่อนหน้ามาจากการ์ดที่ตรงกับ snapshot ที่เลือกในแชทนี้เท่านั้น
+  โหมดเพิ่มต่อคงพื้นเดิมไว้ทั้งสี ภาพ และไล่สี
+- `server/aiArtwork.ts` — route `/api/ai-artwork` (Vite middleware เปิดเฉพาะ `isLegacyAiRouteEnabled`) รับ prompt, panels, context และรูปแนบ ≤ 4
+  วงรอบ `designArtwork` ร่วมของ Anthropic และ OpenAI ตรวจแผง รูปแนบ และผลวางด้วย `src/core/artworkReview.ts` เช่น ข้อความซ้อน ถูกบัง กลืนกับพื้นทึบ หรือทับพื้นที่สงวน
+  ส่งกลับแก้ได้ 1 รอบในงบเดิม หากแก้ไม่สำเร็จเลือกฉบับที่วางได้และมีข้อผิดพลาดน้อยกว่า ฝั่งเว็บตรวจซ้ำด้วยฟอนต์จริงก่อนแสดงผล
+  local ใช้ backend api/cli/mock เหมือน box-structure (cli เขียนรูปเป็นไฟล์ tmp ให้เปิดอ่าน)
   เวลารวม 220 วิ, รอบแรกไม่เกิน 130 วิ, ถ้าหมดเวลาหรือ API ตัดคำตอบ ให้ลองอีกครั้งแบบกระชับไม่เกิน 80 วิ
   (API `max_tokens` 10k รอบแรก / 5k รอบกระชับ); CLI จำกัดเครื่องมือตามรูปที่แนบและส่งข้อความผ่าน stdin
 - **cloud** = `POST /api/v1/ai/artwork` (router.ts: ซอง workspace/operation ตรวจด้วย `aiArtworkRequestSchema` แล้ว payload ด้วย `parseArtworkRequest`
@@ -310,7 +315,7 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
   คง markup เครดิต/blocked เดิม) เปิดแผงด้านขวา 420px ใน `.body` (flex row ถัดจาก `main`) เป็นบทสนทนา 2 โหมดในช่องเดียว —
   `spec` (box-spec เดิม/cloud `requestAiSpec` — **ปิดอยู่ พร้อมป้าย Coming soon** ด้วย `SPEC_MODE_COMING_SOON` (22 ต.ค. 2026) จนกว่าภาษาแผงจะพร้อม;
   แผงเปิดที่ artwork เสมอ โค้ด spec ยังอยู่ครบ) และ `artwork` (local ผ่าน `/api/ai-artwork` + BYOK, cloud ผ่าน `cloud.requestAiArtwork`) — prompt + รูปอ้างอิง ≤ 3 +
-  โลโก้ 1 (ส่ง JPEG ย่อให้ AI ดู แต่วางรูปจริงจาก `loadImageFile` ผ่าน `asset:logo`) + แทนที่/เพิ่มต่อลายเดิม + ชิปสไตล์ + ปรับเร็ว;
+  โลโก้ 1 และภาพสินค้า PNG/JPG 1 รวมทุกประเภทไม่เกิน 4 รูป ส่ง JPEG ย่อให้ AI ดู วางรูปจริงจาก `loadImageFile` ผ่าน `asset:logo` และ `asset:product` โดยคงสีและสัดส่วนโลโก้
   ผลทุกแบบ "วางลงงานทันที" (undo ก้าวเดียว) แล้วเป็นการ์ดในบทสนทนา (ช่อง `[กรอก…]` ดึงมาเตือนด้วย `placeholderFields`); ระหว่างรอ artwork
   โชว์ลำดับงานตามเวลา (โดยประมาณ — server ไม่สตรีม) + ยกเลิกด้วย AbortController; ผล artwork แต่ละรอบเก็บเป็น `ArtworkSnapshot` ใน App
   (`artSnapshots`) ให้ **เวที 3D** (`CopilotStage.tsx` โอเวอร์เลย์ z 290 ใช้ `viewer3D` JSX ชุดเดียวกับหน้าหลัก) สลับดู/เลือกแบบ (`pickArtSnapshot`);

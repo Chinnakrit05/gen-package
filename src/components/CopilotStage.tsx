@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { aiModelLabel, type AiUsageReport } from '../../shared/contracts/aiModels'
 import { approxThb, formatTokens, formatUsd } from '../core/aiUsage'
-import type { Deco, FillImage } from '../core/artwork'
+import type { Deco, FillImage, GradientDef } from '../core/artwork'
 import { useT } from '../i18n'
 
 export interface ArtworkSnapshot {
@@ -12,6 +12,7 @@ export interface ArtworkSnapshot {
   decos: Deco[]
   fillColor: string | null
   fillImage: FillImage | null
+  fillGrad?: GradientDef | null
   explanation: string
   at: number
   // ช่วงพัฒนา: รุ่นที่ตอบ + โทเคน/ค่าใช้จ่าย + เวลา — ไทล์บอกราคาต่อแบบ ให้เทียบรุ่นบนเวทีเดียวกันได้

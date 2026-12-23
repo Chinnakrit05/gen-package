@@ -22,6 +22,21 @@ const fakeDeps = (): ArtworkRasterDeps & { calls: unknown[] } => {
 const tuckEnd = () => TEMPLATES.find((t) => t.id === 'tuck-end')!.generate({ W: 70, D: 25, H: 96, handle: false }, getMaterial('carton-400'))
 
 describe('rasterizeArtworkImages (งานศิลป์จาก AI → รูปที่บันทึกขึ้น cloud ได้)', () => {
+  it('keeps editable effects on the converted illustration and passes through product PNGs unchanged', async () => {
+    const d = tuckEnd()
+    const style = { frame: 'arch', tone: { kind: 'duo', color: '#143748', color2: '#ffedcd' }, border: { w: 0.5, color: '#143748' } }
+    const parsed = parseArtworkPlan({ elements: ['asset:product', 'preset:icon-leaf:#112233'].map((src, i) => ({
+      type: 'image', panel: 'front', x: 5, y: 5 + i * 30, src, w: 20, ...style,
+    })) })
+    if (!parsed.ok) throw new Error('parse')
+    const compiled = compileArtworkPlan(parsed.plan, panelBoxes(d), { assets: { product: { src: PNG, aspect: 1 } } })
+    const deps = fakeDeps()
+    const out = await rasterizeArtworkImages(compiled, { w: d.width, h: d.height }, deps)
+    expect(deps.calls).toEqual([['preset', 'icon-leaf', '#112233', 1]])
+    expect(out.decos).toMatchObject([{ ...style, src: PNG }, { ...style, preset: 'icon-leaf', src: PNG }])
+    expect(out.decos[0]).toBe(compiled.decos[0])
+  })
+
   it('แปลงทุกรูปของแผนจริง (ลายไลบรารี + SVG ที่ AI วาด + รูปพื้น) จนผ่านตัวตรวจรูปของ cloud และไม่เหลือ SVG', async () => {
     const d = tuckEnd()
     const boxes = panelBoxes(d)

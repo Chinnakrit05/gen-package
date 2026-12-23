@@ -39270,9 +39270,9 @@ function codePointLengthVar(doc, ctx, accessor, inDoubt) {
   doc.write(`const ${v} = typeof ${accessor} === "string" && ${inDoubt} ? ${cpLen}(${accessor}) : ${accessor}.length;`);
   return v;
 }
-function numericOperand(value, label) {
+function numericOperand(value, label2) {
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new ZodCompileUnsupportedError(`${label} bound of type ${typeof value}`);
+    throw new ZodCompileUnsupportedError(`${label2} bound of type ${typeof value}`);
   }
   return `${value}`;
 }
@@ -55903,15 +55903,63 @@ var CARD_STOCK_IDS = [...MATERIALS.filter(isCardMat).map((m) => m.id), "carton-3
 var DEFAULT_CARD_MAT = "card-art-matte";
 
 // src/core/shapeFx.ts
+var SHAPE_FX_KINDS = ["drop", "glow"];
 var SHAPE_FX_RANGE = {
   dist: [0, 20],
   angle: [-180, 180],
   blur: [0, 15],
   alpha: [0, 100]
 };
+var HEX = /^#[0-9a-f]{6}$/i;
+function parseShapeFx(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const o = raw;
+  if (!SHAPE_FX_KINDS.includes(o.kind)) return void 0;
+  const out = { kind: o.kind };
+  if (typeof o.color === "string" && (o.color === "" || HEX.test(o.color))) out.color = o.color;
+  for (const k of ["dist", "angle", "blur", "alpha"]) {
+    const v = Number(o[k]);
+    if (o[k] !== void 0 && Number.isFinite(v)) out[k] = Math.min(SHAPE_FX_RANGE[k][1], Math.max(SHAPE_FX_RANGE[k][0], Math.round(v * 10) / 10));
+  }
+  return out;
+}
 var OUTLINE_WIDTH_RANGE = [0.25, 10];
+function parseShapeOutline(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const o = raw;
+  const w = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? Math.min(OUTLINE_WIDTH_RANGE[1], Math.max(OUTLINE_WIDTH_RANGE[0], Math.round(n * 100) / 100)) : 0;
+  };
+  const width = w(o.width);
+  if (!width || typeof o.color !== "string" || !HEX.test(o.color)) return void 0;
+  const width2 = w(o.width2);
+  const out = { width, color: o.color };
+  if (width2 && typeof o.color2 === "string" && HEX.test(o.color2)) Object.assign(out, { width2, color2: o.color2 });
+  return out;
+}
+function outlineRings(e) {
+  const o = e.outline;
+  if (!o || e.finish) return [];
+  const rings = [];
+  if (o.width2 && o.color2) rings.push({ extent: o.width + o.width2, color: o.color2 });
+  rings.push({ extent: o.width, color: o.color });
+  return rings;
+}
+var outlineExtent = (e) => outlineRings(e)[0]?.extent ?? 0;
+var SHAPE_PATTERN_KINDS = ["dots", "stripes", "grid", "checker"];
 var PATTERN_SIZE_RANGE = [2, 40];
 var PATTERN_ANGLE_RANGE = [-90, 90];
+var PATTERN_DEFAULT_SIZE = 6;
+var patternDefaultAngle = (kind) => kind === "stripes" ? 45 : 0;
+function parseShapePattern(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const o = raw;
+  if (!SHAPE_PATTERN_KINDS.includes(o.kind) || typeof o.color !== "string" || !HEX.test(o.color)) return void 0;
+  const num3 = (v, [lo, hi], dflt) => Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v) * 10) / 10)) : dflt;
+  const kind = o.kind;
+  return { kind, color: o.color, size: num3(o.size, PATTERN_SIZE_RANGE, PATTERN_DEFAULT_SIZE), angle: num3(o.angle, PATTERN_ANGLE_RANGE, patternDefaultAngle(kind)) };
+}
 
 // src/core/templates/shared.ts
 var P = (x, y) => ({ x, y });
@@ -56432,7 +56480,7 @@ function buildTuckBox(box, mat, layout) {
   const plainTop = windowed ? [back] : [front];
   const plainBot = reverse ? [back] : [front];
   const lastId = seq[seq.length - 1][0];
-  const segments = [
+  const segments2 = [
     cut(`M ${x1} ${gT} L 0 ${gT + taper} L 0 ${gB - taper} L ${x1} ${gB}`),
     ...plainTop.map((c) => cut(`M ${c.x0} ${gT} L ${c.x1} ${gT}`)),
     ...plainBot.map((c) => cut(`M ${c.x0} ${gB} L ${c.x1} ${gB}`)),
@@ -56455,8 +56503,8 @@ function buildTuckBox(box, mat, layout) {
     tongueCrease(topHost, tiTop),
     tongueCrease(botHost, tiBot)
   ];
-  if (hasHandle) segments.push(cut(obroundPath(holeCx, holeCy, holeLen, holeThick)));
-  if (winBox) segments.push(cut(roundedRectPath(winBox.x0, winBox.y0, winBox.x1, winBox.y1, winBox.r)));
+  if (hasHandle) segments2.push(cut(obroundPath(holeCx, holeCy, holeLen, holeThick)));
+  if (winBox) segments2.push(cut(roundedRectPath(winBox.x0, winBox.y0, winBox.x1, winBox.y1, winBox.r)));
   const wCol = plainBot[0];
   const dims = [
     { a: P(wCol.x0, bot + 12), b: P(wCol.x1, bot + 12), label: `W ${fmt(Wp)}` },
@@ -56465,7 +56513,7 @@ function buildTuckBox(box, mat, layout) {
     { a: P(0, -10), b: P(x5, -10), label: fmt(width) },
     { a: P(x5 + 10, 0), b: P(x5 + 10, height), label: fmt(height) }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 
 // src/core/templates/mailer.ts
@@ -56660,7 +56708,7 @@ function generateMailerBox(box, mat) {
   const cut = (d) => ({ kind: "cut", d });
   const crease = (d) => ({ kind: "crease", d });
   const dustCut = (xa, xb, y, dir) => `M ${xa} ${y} L ${xa + dustIn} ${y} L ${xa + dustIn + dustSlant} ${y + dir * dustW} L ${xb - dustIn - dustSlant} ${y + dir * dustW} L ${xb - dustIn} ${y} L ${xb} ${y}`;
-  const segments = [
+  const segments2 = [
     cut(
       `M ${cx0 + tuckIn} ${y1} L ${cx0 + tuckIn} ${r} Q ${cx0 + tuckIn} 0 ${cx0 + tuckIn + r} 0 L ${cx1 - tuckIn - r} 0 Q ${cx1 - tuckIn} 0 ${cx1 - tuckIn} ${r} L ${cx1 - tuckIn} ${y1}`
     ),
@@ -56697,10 +56745,10 @@ function generateMailerBox(box, mat) {
     crease(`M ${cx1 + dustIn} ${y4} L ${cx1 + Hs - dustIn} ${y4}`)
   ];
   if (hasHandle) {
-    segments.push(cut(obroundPath(holeLx, holeCy, holeLen, holeThick, true)));
-    segments.push(cut(obroundPath(holeRx, holeCy, holeLen, holeThick, true)));
-    segments.push(cut(obroundPath(flapLx, flapCy, holeLen, holeThick, true)));
-    segments.push(cut(obroundPath(flapRx, flapCy, holeLen, holeThick, true)));
+    segments2.push(cut(obroundPath(holeLx, holeCy, holeLen, holeThick, true)));
+    segments2.push(cut(obroundPath(holeRx, holeCy, holeLen, holeThick, true)));
+    segments2.push(cut(obroundPath(flapLx, flapCy, holeLen, holeThick, true)));
+    segments2.push(cut(obroundPath(flapRx, flapCy, holeLen, holeThick, true)));
   }
   const dims = [
     { a: P(cx0, y5 + 12), b: P(cx1, y5 + 12), label: `W ${fmt(Wp)}` },
@@ -56709,7 +56757,7 @@ function generateMailerBox(box, mat) {
     { a: P(0, -10), b: P(width, -10), label: fmt(width) },
     { a: P(width + 10, 0), b: P(width + 10, height), label: fmt(height) }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 
 // src/core/stickerContour.ts
@@ -57119,7 +57167,7 @@ function rollEndLayout(box, mat, opts = {}) {
   ].filter((p) => lid || !(p.id === "lid" || p.id.startsWith("lip") || p.id.startsWith("lid-flap")));
   const cut = (d) => ({ kind: "cut", d });
   const crease = (d) => ({ kind: "crease", d });
-  const segments = [
+  const segments2 = [
     ...lid ? [
       ...over ? [
         // ลิ้นหน้ากว้าง + หูมุมมน: ขอบนอก แล้วแยกจากปีกข้างฝาตามแนวขอบหน้าฝา
@@ -57207,7 +57255,7 @@ function rollEndLayout(box, mat, opts = {}) {
     { a: P(0, -10), b: P(width, -10), label: fmt(width) },
     { a: P(width + 10, 0), b: P(width + 10, height), label: fmt(height) }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 function rotateDieline90(d) {
   const pl = { rot: true, tx: d.height, ty: 0 };
@@ -57289,7 +57337,7 @@ function generateSleeve(box, mat) {
   ];
   const cut = (d) => ({ kind: "cut", d });
   const crease = (d) => ({ kind: "crease", d });
-  const segments = [
+  const segments2 = [
     cut(`M ${x1} ${top} L 0 ${top + taper} L 0 ${bot - taper} L ${x1} ${bot}`),
     cut(`M ${x1} ${top} L ${x5} ${top}`),
     cut(`M ${x1} ${bot} L ${x5} ${bot}`),
@@ -57306,7 +57354,7 @@ function generateSleeve(box, mat) {
     { a: P(0, -10), b: P(x5, -10), label: fmt(x5) },
     { a: P(x5 + 10, top), b: P(x5 + 10, bot), label: fmt(bot) }
   ];
-  return { width: x5, height: bot, segments, panels, dims };
+  return { width: x5, height: bot, segments: segments2, panels, dims };
 }
 
 // src/core/templates/bottleCarrier.ts
@@ -57439,7 +57487,7 @@ function generateBottleCarrier(box, mat) {
   ];
   const cut = (d) => ({ kind: "cut", d });
   const crease = (d) => ({ kind: "crease", d });
-  const segments = [
+  const segments2 = [
     cut(`M 0 ${y0} L ${width} ${y0}`),
     cut(`M 0 ${y6} L ${width} ${y6}`),
     cut(`M 0 ${y0} L 0 ${y1}`),
@@ -57472,7 +57520,7 @@ function generateBottleCarrier(box, mat) {
     { a: P(width + 10, y2), b: P(width + 10, y3), label: `\u0E2B\u0E39\u0E2B\u0E34\u0E49\u0E27 ${fmt(Hh)}` },
     { a: P(0, -10), b: P(width, -10), label: fmt(width) }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 
 // src/core/templates/tray.ts
@@ -57709,7 +57757,7 @@ function generateGableBox(box, mat) {
     ...caps("right", X2, X3),
     ...caps("left", X4, X5)
   ];
-  const segments = autoSegments(panels);
+  const segments2 = autoSegments(panels);
   const dims = [
     { a: P(X1, height + 6), b: P(X2, height + 6), label: `W ${fmt(Wp)}` },
     { a: P(X2, height + 6), b: P(X3, height + 6), label: `D ${fmt(Dp)}` },
@@ -57717,7 +57765,7 @@ function generateGableBox(box, mat) {
     { a: P(0, -10), b: P(width, -10), label: fmt(width) },
     { a: P(width + 10, 0), b: P(width + 10, height), label: fmt(height) }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 
 // src/core/templates/rsc.ts
@@ -57868,7 +57916,7 @@ function generateRSCBox(box, mat) {
   const crease = (d) => ({ kind: "crease", d });
   const topFlapCut = (xa, xb, len) => `M ${xa} ${top} L ${xa + fin} ${top} L ${xa + fin} ${top - len} L ${xb - fin} ${top - len} L ${xb - fin} ${top} L ${xb} ${top}`;
   const botFlapCut = (xa, xb, len) => `M ${xa} ${bot} L ${xa + fin} ${bot} L ${xa + fin} ${bot + len} L ${xb - fin} ${bot + len} L ${xb - fin} ${bot} L ${xb} ${bot}`;
-  const segments = [
+  const segments2 = [
     // ปีกทากาว (trapezoid) — ขอบขวา x1 เป็นเส้นพับ
     cut(`M ${x1} ${top} L 0 ${top + taper} L 0 ${bot - taper} L ${x1} ${bot}`),
     // ลิ้นบน 4 ผนัง (ข้าง=inner สั้น, หน้า-หลัง=outer ยาว)
@@ -57906,7 +57954,7 @@ function generateRSCBox(box, mat) {
     { a: P(0, -12), b: P(x5, -12), label: fmt(width) },
     { a: P(x5 + 12, 0), b: P(x5 + 12, height), label: fmt(height) }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 
 // src/core/templates/card.ts
@@ -57920,7 +57968,7 @@ function generateCard(box) {
   ];
   const cut = (d) => ({ kind: "cut", d });
   const rectCut = (x0) => cut(`M ${x0} 0 L ${x0 + w} 0 L ${x0 + w} ${h} L ${x0} ${h} Z`);
-  const segments = [rectCut(0), rectCut(bx)];
+  const segments2 = [rectCut(0), rectCut(bx)];
   const width = bx + w;
   const dims = [
     { a: P(0, h + 12), b: P(w, h + 12), label: `W ${fmt(w)}` },
@@ -57930,7 +57978,7 @@ function generateCard(box) {
     { x: w / 2, y: -4, text: "\u0E2B\u0E19\u0E49\u0E32 (front)" },
     { x: bx + w / 2, y: -4, text: "\u0E2B\u0E25\u0E31\u0E07 (back)" }
   ];
-  return { width, height: h, segments, panels, dims, captions };
+  return { width, height: h, segments: segments2, panels, dims, captions };
 }
 
 // src/core/templates/printMedia.ts
@@ -58109,12 +58157,12 @@ function generateSticker(box, shape = "rect") {
   const outline = stickerOutline(shape, w, h);
   const panels = [{ id: "sticker", parentId: null, outline, stage: 0 }];
   const r = Math.min(Math.max(Math.min(w, h) * 0.12, 2), Math.min(w, h) / 2);
-  const segments = [{ kind: "cut", d: shape === "rect" ? roundedRectPath(0, 0, w, h, r) : loopPath(outline) }];
+  const segments2 = [{ kind: "cut", d: shape === "rect" ? roundedRectPath(0, 0, w, h, r) : loopPath(outline) }];
   const dims = [
     { a: P(0, h + 12), b: P(w, h + 12), label: `W ${fmt(w)}` },
     { a: P(-10, 0), b: P(-10, h), label: `H ${fmt(h)}` }
   ];
-  return { width: w, height: h, segments, panels, dims };
+  return { width: w, height: h, segments: segments2, panels, dims };
 }
 
 // src/core/templates/trayPiece.ts
@@ -58245,7 +58293,7 @@ function buildTrayPiece(prefix, ox, oy, W, D, H, t, wallDir = 1, opts = {}) {
     const o = tab(xa, xb, y, 1);
     return crease(`M ${o[0].x} ${o[0].y} L ${o[3].x} ${o[3].y}`);
   };
-  const segments = [
+  const segments2 = [
     cut(`M ${L(cx0, 0)} L ${L(cx1, 0)}`),
     cut(`M ${L(cx1, 0)} L ${L(cx1, by0)}`),
     cut(tabCut(cx1, w, by0, -1)),
@@ -58267,7 +58315,7 @@ function buildTrayPiece(prefix, ox, oy, W, D, H, t, wallDir = 1, opts = {}) {
     tabCrease(cx1, w, by0),
     tabCrease(cx1, w, by1)
   ];
-  return { panels, segments, bbox: { x0: ox, y0: oy, x1: ox + w, y1: oy + h } };
+  return { panels, segments: segments2, bbox: { x0: ox, y0: oy, x1: ox + w, y1: oy + h } };
 }
 function trayPieceSize(W, D, H, t) {
   const Wp = W + 2 * t;
@@ -58311,14 +58359,14 @@ function generateLidBox(box, mat) {
     } : p
   );
   const panels = [...basePiece.panels, ...lidPanels];
-  const segments = [...basePiece.segments, ...lidPiece.segments];
+  const segments2 = [...basePiece.segments, ...lidPiece.segments];
   const width = lidPiece.bbox.x1;
   const height = Math.max(basePiece.bbox.y1, lidPiece.bbox.y1);
   const dims = [
     { a: P(basePiece.bbox.x0, height + 12), b: P(basePiece.bbox.x1, height + 12), label: `\u0E10\u0E32\u0E19 ${fmt(W)}\xD7${fmt(D)}\xD7${fmt(H)}` },
     { a: P(lidPiece.bbox.x0, height + 12), b: P(lidPiece.bbox.x1, height + 12), label: `\u0E1D\u0E32 ${fmt(lidW)}\xD7${fmt(lidD)}\xD7${fmt(lidH)}` }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 
 // src/core/templates/slideBox.ts
@@ -58380,7 +58428,7 @@ function buildSleevePiece(prefix, ox, oy, Wc, Dc, len, t) {
   const cut = (d) => ({ kind: "cut", d });
   const crease = (d) => ({ kind: "crease", d });
   const L = (x, y) => `${ox + x} ${oy + y}`;
-  const segments = [
+  const segments2 = [
     cut(`M ${L(x1, top)} L ${L(0, top + taper)} L ${L(0, bot - taper)} L ${L(x1, bot)}`),
     cut(`M ${L(x1, top)} L ${L(x5, top)}`),
     cut(`M ${L(x1, bot)} L ${L(x5, bot)}`),
@@ -58390,7 +58438,7 @@ function buildSleevePiece(prefix, ox, oy, Wc, Dc, len, t) {
     crease(`M ${L(x3, top)} L ${L(x3, bot)}`),
     crease(`M ${L(x4, top)} L ${L(x4, bot)}`)
   ];
-  return { panels, segments, bbox: { x0: ox, y0: oy, x1: ox + x5, y1: oy + bot } };
+  return { panels, segments: segments2, bbox: { x0: ox, y0: oy, x1: ox + x5, y1: oy + bot } };
 }
 function generateSlideBox(box, mat) {
   const { W, D, H } = box;
@@ -58405,14 +58453,14 @@ function generateSlideBox(box, mat) {
   const bx = drawerSize.w + GAP2;
   const sleeve = buildSleevePiece("s-", bx, 0, sleeveWc, sleeveDc, sleeveLen, t);
   const panels = [...drawer.panels, ...sleeve.panels];
-  const segments = [...drawer.segments, ...sleeve.segments];
+  const segments2 = [...drawer.segments, ...sleeve.segments];
   const width = sleeve.bbox.x1;
   const height = Math.max(drawer.bbox.y1, sleeve.bbox.y1);
   const dims = [
     { a: P(drawer.bbox.x0, height + 12), b: P(drawer.bbox.x1, height + 12), label: `\u0E25\u0E34\u0E49\u0E19\u0E0A\u0E31\u0E01 ${fmt(W)}\xD7${fmt(D)}\xD7${fmt(H)}` },
     { a: P(sleeve.bbox.x0, height + 12), b: P(sleeve.bbox.x1, height + 12), label: `\u0E1B\u0E25\u0E2D\u0E01\u0E2A\u0E27\u0E21` }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 
 // src/core/templates/displayBox.ts
@@ -58936,7 +58984,7 @@ function generateFefco0215(box, mat) {
     ...frontFlap,
     ...flapR
   ];
-  const segments = [
+  const segments2 = [
     cut(`M ${x1} ${gT} L 0 ${gT + taper} L 0 ${bot - taper} L ${x1} ${bot}`),
     cut(`M ${x5} ${gT} L ${x5} ${bot}`),
     // ปากบน: ขอบผนังหลังช่วงสูงกว่า + ขอบข้างฝา → ขอบหน้าฝาถึงร่องล็อก → ลิ้นเสียบ → ฝั่งขวา → ลิ้นกันฝุ่นซ้าย → ขอบปากผนังหน้า → ลิ้นกันฝุ่นขวา
@@ -58963,7 +59011,7 @@ function generateFefco0215(box, mat) {
     { a: P(0, -10), b: P(x5, -10), label: fmt(width) },
     { a: P(x5 + 10, 0), b: P(x5 + 10, height), label: fmt(height) }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 
 // src/core/templates/fefco0202.ts
@@ -59117,7 +59165,7 @@ function generateFefco0202(box, mat) {
   const crease = (d) => ({ kind: "crease", d });
   const topFlapCut = (xa, xb, len) => `M ${xa} ${gT} L ${xa + fin} ${gT} L ${xa + fin} ${gT - len} L ${xb - fin} ${gT - len} L ${xb - fin} ${gT} L ${xb} ${gT}`;
   const botFlapCut = (xa, xb, len) => `M ${xa} ${gB} L ${xa + fin} ${gB} L ${xa + fin} ${gB + len} L ${xb - fin} ${gB + len} L ${xb - fin} ${gB} L ${xb} ${gB}`;
-  const segments = [
+  const segments2 = [
     cut(`M ${x1} ${gT} L 0 ${gT + taper} L 0 ${gB - taper} L ${x1} ${gB}`),
     cut(topFlapCut(x1, x2, innerLen)),
     cut(topFlapCut(x2, x3, outerLen)),
@@ -59145,7 +59193,7 @@ function generateFefco0202(box, mat) {
     { a: P(x1, height + 12), b: P(x2, height + 12), label: `D ${fmt(Dp)}` },
     { a: P(-10, top), b: P(-10, bot), label: `H ${fmt(Hp)}` }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 
 // src/core/templates/fefco0217.ts
@@ -59401,7 +59449,7 @@ function generateFefco0217(box, mat) {
   }
   const cut = (d) => ({ kind: "cut", d });
   const crease = (d) => ({ kind: "crease", d });
-  const segments = [
+  const segments2 = [
     // ขอบนอก (ตามเข็มนาฬิกา เริ่มมุมล่างซ้าย)
     cut(`M ${X0} ${bot} L ${X0} ${top}`),
     cut(gableCut(X0, X1)),
@@ -59436,8 +59484,8 @@ function generateFefco0217(box, mat) {
     crease(`M ${X3 + fin} ${bot} L ${X4 - fin} ${bot}`)
   ];
   if (hasHole) {
-    segments.push(cut(obroundPath(bcx, holeCy, backLen, backThick)));
-    segments.push(
+    segments2.push(cut(obroundPath(bcx, holeCy, backLen, backThick)));
+    segments2.push(
       cut(
         `M ${fcx + holeHalf} ${holeCy - holeR} A ${holeR} ${holeR} 0 0 1 ${fcx + holeHalf} ${holeCy + holeR} L ${fcx - holeHalf} ${holeCy + holeR} A ${holeR} ${holeR} 0 0 1 ${fcx - holeHalf} ${holeCy - holeR}`
       ),
@@ -59451,7 +59499,7 @@ function generateFefco0217(box, mat) {
     { a: P(0, -10), b: P(width, -10), label: fmt(width) },
     { a: P(width + 10, 0), b: P(width + 10, height), label: fmt(height) }
   ];
-  return { width, height, segments, panels, dims };
+  return { width, height, segments: segments2, panels, dims };
 }
 
 // src/core/templates/rolloverMailer.ts
@@ -59901,6 +59949,41 @@ var THUMBNAIL_MIME_TYPES = ["image/webp", "image/jpeg"];
 var THUMBNAIL_MAX_BYTES = 65536;
 var THUMBNAIL_BATCH_MAX = 24;
 
+// src/core/imageStyle.ts
+var IMAGE_TONE_KINDS = ["mono", "sepia", "vintage", "warm", "duo", "solid"];
+var IMAGE_TONE_CHOICES = IMAGE_TONE_KINDS.filter((k) => k !== "solid");
+var IMAGE_ADJUST_KEYS = ["bright", "contrast", "sat", "temp"];
+var IMAGE_ADJUST_RANGE = [-100, 100];
+var IMAGE_BORDER_RANGE = [0.25, 10];
+var HEX2 = /^#[0-9a-f]{6}$/i;
+function parseImageTone(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const o = raw;
+  if (!IMAGE_TONE_KINDS.includes(o.kind)) return void 0;
+  const kind = o.kind;
+  const hex3 = (v) => typeof v === "string" && HEX2.test(v) ? v : void 0;
+  const color3 = kind === "duo" || kind === "solid" ? hex3(o.color) : void 0;
+  const color22 = kind === "duo" ? hex3(o.color2) : void 0;
+  return { kind, ...color3 ? { color: color3 } : {}, ...color22 ? { color2: color22 } : {} };
+}
+function parseImageAdjust(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const out = {};
+  for (const k of IMAGE_ADJUST_KEYS) {
+    const v = Math.round(Number(raw[k]));
+    if (Number.isFinite(v) && v) out[k] = Math.min(IMAGE_ADJUST_RANGE[1], Math.max(IMAGE_ADJUST_RANGE[0], v));
+  }
+  return Object.keys(out).length ? out : void 0;
+}
+function parseImageBorder(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const o = raw;
+  const w = Number(o.w);
+  if (!(w > 0) || !Number.isFinite(w) || typeof o.color !== "string" || !HEX2.test(o.color)) return void 0;
+  const dash = o.dash === true || o.dash === "short" || o.dash === "dot" ? o.dash : void 0;
+  return { color: o.color, w: Math.min(IMAGE_BORDER_RANGE[1], Math.max(IMAGE_BORDER_RANGE[0], Math.round(w * 100) / 100)), ...dash ? { dash } : {} };
+}
+
 // server/modules/projects/validation.ts
 var finite = external_exports.number().finite();
 var coordinate = finite.min(-1e6).max(1e6);
@@ -59942,6 +60025,21 @@ var gradientSchema = external_exports.object({
   kind: external_exports.enum(["angular", "diamond"]).optional(),
   stops: external_exports.array(external_exports.object({ color, at: finite.min(0).max(1), alpha: finite.min(0).max(1).optional() }).strict()).min(2).max(8).optional()
 }).strict();
+var shapeFxSchema = external_exports.object({
+  kind: external_exports.enum(["drop", "glow"]),
+  color: external_exports.union([external_exports.literal(""), color]).optional(),
+  dist: finite.min(SHAPE_FX_RANGE.dist[0]).max(SHAPE_FX_RANGE.dist[1]).optional(),
+  angle: finite.min(SHAPE_FX_RANGE.angle[0]).max(SHAPE_FX_RANGE.angle[1]).optional(),
+  blur: finite.min(SHAPE_FX_RANGE.blur[0]).max(SHAPE_FX_RANGE.blur[1]).optional(),
+  alpha: finite.min(SHAPE_FX_RANGE.alpha[0]).max(SHAPE_FX_RANGE.alpha[1]).optional()
+}).strict();
+var shapeOutlineSchema = external_exports.object({
+  width: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]),
+  color,
+  width2: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]).optional(),
+  color2: color.optional()
+}).strict();
+var imageAdjust = finite.min(IMAGE_ADJUST_RANGE[0]).max(IMAGE_ADJUST_RANGE[1]).optional();
 var imageSchema = external_exports.object({
   ...baseFields,
   type: external_exports.literal("image"),
@@ -59955,7 +60053,22 @@ var imageSchema = external_exports.object({
   maskShape: external_exports.enum(["triangle", "polygon", "star"]).optional(),
   maskSides: external_exports.number().int().min(3).max(100).optional(),
   preset: external_exports.string().max(100).optional(),
-  presetColor: color.optional()
+  presetColor: color.optional(),
+  // กรอบสำเร็จรูป + ครอปในกรอบ (เดิมตกหล่น → งานที่ครอป/ใส่กรอบรูปบันทึกขึ้น cloud ไม่ผ่าน)
+  frame: external_exports.enum(["none", "circle", "rounded", "squircle", "triangle", "diamond", "pentagon", "hexagon", "star", "heart", "arch"]).optional(),
+  cropX: finite.min(-1).max(1).optional(),
+  cropY: finite.min(-1).max(1).optional(),
+  cropZoom: finite.min(1).max(6).optional(),
+  // สไตล์รูปภาพ (src/core/imageStyle.ts)
+  tone: external_exports.object({ kind: external_exports.enum(IMAGE_TONE_KINDS), color: color.optional(), color2: color.optional() }).strict().optional(),
+  adjust: external_exports.object({ bright: imageAdjust, contrast: imageAdjust, sat: imageAdjust, temp: imageAdjust }).strict().optional(),
+  border: external_exports.object({
+    color,
+    w: finite.min(IMAGE_BORDER_RANGE[0]).max(IMAGE_BORDER_RANGE[1]),
+    dash: external_exports.union([external_exports.literal(true), external_exports.enum(["short", "dot"])]).optional()
+  }).strict().optional(),
+  outline: shapeOutlineSchema.optional(),
+  fx: shapeFxSchema.optional()
 }).strict();
 var fxRange = (key) => finite.min(TEXT_FX_RANGE[key][0]).max(TEXT_FX_RANGE[key][1]).optional();
 var textFxSchema = external_exports.object({
@@ -60006,20 +60119,6 @@ var textSchema = external_exports.object({
   curve: finite.min(-360).max(360).optional(),
   sx: finite.min(TEXT_STRETCH_RANGE[0]).max(TEXT_STRETCH_RANGE[1]).optional(),
   boxW: finite.positive().max(2e3).optional()
-}).strict();
-var shapeFxSchema = external_exports.object({
-  kind: external_exports.enum(["drop", "glow"]),
-  color: external_exports.union([external_exports.literal(""), color]).optional(),
-  dist: finite.min(SHAPE_FX_RANGE.dist[0]).max(SHAPE_FX_RANGE.dist[1]).optional(),
-  angle: finite.min(SHAPE_FX_RANGE.angle[0]).max(SHAPE_FX_RANGE.angle[1]).optional(),
-  blur: finite.min(SHAPE_FX_RANGE.blur[0]).max(SHAPE_FX_RANGE.blur[1]).optional(),
-  alpha: finite.min(SHAPE_FX_RANGE.alpha[0]).max(SHAPE_FX_RANGE.alpha[1]).optional()
-}).strict();
-var shapeOutlineSchema = external_exports.object({
-  width: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]),
-  color,
-  width2: finite.min(OUTLINE_WIDTH_RANGE[0]).max(OUTLINE_WIDTH_RANGE[1]).optional(),
-  color2: color.optional()
 }).strict();
 var shapePatternSchema = external_exports.object({
   kind: external_exports.enum(["dots", "stripes", "grid", "checker"]),
@@ -61144,10 +61243,78 @@ var FONTS = [
   { id: "pridi", nameTh: "Pridi", css: "'Pridi'" },
   { id: "kodchasan", nameTh: "Kodchasan", css: "'Kodchasan'" }
 ];
+var fontCss = (id) => (FONTS.find((f) => f.id === id) ?? FONTS[0]).css;
+var textFont = (e, s = 1) => `${e.italic ? "italic " : ""}${e.weight ?? 400} ${e.size * s}px ${fontCss(e.font)}, sans-serif`;
+var isPolyShape = (s) => s === "triangle" || s === "polygon" || s === "star";
+var hasCorners = (s) => s === "rect" || isPolyShape(s);
+var SHAPE_RADIUS_MAX = 500;
+var shapeRadiusMax = (w, h) => Math.floor(Math.min(w, h) / 2 * 10) / 10;
+var LINE = 1.25;
+var elW = (e) => e.w;
+var elH = (e) => e.type === "image" ? e.h : e.type === "text" ? textLinesOf(e).length * textLineH(e) : e.type === "nutrition" ? nutritionLayout(e).h : e.h;
+var elCenter = (e) => ({ x: e.x + elW(e) / 2, y: e.y + elH(e) / 2 });
+var textLinesOf = (e) => e.boxW && e.boxW > 0 ? wrappedLines(e) : (e.text ?? "").split("\n");
 var WordSegmenterCtor = Intl.Segmenter;
 var wordSegmenter = WordSegmenterCtor ? new WordSegmenterCtor("th", { granularity: "word" }) : null;
+var words = (s) => wordSegmenter ? Array.from(wordSegmenter.segment(s), (x) => x.segment) : s.split(/(\s+)/).filter(Boolean);
+var wrapCache = /* @__PURE__ */ new Map();
+function wrappedLines(e) {
+  const box = e.boxW;
+  const key = [e.text, e.size, e.font, e.weight, e.italic ? 1 : 0, e.ls ?? 0, box].join("");
+  const hit = wrapCache.get(key);
+  if (hit) return hit;
+  const fits = (s) => textLineWidth(e, s.trimEnd()) <= box + 1e-6;
+  const out = [];
+  for (const para of (e.text ?? "").split("\n")) {
+    let line = "";
+    for (const word of words(para)) {
+      if (fits(line + word)) {
+        line += word;
+        continue;
+      }
+      if (line.trim()) out.push(line.trimEnd());
+      line = word.trimStart();
+      while (line && !fits(line)) {
+        const gs = graphemes(line);
+        let k = 1;
+        while (k < gs.length && fits(gs.slice(0, k + 1).join(""))) k++;
+        out.push(gs.slice(0, k).join(""));
+        line = gs.slice(k).join("");
+      }
+    }
+    out.push(line.trimEnd());
+  }
+  if (wrapCache.size > 400) wrapCache.clear();
+  wrapCache.set(key, out);
+  return out;
+}
+var textLineH = (e) => e.size * (e.lh ?? LINE);
+var textLineY = (e, i) => e.y + textLineH(e) * (i + 0.5);
 var SegmenterCtor = Intl.Segmenter;
 var segmenter = SegmenterCtor ? new SegmenterCtor("th", { granularity: "grapheme" }) : null;
+var graphemes = (s) => segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : Array.from(s);
+var textSpacing = (e) => (e.ls ?? 0) * e.size / 100;
+function textLineWidth(e, line) {
+  const sp = textSpacing(e);
+  if (!sp) return measureText(line, e.size, e.font, e.weight, e.italic);
+  const gs = graphemes(line);
+  const sum = gs.reduce((a, g) => a + measureRaw(g, e.size, e.font, e.weight, e.italic), 0);
+  return Math.max(1, sum + sp * Math.max(0, gs.length - 1));
+}
+var measureCtx = null;
+function measureText(text, size, font, weight, italic) {
+  if (!measureCtx && typeof document !== "undefined") measureCtx = document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return Math.max(1, (text.length || 1) * size * 0.6);
+  measureCtx.font = textFont({ size, font, weight, italic });
+  return Math.max(1, measureCtx.measureText(text || " ").width);
+}
+function measureRaw(text, size, font, weight, italic) {
+  if (!text) return 0;
+  if (!measureCtx && typeof document !== "undefined") measureCtx = document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return text.length * size * 0.6;
+  measureCtx.font = textFont({ size, font, weight, italic });
+  return measureCtx.measureText(text).width;
+}
 var FRAMES = [
   { id: "none", nameTh: "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E01\u0E23\u0E2D\u0E1A", nameEn: "No frame" },
   { id: "circle", nameTh: "\u0E27\u0E07\u0E01\u0E25\u0E21", nameEn: "Circle" },
@@ -61162,6 +61329,124 @@ var FRAMES = [
   { id: "arch", nameTh: "\u0E0B\u0E38\u0E49\u0E21\u0E42\u0E04\u0E49\u0E07", nameEn: "Arch" }
 ];
 var FRAME_IDS = FRAMES.map((f) => f.id);
+var isFrameId = (v) => typeof v === "string" && FRAME_IDS.includes(v);
+var parseStrokeDash = (v) => v === true ? true : v === "short" || v === "dot" ? v : void 0;
+function wrapNutri(text, maxW, size) {
+  const out = [];
+  let cur = "";
+  for (const ch of text) {
+    if (measureText(cur + ch, size) > maxW && cur) {
+      out.push(cur);
+      cur = ch;
+    } else cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function nutritionLayout(e) {
+  const w = e.w;
+  const scale = e.scale ?? 1;
+  const fs4 = Math.max(1.4, w * 0.05) * scale;
+  const pad = fs4 * 0.7;
+  const lh = fs4 * 1.4;
+  const thin = Math.max(0.15, fs4 * 0.06);
+  const thick = Math.max(0.5, fs4 * 0.26);
+  const texts = [];
+  const lines = [];
+  let y = pad;
+  const T = (str2, size, align, bold = false, x) => texts.push({ str: str2, size, align, bold, x: x ?? (align === "r" ? w - pad : align === "c" ? w / 2 : pad), y: y + size * 0.5 });
+  const rule = (wt) => {
+    y += fs4 * 0.28;
+    lines.push({ x1: 0, y1: y, x2: w, y2: y, wt });
+    y += fs4 * 0.28;
+  };
+  T("\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E42\u0E20\u0E0A\u0E19\u0E32\u0E01\u0E32\u0E23", fs4 * 1.85, "c", true);
+  y += fs4 * 1.85 * 1.15;
+  rule(thin);
+  T(`\u0E2B\u0E19\u0E36\u0E48\u0E07\u0E2B\u0E19\u0E48\u0E27\u0E22\u0E1A\u0E23\u0E34\u0E42\u0E20\u0E04 : ${e.serving}`, fs4, "l");
+  y += lh;
+  T(`\u0E08\u0E33\u0E19\u0E27\u0E19\u0E2B\u0E19\u0E48\u0E27\u0E22\u0E1A\u0E23\u0E34\u0E42\u0E20\u0E04\u0E15\u0E48\u0E2D\u0E20\u0E32\u0E0A\u0E19\u0E30\u0E1A\u0E23\u0E23\u0E08\u0E38 : ${e.servings}`, fs4, "l");
+  y += lh;
+  rule(thick);
+  T("\u0E04\u0E38\u0E13\u0E04\u0E48\u0E32\u0E17\u0E32\u0E07\u0E42\u0E20\u0E0A\u0E19\u0E32\u0E01\u0E32\u0E23\u0E15\u0E48\u0E2D\u0E2B\u0E19\u0E36\u0E48\u0E07\u0E2B\u0E19\u0E48\u0E27\u0E22\u0E1A\u0E23\u0E34\u0E42\u0E20\u0E04", fs4 * 0.92, "l");
+  y += lh;
+  T("\u0E1E\u0E25\u0E31\u0E07\u0E07\u0E32\u0E19\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14", fs4, "l", true);
+  T(`${e.energy} \u0E01\u0E34\u0E42\u0E25\u0E41\u0E04\u0E25\u0E2D\u0E23\u0E35`, fs4, "r", true);
+  y += lh;
+  if (e.energyFat) {
+    T(`(\u0E1E\u0E25\u0E31\u0E07\u0E07\u0E32\u0E19\u0E08\u0E32\u0E01\u0E44\u0E02\u0E21\u0E31\u0E19 ${e.energyFat} \u0E01\u0E34\u0E42\u0E25\u0E41\u0E04\u0E25\u0E2D\u0E23\u0E35)`, fs4 * 0.88, "r");
+    y += lh * 0.95;
+  }
+  rule(thick);
+  T("\u0E23\u0E49\u0E2D\u0E22\u0E25\u0E30\u0E02\u0E2D\u0E07\u0E1B\u0E23\u0E34\u0E21\u0E32\u0E13\u0E17\u0E35\u0E48\u0E41\u0E19\u0E30\u0E19\u0E33\u0E15\u0E48\u0E2D\u0E27\u0E31\u0E19*", fs4 * 0.8, "r");
+  y += lh * 0.9;
+  rule(thin);
+  for (const r of e.rows) {
+    T(`${r.label} ${r.value}`.trim(), fs4, "l", r.bold, pad + (r.indent ? fs4 * 1.5 : 0));
+    if (r.rdi) T(`${r.rdi} %`, fs4, "r", r.bold);
+    y += lh;
+    rule(thin);
+  }
+  rule(thick);
+  for (const v of e.vitamins) {
+    T(v.label, fs4, "l");
+    if (v.rdi) T(`${v.rdi} %`, fs4, "r");
+    y += lh;
+    rule(thin);
+  }
+  rule(thick);
+  for (const ln of wrapNutri(e.footnote, w - pad * 2, fs4 * 0.78)) {
+    T(ln, fs4 * 0.78, "l");
+    y += fs4 * 0.78 * 1.3;
+  }
+  y += pad;
+  const h = y;
+  lines.push(
+    { x1: 0, y1: 0, x2: w, y2: 0, wt: thick },
+    { x1: 0, y1: h, x2: w, y2: h, wt: thick },
+    { x1: 0, y1: 0, x2: 0, y2: h, wt: thick },
+    { x1: w, y1: 0, x2: w, y2: h, wt: thick }
+  );
+  return { lines, texts, h };
+}
+
+// src/core/artworkResize.ts
+function canAnchor(panel) {
+  return panel.print && panel.w > 0 && panel.h > 0;
+}
+function captureArtworkPanelAnchor(deco, panel, regions = []) {
+  if (!canAnchor(panel)) return deco;
+  const center = elCenter(deco);
+  const anchorPanel = regions.find((region) => region.sourcePanelId === panel.id && containsArtwork(region, deco)) ?? panel;
+  return {
+    ...deco,
+    panelAnchor: {
+      panelId: anchorPanel.id,
+      panelW: anchorPanel.w,
+      panelH: anchorPanel.h,
+      u: clamp2(center.x - anchorPanel.x0, 0, anchorPanel.w) / anchorPanel.w,
+      v: clamp2(center.y - anchorPanel.y0, 0, anchorPanel.h) / anchorPanel.h,
+      scale: 1
+    }
+  };
+}
+function clamp2(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+function rotatedSize(deco) {
+  const angle = deco.rot * Math.PI / 180;
+  const cos = Math.abs(Math.cos(angle));
+  const sin = Math.abs(Math.sin(angle));
+  const width = elW(deco);
+  const height = elH(deco);
+  return { width: cos * width + sin * height, height: sin * width + cos * height };
+}
+function containsArtwork(panel, deco) {
+  const { x, y } = elCenter(deco);
+  const { width, height } = rotatedSize(deco);
+  const tolerance = 1e-6;
+  return x - width / 2 >= panel.x0 - tolerance && x + width / 2 <= panel.x1 + tolerance && y - height / 2 >= panel.y0 - tolerance && y + height / 2 <= panel.y1 + tolerance;
+}
 
 // src/core/presets.ts
 function shade(hex3, f) {
@@ -61187,6 +61472,9 @@ function burst(points, outer, inner) {
 function wrap(vw, vh, inner) {
   const s = 512 / Math.max(vw, vh);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}" width="${Math.round(vw * s)}" height="${Math.round(vh * s)}">${inner}</svg>`;
+}
+function presetDataUrl(svg2) {
+  return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg2)));
 }
 var PRESETS = [
   // --- ตรา / Badge ---
@@ -61315,7 +61603,7 @@ var ART_MAX_ELEMENTS = 80;
 var ART_MAX_SVG_CHARS = 6e4;
 var ART_MAX_SVG_TOTAL = 4e5;
 var ART_MAX_TEXT_CHARS = 600;
-var HEX = /^#[0-9a-fA-F]{6}$/;
+var HEX3 = /^#[0-9a-fA-F]{6}$/;
 var SHAPE_KINDS = ["rect", "ellipse", "line", "triangle", "polygon", "star"];
 var FONT_IDS = FONTS.map((f) => f.id);
 var FINISH_IDS = FINISHES.map((f) => f.id);
@@ -61375,9 +61663,27 @@ var textSchema2 = obj({
   fx: nullable2(fxSchema),
   curve: nullable2(num2("\u0E14\u0E31\u0E14\u0E42\u0E04\u0E49\u0E07 \u0E2D\u0E07\u0E28\u0E32 (+ \u0E42\u0E01\u0E48\u0E07\u0E02\u0E36\u0E49\u0E19) \u2014 \u0E2B\u0E49\u0E32\u0E21\u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E20\u0E32\u0E29\u0E32\u0E44\u0E17\u0E22"))
 });
+var dashSchema = { anyOf: [bool(), en(["short", "dot"]), { type: "null" }] };
+var effectProps = {
+  outline: nullable2(obj({ width: num2("\u0E21\u0E21."), color: str(), width2: nullable2(num2()), color2: nullable2(str()) })),
+  fx: nullable2(obj({
+    kind: en(SHAPE_FX_KINDS),
+    color: nullable2(str()),
+    dist: nullable2(num2("\u0E21\u0E21.")),
+    angle: nullable2(num2()),
+    blur: nullable2(num2("\u0E21\u0E21.")),
+    alpha: nullable2(num2("0-100"))
+  }))
+};
+var vectorProps = {
+  ...effectProps,
+  dash: dashSchema,
+  pattern: nullable2(obj({ kind: en(SHAPE_PATTERN_KINDS), color: str(), size: num2("\u0E21\u0E21."), angle: num2() }, "\u0E23\u0E39\u0E1B\u0E17\u0E23\u0E07\u0E1B\u0E34\u0E14\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19"))
+};
 var shapeSchema2 = obj({
   type: en(["shape"]),
   ...baseProps,
+  ...vectorProps,
   shape: en(SHAPE_KINDS),
   w: num2("\u0E21\u0E21."),
   h: num2("\u0E21\u0E21. (line = \u0E04\u0E27\u0E32\u0E21\u0E2B\u0E19\u0E32\u0E40\u0E2A\u0E49\u0E19)"),
@@ -61386,22 +61692,28 @@ var shapeSchema2 = obj({
   strokeW: num2("\u0E21\u0E21."),
   grad: nullable2(gradSchema),
   sides: nullable2(num2("polygon/star: \u0E08\u0E33\u0E19\u0E27\u0E19\u0E14\u0E49\u0E32\u0E19/\u0E41\u0E09\u0E01 3-12")),
-  dash: nullable2(bool())
+  radius: nullable2(num2("\u0E21\u0E38\u0E21\u0E21\u0E19 \u0E21\u0E21."))
 });
 var imageSchema2 = obj({
   type: en(["image"]),
   ...baseProps,
+  ...effectProps,
   src: str("motif:<id>:<#\u0E1E\u0E37\u0E49\u0E19>:<#\u0E2A\u0E35\u0E20\u0E32\u0E1E>:<#\u0E2A\u0E35\u0E40\u0E2A\u0E49\u0E19> \u0E20\u0E32\u0E1E\u0E25\u0E30\u0E40\u0E2D\u0E35\u0E22\u0E14\u0E17\u0E35\u0E48\u0E23\u0E30\u0E1A\u0E1A\u0E27\u0E32\u0E14\u0E08\u0E32\u0E01\u0E1E\u0E32\u0E40\u0E25\u0E15 \xB7 preset:<id>:<#rrggbb> \u0E25\u0E32\u0E22\u0E08\u0E32\u0E01\u0E44\u0E25\u0E1A\u0E23\u0E32\u0E23\u0E35 \xB7 asset:<id> \u0E23\u0E39\u0E1B\u0E41\u0E19\u0E1A \xB7 svg:<markup> \u0E20\u0E32\u0E1E\u0E40\u0E27\u0E01\u0E40\u0E15\u0E2D\u0E23\u0E4C\u0E2A\u0E31\u0E49\u0E19 (\u0E21\u0E35 viewBox)"),
   w: num2("\u0E04\u0E27\u0E32\u0E21\u0E01\u0E27\u0E49\u0E32\u0E07 \u0E21\u0E21."),
   h: nullable2(num2("\u0E04\u0E27\u0E32\u0E21\u0E2A\u0E39\u0E07 \u0E21\u0E21. (\u0E44\u0E21\u0E48\u0E43\u0E2A\u0E48 = \u0E15\u0E32\u0E21\u0E2A\u0E31\u0E14\u0E2A\u0E48\u0E27\u0E19\u0E23\u0E39\u0E1B)")),
   fit: nullable2(en(["cover", "contain", "stretch"])),
   radius: nullable2(num2("\u0E21\u0E38\u0E21\u0E42\u0E04\u0E49\u0E07 \u0E21\u0E21.")),
-  circle: nullable2(bool())
+  circle: nullable2(bool()),
+  frame: nullable2(en(FRAMES.map((f) => f.id))),
+  tone: nullable2(obj({ kind: en(IMAGE_TONE_CHOICES), color: nullable2(str("duo \u0E2A\u0E35\u0E21\u0E37\u0E14")), color2: nullable2(str("duo \u0E2A\u0E35\u0E2A\u0E27\u0E48\u0E32\u0E07")) })),
+  adjust: nullable2(obj(Object.fromEntries(IMAGE_ADJUST_KEYS.map((k) => [k, nullable2(num2())])), "\u2212100..100")),
+  border: nullable2(obj({ color: str(), w: num2("\u0E21\u0E21."), dash: dashSchema }))
 });
 var anchorSchema2 = obj({ nx: num2("0-1"), ny: num2("0-1"), ox: nullable2(num2()), oy: nullable2(num2()), ix: nullable2(num2()), iy: nullable2(num2()) });
 var pathSchema2 = obj({
   type: en(["path"]),
   ...baseProps,
+  ...vectorProps,
   anchors: arr(anchorSchema2, "\u0E08\u0E38\u0E14\u0E22\u0E2D\u0E14 normalized 0..1 \u0E43\u0E19\u0E01\u0E23\u0E2D\u0E1A w\xD7h, ox/oy \u0E41\u0E02\u0E19\u0E40\u0E1A\u0E0B\u0E34\u0E40\u0E22\u0E23\u0E4C\u0E2D\u0E2D\u0E01 ix/iy \u0E41\u0E02\u0E19\u0E40\u0E02\u0E49\u0E32"),
   closed: bool(),
   w: num2(),
@@ -61409,8 +61721,7 @@ var pathSchema2 = obj({
   fill: str(),
   stroke: str(),
   strokeW: num2(),
-  grad: nullable2(gradSchema),
-  dash: nullable2(bool())
+  grad: nullable2(gradSchema)
 });
 var rowSchema = obj({ label: str(), value: str(), rdi: nullable2(str("% Thai RDI \u0E15\u0E31\u0E27\u0E40\u0E25\u0E02\u0E25\u0E49\u0E27\u0E19")), indent: nullable2(bool()), bold: nullable2(bool()) });
 var nutritionSchema2 = obj({
@@ -61437,9 +61748,9 @@ var ARTWORK_SCHEMA = obj({
 });
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var finite2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : void 0;
-var clamp2 = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+var clamp3 = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 var strOf = (v, max) => typeof v === "string" ? v.slice(0, max) : void 0;
-var color2 = (v) => typeof v === "string" && HEX.test(v) ? v.toLowerCase() : void 0;
+var color2 = (v) => typeof v === "string" && HEX3.test(v) ? v.toLowerCase() : void 0;
 var paint2 = (v) => v === "none" ? "none" : color2(v);
 function parseGrad(v) {
   if (!isObj(v)) return void 0;
@@ -61458,6 +61769,37 @@ function parseFx(v) {
     if (n !== void 0) fx[k] = n;
   }
   return fx;
+}
+function styleFields(v) {
+  if (!isObj(v)) return void 0;
+  return Object.fromEntries(Object.entries(v).filter(
+    ([k, value]) => k === "kind" || k === "color" || k === "color2" ? typeof value === "string" : k === "dash" ? !!parseStrokeDash(value) : finite2(value) !== void 0
+  ));
+}
+function parseEffects(v, base) {
+  if (base.finish) return {};
+  const fx = parseShapeFx(styleFields(v.fx));
+  const outline = parseShapeOutline(styleFields(v.outline));
+  return { ...fx ? { fx } : {}, ...outline ? { outline } : {} };
+}
+function parseVectorStyle(v, base, closed) {
+  const dash = parseStrokeDash(v.dash);
+  const pattern = closed ? parseShapePattern(styleFields(v.pattern)) : void 0;
+  return { ...parseEffects(v, base), ...dash ? { dash } : {}, ...pattern ? { pattern } : {} };
+}
+function parseImageStyle(v, base) {
+  const style = parseEffects(v, base);
+  const radius = finite2(v.radius);
+  if (isFrameId(v.frame) && v.frame !== "none") style.frame = v.frame;
+  else if (v.circle === true) style.circle = true;
+  else if (radius && radius > 0) style.radius = Math.min(radius, SHAPE_RADIUS_MAX);
+  const tone = parseImageTone(v.tone);
+  if (tone && tone.kind !== "solid") style.tone = tone;
+  const adjust = parseImageAdjust(styleFields(v.adjust));
+  if (adjust) style.adjust = adjust;
+  const border = parseImageBorder(styleFields(v.border));
+  if (border) style.border = border;
+  return style;
 }
 function parseRows(v) {
   if (!Array.isArray(v)) return [];
@@ -61487,7 +61829,7 @@ function parseBase(o, i, issues) {
     ...id ? { id: id.replace(/[^\w-]/g, "-") } : {},
     ...name ? { name } : {},
     ...rot ? { rot: (rot % 360 + 360) % 360 } : {},
-    ...opacity !== void 0 && opacity < 1 ? { opacity: clamp2(opacity, 0, 1) } : {},
+    ...opacity !== void 0 && opacity < 1 ? { opacity: clamp3(opacity, 0, 1) } : {},
     ...FINISH_IDS.includes(o.finish) ? { finish: o.finish } : {}
   };
 }
@@ -61506,19 +61848,19 @@ function parseElement(v, i, issues, svgBudget) {
       issues.push({ severity: "error", code: "text-invalid", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1} (text): \u0E15\u0E49\u0E2D\u0E07\u0E21\u0E35 text \u0E41\u0E25\u0E30 size > 0` });
       return null;
     }
-    const e = { ...base, type: "text", text, size: clamp2(size, 1, 200), color: color2(v.color) ?? "#222222" };
+    const e = { ...base, type: "text", text, size: clamp3(size, 1, 200), color: color2(v.color) ?? "#222222" };
     if (v.anchor === "center" || v.anchor === "right") e.anchor = v.anchor;
     if (FONT_IDS.includes(v.font)) e.font = v.font;
     if (v.weight === 700 || v.weight === "700") e.weight = 700;
     const lh = finite2(v.lh);
-    if (lh && lh > 0 && lh !== 1.25) e.lh = clamp2(lh, 0.8, 3);
+    if (lh && lh > 0 && lh !== 1.25) e.lh = clamp3(lh, 0.8, 3);
     const sc = color2(v.strokeColor), sw = finite2(v.strokeW);
     if (sc && sw && sw > 0) {
       e.strokeColor = sc;
-      e.strokeW = clamp2(sw, 0, 10);
+      e.strokeW = clamp3(sw, 0, 10);
     }
     const ls = finite2(v.ls);
-    if (ls) e.ls = clamp2(ls, LETTER_SPACING_RANGE[0], LETTER_SPACING_RANGE[1]);
+    if (ls) e.ls = clamp3(ls, LETTER_SPACING_RANGE[0], LETTER_SPACING_RANGE[1]);
     const grad = parseGrad(v.grad);
     if (grad) e.grad = grad;
     const fx = parseFx(v.fx);
@@ -61526,7 +61868,7 @@ function parseElement(v, i, issues, svgBudget) {
     const curve = finite2(v.curve);
     if (curve && Math.abs(curve) >= 1) {
       if (/[฀-๿]/.test(text)) issues.push({ severity: "warning", code: "curve-thai", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E15\u0E31\u0E14 curve \u0E2D\u0E2D\u0E01\u0E40\u0E1E\u0E23\u0E32\u0E30\u0E40\u0E1B\u0E47\u0E19\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E44\u0E17\u0E22` });
-      else e.curve = clamp2(curve, -300, 300);
+      else e.curve = clamp3(curve, -300, 300);
     }
     return e;
   }
@@ -61536,12 +61878,13 @@ function parseElement(v, i, issues, svgBudget) {
       issues.push({ severity: "error", code: "shape-invalid", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1} (shape): shape \u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19 ${SHAPE_KINDS.join("/")} \u0E41\u0E25\u0E30 w,h > 0` });
       return null;
     }
-    const e = { ...base, type: "shape", shape: v.shape, w, h, fill: paint2(v.fill) ?? "#2f8a99", stroke: paint2(v.stroke) ?? "none", strokeW: clamp2(finite2(v.strokeW) ?? 0, 0, 20) };
+    const e = { ...base, ...parseVectorStyle(v, base, v.shape !== "line"), type: "shape", shape: v.shape, w, h, fill: paint2(v.fill) ?? "#2f8a99", stroke: paint2(v.stroke) ?? "none", strokeW: clamp3(finite2(v.strokeW) ?? 0, 0, 20) };
     const grad = parseGrad(v.grad);
     if (grad && e.shape !== "line") e.grad = grad;
     const sides = finite2(v.sides);
-    if (sides && (e.shape === "polygon" || e.shape === "star")) e.sides = clamp2(Math.round(sides), 3, 12);
-    if (v.dash === true) e.dash = true;
+    if (sides && (e.shape === "polygon" || e.shape === "star")) e.sides = clamp3(Math.round(sides), 3, 12);
+    const radius = finite2(v.radius);
+    if (radius && radius > 0 && hasCorners(e.shape)) e.radius = Math.min(radius, SHAPE_RADIUS_MAX, shapeRadiusMax(w, h));
     return e;
   }
   if (t === "image") {
@@ -61580,13 +61923,17 @@ function parseElement(v, i, issues, svgBudget) {
       }
       cleanSrc = `asset:${id}`;
     }
-    const e = { ...base, type: "image", src: cleanSrc, w };
+    if (cleanSrc === "asset:logo") {
+      delete base.finish;
+      delete base.opacity;
+      return { ...base, type: "image", src: cleanSrc, w, fit: "contain" };
+    }
+    const product = cleanSrc === "asset:product";
+    const e = { ...base, ...parseImageStyle(v, base), type: "image", src: cleanSrc, w };
     const h = finite2(v.h);
     if (h && h > 0) e.h = h;
-    if (v.fit === "contain" || v.fit === "stretch") e.fit = v.fit;
-    const radius = finite2(v.radius);
-    if (radius && radius > 0) e.radius = radius;
-    if (v.circle === true) e.circle = true;
+    if (product && v.fit !== "cover") e.fit = "contain";
+    else if (v.fit === "contain" || v.fit === "stretch" || v.fit === "cover") e.fit = v.fit;
     return e;
   }
   if (t === "path") {
@@ -61598,17 +61945,16 @@ function parseElement(v, i, issues, svgBudget) {
         const nx = finite2(a.nx), ny = finite2(a.ny);
         if (nx === void 0 || ny === void 0) continue;
         const ox = finite2(a.ox), oy = finite2(a.oy), ix = finite2(a.ix), iy = finite2(a.iy);
-        anchors.push({ nx: clamp2(nx, -0.5, 1.5), ny: clamp2(ny, -0.5, 1.5), ...ox !== void 0 && oy !== void 0 ? { ox, oy } : {}, ...ix !== void 0 && iy !== void 0 ? { ix, iy } : {} });
+        anchors.push({ nx: clamp3(nx, -0.5, 1.5), ny: clamp3(ny, -0.5, 1.5), ...ox !== void 0 && oy !== void 0 ? { ox, oy } : {}, ...ix !== void 0 && iy !== void 0 ? { ix, iy } : {} });
       }
     }
     if (w === void 0 || h === void 0 || w <= 0 || h <= 0 || anchors.length < 2) {
       issues.push({ severity: "error", code: "path-invalid", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1} (path): \u0E15\u0E49\u0E2D\u0E07\u0E21\u0E35 anchors \u2265 2 \u0E08\u0E38\u0E14 \u0E41\u0E25\u0E30 w,h > 0` });
       return null;
     }
-    const e = { ...base, type: "path", anchors, closed: v.closed === true, w, h, fill: paint2(v.fill) ?? "none", stroke: paint2(v.stroke) ?? "#222222", strokeW: clamp2(finite2(v.strokeW) ?? 0.5, 0, 20) };
+    const e = { ...base, ...parseVectorStyle(v, base, v.closed === true), type: "path", anchors, closed: v.closed === true, w, h, fill: paint2(v.fill) ?? "none", stroke: paint2(v.stroke) ?? "#222222", strokeW: clamp3(finite2(v.strokeW) ?? 0.5, 0, 20) };
     const grad = parseGrad(v.grad);
     if (grad) e.grad = grad;
-    if (v.dash === true) e.dash = true;
     return e;
   }
   if (t === "nutrition") {
@@ -61634,7 +61980,7 @@ function parseElement(v, i, issues, svgBudget) {
     if (ink) e.ink = ink;
     if (v.paper === false) e.paper = false;
     const scale = finite2(v.scale);
-    if (scale && scale > 0 && scale !== 1) e.scale = clamp2(scale, 0.5, 3);
+    if (scale && scale > 0 && scale !== 1) e.scale = clamp3(scale, 0.5, 3);
     return e;
   }
   issues.push({ severity: "error", code: "type-unknown", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: type "${String(t)}" \u0E44\u0E21\u0E48\u0E23\u0E39\u0E49\u0E08\u0E31\u0E01 (text/shape/image/path/nutrition)` });
@@ -61688,7 +62034,296 @@ function checkArtworkPlan(plan, panels) {
 function describeArtIssues(issues) {
   return issues.map((i) => `- [${i.severity}] ${i.message}`).join("\n");
 }
+var THAI_MARK = /[ัิ-ฺ็-๎]/;
+function estimateTextWidth(text, size, _font, weight) {
+  let w = 0;
+  for (const ch of text) {
+    if (ch === " ") w += 0.3;
+    else if (THAI_MARK.test(ch)) w += 0;
+    else if (/[฀-๿]/.test(ch)) w += 0.58;
+    else if (/[A-Z0-9]/.test(ch)) w += 0.62;
+    else if (/[a-z]/.test(ch)) w += 0.52;
+    else if (/[.,:;'!|]/.test(ch)) w += 0.28;
+    else w += 0.55;
+  }
+  return Math.max(1, w * size * (weight === 700 ? 1.06 : 1));
+}
+function textBlockSize(e, measure) {
+  const lines = e.text.split("\n");
+  const ls = e.ls ? 1 + e.ls / 100 : 1;
+  const w = Math.max(...lines.map((ln) => measure(ln, e.size, e.font, e.weight) * ls));
+  return { w, h: lines.length * e.size * (e.lh ?? 1.25) };
+}
+var segmenter2;
+function segments(line) {
+  if (segmenter2 === void 0) {
+    const I = globalThis.Intl;
+    segmenter2 = I?.Segmenter ? new I.Segmenter("th", { granularity: "word" }) : null;
+  }
+  if (!segmenter2) return [...line];
+  return [...segmenter2.segment(line)].map((s) => s.segment);
+}
+function wrapText(text, maxW, measureLine) {
+  const out = [];
+  for (const para of text.split("\n")) {
+    if (measureLine(para) <= maxW) {
+      out.push(para);
+      continue;
+    }
+    let cur = "";
+    for (const seg of segments(para)) {
+      const next = cur + seg;
+      if (cur && measureLine(next.trimEnd()) > maxW) {
+        out.push(cur.trimEnd());
+        cur = seg.trimStart();
+      } else cur = next;
+    }
+    if (cur.trim()) out.push(cur.trimEnd());
+  }
+  return out.join("\n");
+}
+function fitText(e, maxW, maxH, measure) {
+  const ls = e.ls ? 1 + e.ls / 100 : 1;
+  let size = Math.max(ART_MIN_TEXT_MM, e.size);
+  for (; ; ) {
+    const line = (ln) => measure(ln, size, e.font, e.weight) * ls;
+    const text = wrapText(e.text, maxW, line);
+    const dim = textBlockSize({ ...e, text, size }, measure);
+    if (dim.w <= maxW + 1e-6 && dim.h <= maxH + 1e-6 || size <= ART_MIN_TEXT_MM) return { text, size, ...dim };
+    size = Math.max(ART_MIN_TEXT_MM, size * 0.9);
+  }
+}
 var LABEL_FRONT_FRACTION = 1 / 3;
+var FRONT_SHRINK_MIN = 0.6;
+var FRONT_GAP_MM = 1;
+function fitFrontText(e, zoneW, room, measure) {
+  const size0 = Math.max(ART_MIN_TEXT_MM, e.size);
+  const block = textBlockSize({ ...e, size: size0 }, measure);
+  if (block.w <= zoneW + 1e-6) return { text: e.text, size: size0, ...block };
+  let keep = null;
+  let size = size0 * zoneW / block.w;
+  for (let n = 0; n < 4 && !keep; n++) {
+    const dim = textBlockSize({ ...e, size }, measure);
+    if (dim.w <= zoneW + 1e-6) keep = { text: e.text, size, ...dim };
+    else size *= zoneW / dim.w * 0.999;
+  }
+  if (keep && keep.size >= Math.max(ART_MIN_TEXT_MM, size0 * FRONT_SHRINK_MIN)) return keep;
+  const maxH = Math.max(room, block.h);
+  const wrapped = fitText({ ...e, size: size0 }, zoneW, maxH, measure);
+  if (wrapped.w <= zoneW + 1e-6 && wrapped.h <= maxH + 1e-6 && (!keep || wrapped.size > keep.size)) return wrapped;
+  return keep && keep.size >= ART_MIN_TEXT_MM ? keep : null;
+}
+function planSpan(o, maxW, measure) {
+  if (o.type !== "text") return [o.x, o.x + o.w];
+  const w = Math.min(maxW, textBlockSize({ ...o, size: Math.max(ART_MIN_TEXT_MM, o.size) }, measure).w);
+  const a = o.anchor ?? "left";
+  const x = a === "center" ? o.x - w / 2 : a === "right" ? o.x - w : o.x;
+  return [x, x + w];
+}
+function compileArtworkPlan(plan, panels, opts = {}) {
+  const measure = opts.measure ?? estimateTextWidth;
+  const prefix = opts.idPrefix ?? `ai${Date.now().toString(36)}`;
+  const warnings = [];
+  const byId = new Map(panels.map((p) => [p.id, p]));
+  const decos = [];
+  const used = /* @__PURE__ */ new Set();
+  const front = opts.front && opts.front.x1 > opts.front.x0 ? opts.front : null;
+  const frontZoneOf = (panelId) => front && front.panel === panelId ? front : null;
+  plan.elements.forEach((e, i) => {
+    const panel = byId.get(e.panel);
+    if (!panel) {
+      warnings.push({ severity: "warning", code: "panel-unknown", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E44\u0E21\u0E48\u0E21\u0E35\u0E41\u0E1C\u0E07 "${e.panel}" \u2014 \u0E15\u0E31\u0E14\u0E17\u0E34\u0E49\u0E07` });
+      return;
+    }
+    if (!panel.print) {
+      warnings.push({ severity: "warning", code: "glue-panel", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E27\u0E32\u0E07\u0E1A\u0E19\u0E1B\u0E35\u0E01\u0E17\u0E32\u0E01\u0E32\u0E27 "${panel.id}" \u2014 \u0E15\u0E31\u0E14\u0E17\u0E34\u0E49\u0E07` });
+      return;
+    }
+    const addDeco = (deco) => decos.push(opts.anchorPanels ? captureArtworkPanelAnchor(deco, panel, opts.anchorRegions) : deco);
+    const shortSide = Math.min(panel.w, panel.h);
+    const margin = e.type === "shape" || e.type === "path" ? 0 : Math.min(opts.safe ?? ART_SAFE_MM, Math.max(0.5, shortSide / 6), shortSide / 3);
+    const edge = e.type === "image" ? outlineExtent(e) + (e.border?.w ?? 0) / 2 : 0;
+    const omitEdges = margin + edge >= shortSide / 2;
+    if (omitEdges) warnings.push({ severity: "warning", code: "image-edges", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E02\u0E2D\u0E1A\u0E23\u0E39\u0E1B\u0E2B\u0E19\u0E32\u0E40\u0E01\u0E34\u0E19\u0E1E\u0E37\u0E49\u0E19\u0E17\u0E35\u0E48\u0E41\u0E1C\u0E07 "${panel.id}" \u2014 \u0E27\u0E32\u0E07\u0E23\u0E39\u0E1B\u0E42\u0E14\u0E22\u0E44\u0E21\u0E48\u0E43\u0E2A\u0E48\u0E02\u0E2D\u0E1A` });
+    const safe = omitEdges ? margin : margin + edge;
+    const box = { x0: panel.x0 + safe, y0: panel.y0 + safe, x1: panel.x1 - safe, y1: panel.y1 - safe };
+    const boxW = box.x1 - box.x0, boxH = box.y1 - box.y0;
+    let id = e.id ? `${prefix}-${e.id}` : `${prefix}-${i + 1}`;
+    while (used.has(id)) id += "_";
+    used.add(id);
+    const base = { id, rot: e.rot ?? 0, ...e.name ? { name: e.name } : {}, ...e.opacity !== void 0 ? { opacity: e.opacity } : {}, ...e.finish ? { finish: e.finish } : {} };
+    const fit = (w2, h2, left2, top) => {
+      const k = Math.min(1, boxW / w2, boxH / h2);
+      if (k < 1) {
+        if (e.type === "image") {
+          left2 += w2 * (1 - k) / 2;
+          top += h2 * (1 - k) / 2;
+        }
+        w2 *= k;
+        h2 *= k;
+        if (k < 0.99) warnings.push({ severity: "warning", code: "shrunk", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E43\u0E2B\u0E0D\u0E48\u0E40\u0E01\u0E34\u0E19\u0E41\u0E1C\u0E07 "${panel.id}" \u2014 \u0E22\u0E48\u0E2D\u0E40\u0E2B\u0E25\u0E37\u0E2D ${Math.floor(k * 100)}%` });
+      }
+      const x = clamp3(left2, box.x0, Math.max(box.x0, box.x1 - w2));
+      const y = clamp3(top, box.y0, Math.max(box.y0, box.y1 - h2));
+      if (Math.abs(x - left2) > safe + 0.01 || Math.abs(y - top) > safe + 0.01) {
+        warnings.push({ severity: "warning", code: "moved", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E25\u0E49\u0E19\u0E41\u0E1C\u0E07 "${panel.id}" \u2014 \u0E40\u0E25\u0E37\u0E48\u0E2D\u0E19\u0E40\u0E02\u0E49\u0E32\u0E01\u0E23\u0E2D\u0E1A` });
+      }
+      return { x, y, w: w2, h: h2 };
+    };
+    if (e.type === "text") {
+      if (e.size < ART_MIN_TEXT_MM) warnings.push({ severity: "warning", code: "text-min", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23\u0E40\u0E25\u0E47\u0E01\u0E01\u0E27\u0E48\u0E32 ${ART_MIN_TEXT_MM} \u0E21\u0E21. \u2014 \u0E02\u0E22\u0E32\u0E22\u0E43\u0E2B\u0E49\u0E2D\u0E48\u0E32\u0E19\u0E2D\u0E2D\u0E01` });
+      const anchor2 = e.anchor ?? "left";
+      const zone2 = frontZoneOf(panel.id);
+      const zoneW = zone2 ? Math.min(boxW, zone2.x1 - zone2.x0) : 0;
+      let frontFit;
+      if (zone2) {
+        const natural = textBlockSize({ ...e, size: Math.max(ART_MIN_TEXT_MM, e.size) }, measure).w;
+        const span = Math.min(boxW, natural);
+        const center = anchor2 === "center" ? e.x : anchor2 === "right" ? e.x - span / 2 : e.x + span / 2;
+        if (natural > zoneW && center >= zone2.x0 && center <= zone2.x1) {
+          const below = plan.elements.reduce((y, o, j) => {
+            if (j === i || o.panel !== e.panel || o.type === "shape" || o.type === "path" || o.y <= e.y + 1e-6) return y;
+            const [a, b] = planSpan(o, boxW, measure);
+            return a < zone2.x1 && b > zone2.x0 ? Math.min(y, o.y) : y;
+          }, box.y1 - panel.y0);
+          frontFit = fitFrontText(e, zoneW, below - e.y - FRONT_GAP_MM, measure);
+          if (!frontFit) warnings.push({ severity: "warning", code: "front-fit", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E22\u0E32\u0E27\u0E40\u0E01\u0E34\u0E19\u0E14\u0E49\u0E32\u0E19\u0E2B\u0E19\u0E49\u0E32\u0E17\u0E35\u0E48\u0E2D\u0E48\u0E32\u0E19\u0E44\u0E14\u0E49\u0E02\u0E2D\u0E07\u0E20\u0E32\u0E0A\u0E19\u0E30 (${zoneW.toFixed(0)} \u0E21\u0E21.) \u0E41\u0E25\u0E30\u0E22\u0E48\u0E2D/\u0E15\u0E31\u0E14\u0E1A\u0E23\u0E23\u0E17\u0E31\u0E14\u0E43\u0E19\u0E17\u0E35\u0E48\u0E27\u0E48\u0E32\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49 \u2014 \u0E04\u0E07\u0E44\u0E27\u0E49 \u0E1A\u0E32\u0E07\u0E2A\u0E48\u0E27\u0E19\u0E2D\u0E49\u0E2D\u0E21\u0E44\u0E1B\u0E14\u0E49\u0E32\u0E19\u0E02\u0E49\u0E32\u0E07 \u0E25\u0E2D\u0E07\u0E43\u0E2B\u0E49\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E2A\u0E31\u0E49\u0E19\u0E25\u0E07` });
+        }
+      }
+      const fitted = frontFit ?? fitText(e, boxW, boxH, measure);
+      const size = fitted.size;
+      const dim = { w: fitted.w, h: fitted.h };
+      if (fitted.text !== e.text || size < Math.max(ART_MIN_TEXT_MM, e.size) - 1e-9) {
+        const how = `${fitted.text !== e.text ? "\u0E15\u0E31\u0E14\u0E1A\u0E23\u0E23\u0E17\u0E31\u0E14\u0E43\u0E2B\u0E21\u0E48" : ""}${fitted.text !== e.text && size < e.size ? "\u0E41\u0E25\u0E30" : ""}${size < e.size ? `\u0E25\u0E14\u0E02\u0E19\u0E32\u0E14\u0E40\u0E1B\u0E47\u0E19 ${size.toFixed(1)} \u0E21\u0E21.` : ""}`;
+        warnings.push(
+          frontFit ? { severity: "warning", code: "front-fit", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E01\u0E27\u0E49\u0E32\u0E07\u0E40\u0E01\u0E34\u0E19\u0E14\u0E49\u0E32\u0E19\u0E2B\u0E19\u0E49\u0E32\u0E17\u0E35\u0E48\u0E2D\u0E48\u0E32\u0E19\u0E44\u0E14\u0E49\u0E02\u0E2D\u0E07\u0E20\u0E32\u0E0A\u0E19\u0E30 (${zoneW.toFixed(0)} \u0E21\u0E21.) \u2014 ${how}` } : { severity: "warning", code: "text-shrunk", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E40\u0E01\u0E34\u0E19\u0E41\u0E1C\u0E07 "${panel.id}" \u2014 ${how}` }
+        );
+      }
+      let left2 = panel.x0 + e.x - (anchor2 === "center" ? dim.w / 2 : anchor2 === "right" ? dim.w : 0);
+      if (frontFit && zone2) left2 = clamp3(left2, panel.x0 + zone2.x0, Math.max(panel.x0 + zone2.x0, panel.x0 + zone2.x1 - dim.w));
+      const pos2 = fit(dim.w, dim.h, left2, panel.y0 + e.y);
+      const text = {
+        ...base,
+        type: "text",
+        text: fitted.text,
+        size,
+        color: e.color,
+        w: dim.w,
+        x: pos2.x,
+        y: pos2.y,
+        ...e.font ? { font: e.font } : {},
+        ...e.weight === 700 ? { weight: 700 } : {},
+        ...anchor2 !== "left" ? { align: anchor2 } : {},
+        ...e.lh ? { lh: e.lh } : {},
+        ...e.strokeColor && e.strokeW ? { strokeColor: e.strokeColor, strokeW: e.strokeW } : {},
+        ...e.ls ? { ls: e.ls } : {},
+        ...e.grad ? { grad: e.grad } : {},
+        ...e.fx ? { fx: e.fx } : {},
+        ...e.curve ? { curve: e.curve } : {}
+      };
+      addDeco(text);
+      return;
+    }
+    if (e.type === "shape" || e.type === "path") {
+      const pos2 = fit(e.w, e.h, panel.x0 + e.x, panel.y0 + e.y);
+      const vector = {
+        ...base,
+        ...pos2,
+        fill: e.fill,
+        stroke: e.stroke,
+        strokeW: e.strokeW,
+        ...e.grad ? { grad: e.grad } : {},
+        ...e.dash ? { dash: e.dash } : {},
+        ...e.pattern ? { pattern: e.pattern } : {},
+        ...e.fx ? { fx: e.fx } : {},
+        ...e.outline ? { outline: e.outline } : {}
+      };
+      if (e.type === "shape") {
+        addDeco({
+          ...vector,
+          type: "shape",
+          shape: e.shape,
+          ...e.sides ? { sides: e.sides } : {},
+          ...e.radius ? { radius: Math.min(e.radius, shapeRadiusMax(pos2.w, pos2.h)) } : {}
+        });
+      } else {
+        addDeco({ ...vector, type: "path", anchors: e.anchors, closed: e.closed });
+      }
+      return;
+    }
+    if (e.type === "nutrition") {
+      const h2 = e.w * 1.2 * (e.scale ?? 1);
+      const pos2 = fit(e.w, h2, panel.x0 + e.x, panel.y0 + e.y);
+      addDeco({ ...base, type: "nutrition", x: pos2.x, y: pos2.y, w: pos2.w, serving: e.serving, servings: e.servings, energy: e.energy, ...e.energyFat ? { energyFat: e.energyFat } : {}, rows: e.rows, vitamins: e.vitamins, footnote: e.footnote, ...e.ink ? { ink: e.ink } : {}, ...e.paper === false ? { paper: false } : {}, ...e.scale ? { scale: e.scale } : {} });
+      return;
+    }
+    const resolved = resolveImageSrc(e.src, opts.assets);
+    if (!resolved) {
+      warnings.push({ severity: "warning", code: "image-unresolved", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E2B\u0E32\u0E23\u0E39\u0E1B "${e.src.slice(0, 40)}" \u0E44\u0E21\u0E48\u0E1E\u0E1A \u2014 \u0E15\u0E31\u0E14\u0E17\u0E34\u0E49\u0E07` });
+      return;
+    }
+    const keepLogoAspect = e.src === "asset:logo";
+    let w = e.w;
+    let h = keepLogoAspect ? e.w / resolved.aspect : e.h ?? e.w / resolved.aspect;
+    let left = panel.x0 + e.x;
+    const zone = frontZoneOf(panel.id);
+    const centerOnFront = zone && e.x + w / 2 >= zone.x0 && e.x + w / 2 <= zone.x1;
+    if (centerOnFront && w > zone.x1 - zone.x0) {
+      const k = (zone.x1 - zone.x0) / w;
+      w *= k;
+      h *= k;
+      left = panel.x0 + zone.x0;
+      warnings.push({ severity: "warning", code: "front-fit", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E23\u0E39\u0E1B\u0E01\u0E27\u0E49\u0E32\u0E07\u0E40\u0E01\u0E34\u0E19\u0E14\u0E49\u0E32\u0E19\u0E2B\u0E19\u0E49\u0E32\u0E17\u0E35\u0E48\u0E2D\u0E48\u0E32\u0E19\u0E44\u0E14\u0E49\u0E02\u0E2D\u0E07\u0E20\u0E32\u0E0A\u0E19\u0E30 \u2014 \u0E22\u0E48\u0E2D\u0E40\u0E2B\u0E25\u0E37\u0E2D ${Math.floor(k * 100)}%` });
+    }
+    if (centerOnFront && keepLogoAspect) {
+      left = clamp3(left, panel.x0 + zone.x0, panel.x0 + zone.x1 - w);
+    }
+    const pos = fit(w, h, left, panel.y0 + e.y);
+    const image = { ...base, ...pos, type: "image", src: resolved.src, aspect: resolved.aspect };
+    if (keepLogoAspect) {
+      image.fit = "contain";
+    } else {
+      if (e.fit) image.fit = e.fit;
+      if (e.radius) image.radius = e.radius;
+      if (e.circle) image.circle = true;
+      if (e.frame) image.frame = e.frame;
+      if (e.tone) image.tone = e.tone;
+      if (e.adjust) image.adjust = e.adjust;
+      if (!omitEdges && e.border) image.border = e.border;
+      if (!omitEdges && e.outline) image.outline = e.outline;
+      if (e.fx) image.fx = e.fx;
+      if (resolved.preset) {
+        image.preset = resolved.preset;
+        image.presetColor = resolved.presetColor;
+      }
+    }
+    addDeco(image);
+  });
+  let fillImage = null;
+  if (plan.background) {
+    const clean = sanitizeSvg(plan.background);
+    if (clean) fillImage = { src: presetDataUrl(clean.svg), aspect: clean.aspect, fit: opts.anchorPanels ? "cover" : "stretch" };
+  }
+  return { decos, fillColor: plan.fillColor, fillImage, warnings };
+}
+function resolveImageSrc(src, assets) {
+  if (src.startsWith("preset:")) {
+    const [, id, c] = src.split(":");
+    const p = presetById(id);
+    if (!p) return null;
+    const presetColor = color2(c) ?? "#2f8a99";
+    return { src: presetDataUrl(p.svg(presetColor)), aspect: p.aspect, preset: id, presetColor };
+  }
+  if (src.startsWith("asset:")) {
+    const a = assets?.[src.slice(6)];
+    return a && a.aspect > 0 ? { src: a.src, aspect: a.aspect } : null;
+  }
+  if (src.startsWith("svg:")) {
+    const clean = sanitizeSvg(src.slice(4));
+    return clean ? { src: presetDataUrl(clean.svg), aspect: clean.aspect } : null;
+  }
+  return null;
+}
 var SVG_TAGS = /* @__PURE__ */ new Set([
   "svg",
   "g",
@@ -61930,6 +62565,180 @@ function sanitizeSvg(markup) {
   return { svg: svg2, aspect: vw / vh };
 }
 
+// src/core/artworkReview.ts
+var intersects = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+function copyLines(d, box, measure) {
+  if (d.rot || d.finish || (d.opacity ?? 1) < 1) return [];
+  if (d.type === "nutrition") return [box];
+  if (d.type !== "text" || d.curve || d.fx || d.grad || d.strokeW) return [];
+  return d.text.split("\n").flatMap((text, i, lines) => {
+    if (!text.trim()) return [];
+    const w = lines.length === 1 ? d.w : textBlockSize({ ...d, text, weight: d.weight === 700 ? 700 : 400 }, measure).w;
+    const x = d.x + (d.w - w) * (d.align === "center" ? 0.5 : d.align === "right" ? 1 : 0);
+    return [{ x, y: textLineY(d, i) - d.size / 2, w, h: d.size }];
+  });
+}
+function collides(a, b) {
+  if (a.deco.type === "text" && b.deco.type === "text" && a.deco.text === b.deco.text) return false;
+  return a.lines.some((u) => b.lines.some((v) => {
+    const dx = Math.min(u.x + u.w, v.x + v.w) - Math.max(u.x, v.x);
+    const dy = Math.min(u.y + u.h, v.y + v.h) - Math.max(u.y, v.y);
+    return dx > Math.min(u.w, v.w) * 0.4 && dy > Math.min(u.h, v.h) * 0.45;
+  }));
+}
+function solidCover({ deco: d, box: b }, target) {
+  if (d.type !== "shape" || d.shape !== "rect" || d.fill === "none" || d.rot || d.finish || d.grad || d.pattern || d.cutout || d.radius || d.edge || d.fx || d.outline || (d.opacity ?? 1) < 1) return null;
+  const pad = d.stroke === "none" ? 0 : d.strokeW / 2;
+  return b.x + pad <= target.x && b.y + pad <= target.y && b.x + b.w - pad >= target.x + target.w && b.y + b.h - pad >= target.y + target.h ? d.fill : null;
+}
+function luminance(hex3) {
+  const channel = (start) => {
+    const s = parseInt(hex3.slice(start, start + 2), 16) / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+function reviewArtwork(plan, panels, options = {}, compiled = compileArtworkPlan(plan, panels, options)) {
+  const issues = [];
+  const byPanel = /* @__PURE__ */ new Map();
+  const dropped = new Set(compiled.warnings.filter((w) => ["panel-unknown", "glue-panel", "image-unresolved"].includes(w.code)).map((w) => w.index));
+  const uncertain = /* @__PURE__ */ new Set();
+  let cursor = 0;
+  plan.elements.forEach((e, index) => {
+    if (dropped.has(index)) {
+      if (e.type === "image") uncertain.add(e.panel);
+      return;
+    }
+    const d = compiled.decos[cursor++];
+    if (!d || d.hidden || d.opacity === 0) return;
+    if (d.rot || d.type === "text" && d.curve) uncertain.add(e.panel);
+    const box = { x: d.x, y: d.y, w: d.w, h: elH(d) };
+    const layers = byPanel.get(e.panel) ?? [];
+    layers.push({ index, deco: d, box, lines: copyLines(d, box, options.measure ?? estimateTextWidth) });
+    byPanel.set(e.panel, layers);
+  });
+  for (const [panel, layers] of byPanel) {
+    const { x0: left, y0: top } = panels.find((p) => p.id === panel);
+    const reserved = options.regions?.filter((r) => r.panel === panel && ["hole", "zip", "valve", "text", "nutrition"].includes(r.kind));
+    for (const a of layers) {
+      const blocked = reserved?.find((r) => {
+        const rect2 = { x: left + r.x, y: top + r.y, w: r.w, h: r.h };
+        return a.lines.some((line) => intersects(line, rect2)) || (r.kind === "text" || r.kind === "nutrition") && !!solidCover(a, rect2);
+      });
+      if (blocked) {
+        const what = blocked.kind === "zip" ? "\u0E0B\u0E34\u0E1B" : blocked.kind === "valve" ? "\u0E27\u0E32\u0E25\u0E4C\u0E27" : blocked.kind === "hole" ? "\u0E23\u0E39\u0E40\u0E08\u0E32\u0E30" : "\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E40\u0E14\u0E34\u0E21";
+        issues.push({
+          severity: "error",
+          code: "area-occupied",
+          index: a.index,
+          message: `\u0E41\u0E1C\u0E07 ${panel} \u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${a.index + 1} \u0E17\u0E31\u0E1A${what} \u0E02\u0E22\u0E31\u0E1A\u0E43\u0E2B\u0E49\u0E1E\u0E49\u0E19\u0E01\u0E23\u0E2D\u0E1A x=${blocked.x} y=${blocked.y} \u0E02\u0E19\u0E32\u0E14 ${blocked.w}\xD7${blocked.h} \u0E21\u0E21.`
+        });
+        if (issues.length >= 5) return issues;
+        continue;
+      }
+      if (!a.lines.length) continue;
+      const touching = layers.filter((b) => b !== a && intersects(a.box, b.box));
+      const above = touching.filter((b) => b.index > a.index);
+      const cover = above.find((b) => solidCover(b, a.box));
+      const conflict = above.find((b) => collides(a, b));
+      const index = a.index;
+      const subject = `\u0E41\u0E1C\u0E07 ${panel} \u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${index + 1}`;
+      if (cover) {
+        issues.push({
+          severity: "error",
+          code: "text-covered",
+          index,
+          message: `${subject} \u0E16\u0E39\u0E01\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${cover.index + 1} \u0E1A\u0E31\u0E07\u0E17\u0E31\u0E49\u0E07\u0E0A\u0E34\u0E49\u0E19 \u0E43\u0E2B\u0E49\u0E22\u0E49\u0E32\u0E22\u0E1E\u0E37\u0E49\u0E19\u0E2A\u0E35\u0E44\u0E27\u0E49\u0E43\u0E15\u0E49\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21`
+        });
+      } else if (conflict) {
+        const y = Math.max(a.box.y, conflict.box.y) - top;
+        issues.push({
+          severity: "error",
+          code: "text-overlap",
+          index,
+          message: `${subject} \u0E17\u0E31\u0E1A\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${conflict.index + 1} \u0E43\u0E01\u0E25\u0E49 y=${y.toFixed(1)} \u0E21\u0E21. \u0E02\u0E22\u0E31\u0E1A\u0E43\u0E2B\u0E49\u0E21\u0E35\u0E0A\u0E48\u0E2D\u0E07\u0E27\u0E48\u0E32\u0E07\u0E23\u0E30\u0E2B\u0E27\u0E48\u0E32\u0E07\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21`
+        });
+      } else if (a.deco.type === "text" && !above.length && !uncertain.has(panel)) {
+        const under = touching.at(-1);
+        const bg = under ? solidCover(under, a.box) : plan.background ? null : plan.fillColor;
+        if (!bg) continue;
+        const ink = luminance(a.deco.color), paper = luminance(bg);
+        if ((Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05) < 2) {
+          issues.push({
+            severity: "error",
+            code: "text-contrast",
+            index,
+            message: `${subject} \u0E2A\u0E35 ${a.deco.color} \u0E01\u0E25\u0E37\u0E19\u0E01\u0E31\u0E1A\u0E1E\u0E37\u0E49\u0E19 ${bg} \u0E25\u0E2D\u0E07\u0E43\u0E0A\u0E49\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23\u0E2A\u0E35${paper > 0.18 ? "\u0E40\u0E02\u0E49\u0E21" : "\u0E2D\u0E48\u0E2D\u0E19"}\u0E02\u0E36\u0E49\u0E19`
+          });
+        }
+      }
+      if (issues.length >= 5) return issues;
+    }
+  }
+  return issues;
+}
+
+// src/core/pouch.ts
+var HANG_HOLE_R = 4;
+var FLAT_HANG_HEADER = 2 * HANG_HOLE_R + 4;
+
+// src/core/artworkContext.ts
+var REGION_KINDS = ["front", "back", "hole", "zip", "valve", "text", "image", "nutrition", "shape", "path"];
+var MAX_ART_REGIONS = 40;
+
+// server/artworkContext.ts
+var contextSchema = external_exports.object({
+  regions: external_exports.array(external_exports.object({
+    panel: external_exports.string().max(40),
+    kind: external_exports.enum(REGION_KINDS),
+    x: external_exports.number().nonnegative(),
+    y: external_exports.number().nonnegative(),
+    w: external_exports.number().positive(),
+    h: external_exports.number().positive()
+  })).max(MAX_ART_REGIONS),
+  colors: external_exports.array(external_exports.string().regex(/^#[0-9a-f]{6}$/i)).max(6),
+  fonts: external_exports.array(external_exports.string().refine((id) => FONTS.some((f) => f.id === id))).max(3)
+});
+function parseArtworkContext(raw, panels, append) {
+  const result = contextSchema.safeParse(raw);
+  if (!result.success) return;
+  const { regions, colors, fonts } = result.data;
+  return {
+    regions: regions.filter((r) => {
+      if (!append && !["front", "back", "hole", "zip", "valve"].includes(r.kind)) return false;
+      const panel = panels.find((p) => p.print && p.id === r.panel);
+      return panel && r.x + r.w <= panel.w + 0.1 && r.y + r.h <= panel.h + 0.1;
+    }),
+    colors: append ? colors : [],
+    fonts: append ? fonts : []
+  };
+}
+var label = {
+  front: "\u0E2B\u0E19\u0E49\u0E32\u0E0B\u0E2D\u0E07",
+  back: "\u0E2B\u0E25\u0E31\u0E07\u0E0B\u0E2D\u0E07",
+  hole: "\u0E40\u0E27\u0E49\u0E19\u0E23\u0E39\u0E40\u0E08\u0E32\u0E30",
+  valve: "\u0E40\u0E27\u0E49\u0E19\u0E27\u0E32\u0E25\u0E4C\u0E27",
+  zip: "\u0E40\u0E27\u0E49\u0E19\u0E0B\u0E34\u0E1B",
+  text: "\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E40\u0E14\u0E34\u0E21",
+  image: "\u0E20\u0E32\u0E1E\u0E40\u0E14\u0E34\u0E21",
+  nutrition: "\u0E15\u0E32\u0E23\u0E32\u0E07\u0E40\u0E14\u0E34\u0E21",
+  shape: "\u0E23\u0E39\u0E1B\u0E17\u0E23\u0E07\u0E40\u0E14\u0E34\u0E21",
+  path: "\u0E40\u0E2A\u0E49\u0E19\u0E40\u0E14\u0E34\u0E21"
+};
+function describeArtworkContext({ regions, colors, fonts }) {
+  const lines = [];
+  if (colors.length) lines.push("\u0E0A\u0E38\u0E14\u0E2A\u0E35\u0E40\u0E14\u0E34\u0E21 " + colors.join(" "));
+  if (fonts.length) lines.push("\u0E1F\u0E2D\u0E19\u0E15\u0E4C\u0E40\u0E14\u0E34\u0E21 " + fonts.join(", "));
+  if (regions.length) {
+    lines.push("\u0E1E\u0E34\u0E01\u0E31\u0E14\u0E43\u0E19\u0E41\u0E15\u0E48\u0E25\u0E30\u0E41\u0E1C\u0E07 (\u0E21\u0E21.) \u0E40\u0E27\u0E49\u0E19\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E41\u0E25\u0E30\u0E08\u0E38\u0E14\u0E40\u0E14\u0E48\u0E19\u0E43\u0E2B\u0E49\u0E1E\u0E49\u0E19\u0E23\u0E39\u0E40\u0E08\u0E32\u0E30 \u0E0B\u0E34\u0E1B \u0E27\u0E32\u0E25\u0E4C\u0E27 \u0E41\u0E25\u0E30\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E2B\u0E32\u0E40\u0E14\u0E34\u0E21 \u0E16\u0E49\u0E32\u0E2B\u0E25\u0E31\u0E07\u0E0B\u0E2D\u0E07\u0E41\u0E22\u0E01\u0E2A\u0E2D\u0E07\u0E2A\u0E48\u0E27\u0E19\u0E2D\u0E22\u0E48\u0E32\u0E43\u0E2B\u0E49\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E02\u0E49\u0E32\u0E21\u0E23\u0E2D\u0E22\u0E15\u0E48\u0E2D");
+    for (const r of regions) {
+      const mm = (n) => +n.toFixed(1);
+      lines.push(`- ${r.panel} ${label[r.kind]} x=${mm(r.x)}\u2013${mm(r.x + r.w)} y=${mm(r.y)}\u2013${mm(r.y + r.h)}`);
+    }
+  }
+  return lines;
+}
+
 // shared/contracts/aiModels.ts
 var AI_MODEL_CHOICES = [
   { id: "claude-opus-5-5", label: "Opus 5.5" },
@@ -62070,6 +62879,7 @@ var COMPACT_TIMEOUT_MS = 8e4;
 var LOCAL_ARTWORK_LIMITS = { timeoutMs: 13e4, maxRetries: 0, budgetMs: 22e4 };
 var MAX_IMAGES = 4;
 var MAX_PANELS = 80;
+var imageLabel = { reference: "\u0E23\u0E39\u0E1B\u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07\u0E2A\u0E44\u0E15\u0E25\u0E4C", logo: "\u0E42\u0E25\u0E42\u0E01\u0E49\u0E02\u0E2D\u0E07\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32", product: "\u0E20\u0E32\u0E1E\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E08\u0E23\u0E34\u0E07" };
 var ArtworkResponseError = class extends Error {
   constructor(reason2, message) {
     super(message);
@@ -62095,7 +62905,7 @@ function attemptTimeout(timeoutMs, deadlineMs, compact) {
   if (remaining < MIN_ROUND_MS) throw new ArtworkDeadlineError();
   return Math.min(timeoutMs, remaining, compact ? COMPACT_TIMEOUT_MS : Infinity);
 }
-var COMPACT_RETRY = "\u0E15\u0E2D\u0E1A\u0E41\u0E1A\u0E1A\u0E01\u0E23\u0E30\u0E0A\u0E31\u0E1A\u0E43\u0E19\u0E23\u0E2D\u0E1A\u0E19\u0E35\u0E49: \u0E43\u0E0A\u0E49 10\u201324 \u0E0A\u0E34\u0E49\u0E19 \u0E23\u0E31\u0E01\u0E29\u0E32\u0E0A\u0E37\u0E48\u0E2D/\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E17\u0E35\u0E48\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E43\u0E2B\u0E49\u0E41\u0E25\u0E30\u0E08\u0E31\u0E14\u0E14\u0E49\u0E32\u0E19\u0E2B\u0E25\u0E31\u0E01\u0E01\u0E48\u0E2D\u0E19 \u0E43\u0E0A\u0E49 motif \u0E2B\u0E23\u0E37\u0E2D preset \u0E41\u0E17\u0E19 SVG \u0E22\u0E32\u0E27 \u0E15\u0E2D\u0E1A JSON \u0E43\u0E2B\u0E49\u0E04\u0E23\u0E1A\u0E41\u0E25\u0E30\u0E1B\u0E34\u0E14\u0E27\u0E07\u0E40\u0E25\u0E47\u0E1A";
+var COMPACT_RETRY = "\u0E15\u0E2D\u0E1A\u0E41\u0E1A\u0E1A\u0E01\u0E23\u0E30\u0E0A\u0E31\u0E1A\u0E43\u0E19\u0E23\u0E2D\u0E1A\u0E19\u0E35\u0E49 \u0E43\u0E0A\u0E49\u0E44\u0E21\u0E48\u0E40\u0E01\u0E34\u0E19 24 \u0E0A\u0E34\u0E49\u0E19 \u0E23\u0E31\u0E01\u0E29\u0E32\u0E02\u0E2D\u0E1A\u0E40\u0E02\u0E15\u0E07\u0E32\u0E19 \u0E23\u0E39\u0E1B\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \u0E42\u0E25\u0E42\u0E01\u0E49 \u0E41\u0E25\u0E30\u0E0A\u0E37\u0E48\u0E2D\u0E17\u0E35\u0E48\u0E43\u0E2B\u0E49\u0E44\u0E27\u0E49 \u0E43\u0E0A\u0E49 pattern, motif \u0E2B\u0E23\u0E37\u0E2D preset \u0E41\u0E17\u0E19 SVG \u0E22\u0E32\u0E27 \u0E15\u0E2D\u0E1A JSON \u0E43\u0E2B\u0E49\u0E04\u0E23\u0E1A\u0E41\u0E25\u0E30\u0E1B\u0E34\u0E14\u0E27\u0E07\u0E40\u0E25\u0E47\u0E1A";
 var ARTWORK_SYSTEM = `\u0E04\u0E38\u0E13\u0E04\u0E37\u0E2D\u0E19\u0E31\u0E01\u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E01\u0E23\u0E32\u0E1F\u0E34\u0E01\u0E1A\u0E23\u0E23\u0E08\u0E38\u0E20\u0E31\u0E13\u0E11\u0E4C\u0E21\u0E37\u0E2D\u0E2D\u0E32\u0E0A\u0E35\u0E1E \u0E2B\u0E19\u0E49\u0E32\u0E17\u0E35\u0E48\u0E04\u0E37\u0E2D\u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A "\u0E2B\u0E19\u0E49\u0E32\u0E15\u0E32" (\u0E25\u0E32\u0E22 \u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21 \u0E42\u0E25\u0E42\u0E01\u0E49 \u0E20\u0E32\u0E1E\u0E1B\u0E23\u0E30\u0E01\u0E2D\u0E1A) \u0E25\u0E07\u0E1A\u0E19\u0E41\u0E1C\u0E48\u0E19\u0E04\u0E25\u0E35\u0E48\u0E02\u0E2D\u0E07\u0E1A\u0E23\u0E23\u0E08\u0E38\u0E20\u0E31\u0E13\u0E11\u0E4C
 \u0E17\u0E35\u0E48\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E44\u0E27\u0E49\u0E41\u0E25\u0E49\u0E27 \u0E42\u0E14\u0E22\u0E40\u0E02\u0E35\u0E22\u0E19\u0E40\u0E1B\u0E47\u0E19 JSON \u0E15\u0E32\u0E21 schema \u0E17\u0E35\u0E48\u0E23\u0E30\u0E1A\u0E1A\u0E01\u0E33\u0E2B\u0E19\u0E14 (\u0E41\u0E1C\u0E19\u0E07\u0E32\u0E19\u0E28\u0E34\u0E25\u0E1B\u0E4C) \u2014 \u0E04\u0E38\u0E13\u0E44\u0E21\u0E48\u0E15\u0E49\u0E2D\u0E07\u0E23\u0E39\u0E49\u0E1C\u0E31\u0E07\u0E41\u0E1C\u0E48\u0E19\u0E04\u0E25\u0E35\u0E48 \u0E23\u0E30\u0E1A\u0E1A\u0E43\u0E2B\u0E49 "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E41\u0E1C\u0E07" \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E02\u0E19\u0E32\u0E14\u0E41\u0E25\u0E30\u0E1A\u0E17\u0E1A\u0E32\u0E17
 \u0E17\u0E38\u0E01\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19\u0E2D\u0E49\u0E32\u0E07\u0E41\u0E1C\u0E07\u0E14\u0E49\u0E27\u0E22 panel id \u0E41\u0E25\u0E30\u0E1E\u0E34\u0E01\u0E31\u0E14 x,y \u0E40\u0E1B\u0E47\u0E19 \u0E21\u0E21. \u0E08\u0E32\u0E01\u0E21\u0E38\u0E21\u0E0B\u0E49\u0E32\u0E22\u0E1A\u0E19\u0E02\u0E2D\u0E07\u0E41\u0E1C\u0E07\u0E19\u0E31\u0E49\u0E19 \u0E23\u0E30\u0E1A\u0E1A\u0E08\u0E30\u0E27\u0E32\u0E07\u0E25\u0E07\u0E41\u0E1C\u0E48\u0E19\u0E04\u0E25\u0E35\u0E48 \u0E27\u0E31\u0E14\u0E04\u0E27\u0E32\u0E21\u0E01\u0E27\u0E49\u0E32\u0E07\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E14\u0E49\u0E27\u0E22\u0E1F\u0E2D\u0E19\u0E15\u0E4C\u0E08\u0E23\u0E34\u0E07
@@ -62111,46 +62921,67 @@ var ARTWORK_SYSTEM = `\u0E04\u0E38\u0E13\u0E04\u0E37\u0E2D\u0E19\u0E31\u0E01\u0E
   \xB7 "motif:<id>:<#\u0E1E\u0E37\u0E49\u0E19>:<#\u0E2A\u0E35\u0E20\u0E32\u0E1E>:<#\u0E2A\u0E35\u0E40\u0E2A\u0E49\u0E19>" \u0E20\u0E32\u0E1E\u0E27\u0E32\u0E14\u0E25\u0E30\u0E40\u0E2D\u0E35\u0E22\u0E14\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E43\u0E0A\u0E49 \u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E2A\u0E35\u0E43\u0E2B\u0E49\u0E40\u0E02\u0E49\u0E32\u0E01\u0E31\u0E1A\u0E07\u0E32\u0E19\u0E44\u0E14\u0E49 \u0E43\u0E0A\u0E49\u0E41\u0E17\u0E19 SVG \u0E22\u0E32\u0E27\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E20\u0E32\u0E1E\u0E40\u0E2B\u0E21\u0E32\u0E30\u0E01\u0E31\u0E1A\u0E42\u0E08\u0E17\u0E22\u0E4C
 ${ARTWORK_MOTIF_GUIDE}
   \xB7 "preset:<id>:<#\u0E2A\u0E35>" \u0E25\u0E32\u0E22\u0E08\u0E32\u0E01\u0E44\u0E25\u0E1A\u0E23\u0E32\u0E23\u0E35: ${PRESETS.map((p) => `${p.id} (${p.nameTh})`).join(", ")}
-  \xB7 "asset:<id>" \u0E23\u0E39\u0E1B\u0E17\u0E35\u0E48\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E2D\u0E31\u0E1B\u0E42\u0E2B\u0E25\u0E14 (\u0E23\u0E30\u0E1A\u0E1A\u0E1A\u0E2D\u0E01 id \u0E43\u0E2B\u0E49\u0E43\u0E19\u0E04\u0E33\u0E02\u0E2D \u0E40\u0E0A\u0E48\u0E19 \u0E42\u0E25\u0E42\u0E01\u0E49) \u2014 \u0E15\u0E49\u0E2D\u0E07\u0E43\u0E0A\u0E49\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E41\u0E19\u0E1A\u0E42\u0E25\u0E42\u0E01\u0E49 \u0E27\u0E32\u0E07\u0E43\u0E2B\u0E49\u0E40\u0E14\u0E48\u0E19\u0E1A\u0E19\u0E2B\u0E19\u0E49\u0E32\u0E01\u0E25\u0E48\u0E2D\u0E07
+  \xB7 "asset:<id>" \u0E43\u0E0A\u0E49\u0E44\u0E14\u0E49\u0E40\u0E09\u0E1E\u0E32\u0E30 id \u0E17\u0E35\u0E48\u0E43\u0E2B\u0E49\u0E21\u0E32\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E43\u0E0A\u0E49\u0E23\u0E39\u0E1B\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E08\u0E23\u0E34\u0E07\u0E40\u0E1B\u0E47\u0E19\u0E20\u0E32\u0E1E\u0E2B\u0E25\u0E31\u0E01 \u0E23\u0E31\u0E01\u0E29\u0E32\u0E2A\u0E31\u0E14\u0E2A\u0E48\u0E27\u0E19\u0E41\u0E25\u0E30\u0E2A\u0E35\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \u0E42\u0E25\u0E42\u0E01\u0E49\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E2B\u0E47\u0E19\u0E04\u0E23\u0E1A \u0E2B\u0E49\u0E32\u0E21\u0E43\u0E2A\u0E48\u0E1F\u0E34\u0E25\u0E40\u0E15\u0E2D\u0E23\u0E4C\u0E2B\u0E23\u0E37\u0E2D\u0E04\u0E23\u0E2D\u0E1B\u0E42\u0E25\u0E42\u0E01\u0E49
   \xB7 "svg:<svg viewBox=\\"0 0 W H\\">\u2026</svg>" \u0E20\u0E32\u0E1E\u0E40\u0E27\u0E01\u0E40\u0E15\u0E2D\u0E23\u0E4C\u0E17\u0E35\u0E48\u0E04\u0E38\u0E13\u0E27\u0E32\u0E14\u0E40\u0E2D\u0E07 (\u0E20\u0E32\u0E1E\u0E2B\u0E25\u0E31\u0E01 \u0E44\u0E2D\u0E04\u0E2D\u0E19 \u0E25\u0E32\u0E22\u0E1B\u0E23\u0E30\u0E14\u0E31\u0E1A \u0E1A\u0E32\u0E23\u0E4C\u0E42\u0E04\u0E49\u0E14\u0E08\u0E33\u0E25\u0E2D\u0E07) \u0E43\u0E0A\u0E49 path/rect/circle/ellipse/polygon/
     linearGradient \u0E44\u0E14\u0E49 \u0E2B\u0E49\u0E32\u0E21 script/style/image/use/\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E20\u0E32\u0E22\u0E19\u0E2D\u0E01 \u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E20\u0E32\u0E1E\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E17\u0E35\u0E48\u0E44\u0E21\u0E48\u0E21\u0E35 motif \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E2A\u0E21 \u0E43\u0E0A\u0E49 path \u0E01\u0E23\u0E30\u0E0A\u0E31\u0E1A\u0E41\u0E25\u0E30\u0E44\u0E21\u0E48\u0E40\u0E01\u0E34\u0E19\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13 1,500 \u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23\u0E15\u0E48\u0E2D\u0E23\u0E39\u0E1B
-  w = \u0E01\u0E27\u0E49\u0E32\u0E07 \u0E21\u0E21. (h \u0E44\u0E21\u0E48\u0E43\u0E2A\u0E48 = \u0E15\u0E32\u0E21\u0E2A\u0E31\u0E14\u0E2A\u0E48\u0E27\u0E19\u0E23\u0E39\u0E1B)
+  w = \u0E01\u0E27\u0E49\u0E32\u0E07 \u0E21\u0E21. (\u0E25\u0E30 h \u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E23\u0E31\u0E01\u0E29\u0E32\u0E2A\u0E31\u0E14\u0E2A\u0E48\u0E27\u0E19\u0E23\u0E39\u0E1B \u0E04\u0E34\u0E14\u0E04\u0E27\u0E32\u0E21\u0E2A\u0E39\u0E07\u0E08\u0E23\u0E34\u0E07 w / aspect \u0E01\u0E48\u0E2D\u0E19\u0E27\u0E32\u0E07\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E16\u0E31\u0E14\u0E44\u0E1B)
 - path: \u0E23\u0E39\u0E1B\u0E27\u0E32\u0E14\u0E40\u0E2D\u0E07\u0E08\u0E32\u0E01\u0E08\u0E38\u0E14 anchors (0..1 \u0E43\u0E19\u0E01\u0E23\u0E2D\u0E1A w\xD7h) \u0E2A\u0E33\u0E2B\u0E23\u0E31\u0E1A\u0E40\u0E2A\u0E49\u0E19\u0E42\u0E04\u0E49\u0E07/\u0E04\u0E25\u0E37\u0E48\u0E19/\u0E23\u0E39\u0E1B\u0E1B\u0E34\u0E14\u0E07\u0E48\u0E32\u0E22 \u0E46
 - nutrition: \u0E15\u0E32\u0E23\u0E32\u0E07\u0E42\u0E20\u0E0A\u0E19\u0E32\u0E01\u0E32\u0E23\u0E41\u0E1A\u0E1A \u0E2D\u0E22. (\u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E2D\u0E32\u0E2B\u0E32\u0E23/\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E14\u0E37\u0E48\u0E21) \u0E04\u0E27\u0E32\u0E21\u0E2A\u0E39\u0E07\u0E23\u0E30\u0E1A\u0E1A\u0E04\u0E33\u0E19\u0E27\u0E13\u0E40\u0E2D\u0E07 (~1.2\xD7w)
 - \u0E17\u0E38\u0E01\u0E0A\u0E34\u0E49\u0E19\u0E21\u0E35 rot (\u0E2D\u0E07\u0E28\u0E32), opacity, finish (\u0E1F\u0E2D\u0E22\u0E25\u0E4C\u0E17\u0E2D\u0E07/\u0E40\u0E07\u0E34\u0E19/\u0E42\u0E23\u0E2A\u0E42\u0E01\u0E25\u0E14\u0E4C, spot UV, \u0E1B\u0E31\u0E4A\u0E21\u0E19\u0E39\u0E19/\u0E08\u0E21 \u2014 \u0E43\u0E0A\u0E49\u0E01\u0E31\u0E1A\u0E0A\u0E37\u0E48\u0E2D\u0E41\u0E1A\u0E23\u0E19\u0E14\u0E4C\u0E2B\u0E23\u0E37\u0E2D\u0E15\u0E23\u0E32\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E16\u0E49\u0E32\u0E40\u0E2B\u0E21\u0E32\u0E30\u0E01\u0E31\u0E1A\u0E07\u0E32\u0E19\u0E1E\u0E23\u0E35\u0E40\u0E21\u0E35\u0E22\u0E21)
 - fillColor = \u0E2A\u0E35\u0E1E\u0E37\u0E49\u0E19\u0E17\u0E31\u0E49\u0E07\u0E41\u0E1E\u0E47\u0E01\u0E40\u0E01\u0E08; background = SVG \u0E22\u0E37\u0E14\u0E04\u0E25\u0E38\u0E21\u0E17\u0E31\u0E49\u0E07\u0E41\u0E1C\u0E48\u0E19 (\u0E25\u0E32\u0E22\u0E1E\u0E37\u0E49\u0E19/\u0E44\u0E25\u0E48\u0E2A\u0E35) \u0E43\u0E2A\u0E48\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E15\u0E49\u0E2D\u0E07\u0E01\u0E32\u0E23\u0E1E\u0E37\u0E49\u0E19\u0E17\u0E35\u0E48\u0E44\u0E21\u0E48\u0E43\u0E0A\u0E48\u0E2A\u0E35\u0E40\u0E23\u0E35\u0E22\u0E1A
 
+## \u0E40\u0E25\u0E37\u0E2D\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E21\u0E37\u0E2D\u0E15\u0E32\u0E21\u0E42\u0E08\u0E17\u0E22\u0E4C \u0E43\u0E0A\u0E49\u0E40\u0E25\u0E40\u0E22\u0E2D\u0E23\u0E4C\u0E17\u0E35\u0E48\u0E41\u0E01\u0E49\u0E15\u0E48\u0E2D\u0E44\u0E14\u0E49\u0E43\u0E19 PackIt
+- \u0E20\u0E32\u0E1E\u0E16\u0E48\u0E32\u0E22\u0E1B\u0E23\u0E31\u0E1A\u0E41\u0E2A\u0E07\u0E41\u0E25\u0E30\u0E19\u0E49\u0E33\u0E2B\u0E19\u0E31\u0E01\u0E14\u0E49\u0E27\u0E22 adjust (bright,contrast,sat,temp \u0E0A\u0E48\u0E27\u0E07 -100..100 \u0E40\u0E23\u0E34\u0E48\u0E21\u0E17\u0E35\u0E25\u0E30 5\u201312) \u0E04\u0E07\u0E2A\u0E35\u0E08\u0E23\u0E34\u0E07\u0E02\u0E2D\u0E07\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E22\u0E01\u0E40\u0E27\u0E49\u0E19\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E02\u0E2D\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19
+  \u0E20\u0E32\u0E1E\u0E1B\u0E23\u0E30\u0E01\u0E2D\u0E1A\u0E43\u0E0A\u0E49 tone \u0E41\u0E1A\u0E1A warm/vintage/mono/sepia \u0E2B\u0E23\u0E37\u0E2D duo \u0E15\u0E32\u0E21\u0E1E\u0E32\u0E40\u0E25\u0E15 \u0E40\u0E0A\u0E48\u0E19 {"kind":"duo","color":"#143748","color2":"#ffedcd"} \u0E21\u0E37\u0E14\u0E44\u0E1B\u0E2A\u0E27\u0E48\u0E32\u0E07
+  \u0E01\u0E33\u0E2B\u0E19\u0E14\u0E2A\u0E35\u0E44\u0E2D\u0E04\u0E2D\u0E19\u0E1C\u0E48\u0E32\u0E19 preset \u0E40\u0E25\u0E37\u0E2D\u0E01\u0E01\u0E23\u0E2D\u0E1A frame \u0E40\u0E0A\u0E48\u0E19 arch \u0E2B\u0E23\u0E37\u0E2D circle \u0E01\u0E31\u0E1A border \u0E40\u0E2A\u0E49\u0E19\u0E1A\u0E32\u0E07 0.3\u20130.7 \u0E21\u0E21. \u0E40\u0E09\u0E1E\u0E32\u0E30\u0E20\u0E32\u0E1E\u0E17\u0E35\u0E48\u0E04\u0E23\u0E2D\u0E1B\u0E44\u0E14\u0E49
+- \u0E20\u0E32\u0E1E\u0E15\u0E31\u0E14\u0E1E\u0E37\u0E49\u0E19\u0E2B\u0E25\u0E31\u0E07\u0E43\u0E0A\u0E49 outline \u0E40\u0E0A\u0E48\u0E19 {"color":"#fff8ea","width":1} \u0E15\u0E32\u0E21\u0E02\u0E2D\u0E1A\u0E08\u0E23\u0E34\u0E07 \u0E23\u0E39\u0E1B\u0E1E\u0E37\u0E49\u0E19\u0E17\u0E36\u0E1A\u0E43\u0E0A\u0E49\u0E01\u0E23\u0E2D\u0E1A\u0E41\u0E17\u0E19 \u0E2D\u0E22\u0E48\u0E32\u0E2A\u0E31\u0E0D\u0E0D\u0E32\u0E27\u0E48\u0E32\u0E25\u0E1A\u0E1E\u0E37\u0E49\u0E19\u0E2B\u0E25\u0E31\u0E07
+  \u0E40\u0E07\u0E32\u0E2D\u0E48\u0E2D\u0E19\u0E43\u0E0A\u0E49 fx \u0E40\u0E0A\u0E48\u0E19 {"kind":"drop","color":"#14283f","dist":1,"angle":60,"blur":1,"alpha":22} \u0E41\u0E2A\u0E07 glow \u0E40\u0E2B\u0E21\u0E32\u0E30\u0E01\u0E31\u0E1A\u0E07\u0E32\u0E19\u0E19\u0E35\u0E2D\u0E2D\u0E19
+  \u0E43\u0E0A\u0E49\u0E44\u0E14\u0E49\u0E01\u0E31\u0E1A\u0E20\u0E32\u0E1E \u0E23\u0E39\u0E1B\u0E17\u0E23\u0E07 \u0E41\u0E25\u0E30 path \u0E40\u0E27\u0E49\u0E19\u0E17\u0E35\u0E48\u0E43\u0E2B\u0E49\u0E02\u0E2D\u0E1A\u0E41\u0E25\u0E30\u0E40\u0E07\u0E32 \u0E2B\u0E25\u0E35\u0E01\u0E40\u0E25\u0E35\u0E48\u0E22\u0E07\u0E40\u0E2D\u0E1F\u0E40\u0E1F\u0E01\u0E15\u0E4C\u0E0B\u0E49\u0E2D\u0E19\u0E01\u0E31\u0E19\u0E2B\u0E23\u0E37\u0E2D\u0E43\u0E0A\u0E49\u0E23\u0E48\u0E27\u0E21\u0E01\u0E31\u0E1A finish
+- \u0E17\u0E33\u0E25\u0E32\u0E22\u0E0B\u0E49\u0E33\u0E14\u0E49\u0E27\u0E22 pattern \u0E1A\u0E19\u0E23\u0E39\u0E1B\u0E17\u0E23\u0E07\u0E2B\u0E23\u0E37\u0E2D path \u0E1B\u0E34\u0E14 \u0E40\u0E0A\u0E48\u0E19 {"kind":"stripes","color":"#d45e31","size":4,"angle":35} \u0E1A\u0E19\u0E41\u0E16\u0E1A\u0E02\u0E49\u0E32\u0E07
+  \u0E25\u0E32\u0E22 dots/grid/checker \u0E43\u0E0A\u0E49\u0E40\u0E1B\u0E47\u0E19\u0E08\u0E31\u0E07\u0E2B\u0E27\u0E30\u0E23\u0E2D\u0E07 \u0E40\u0E25\u0E37\u0E2D\u0E01\u0E04\u0E27\u0E32\u0E21\u0E15\u0E48\u0E32\u0E07\u0E2A\u0E35\u0E15\u0E48\u0E33\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E2D\u0E22\u0E39\u0E48\u0E43\u0E15\u0E49\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E2B\u0E32 \u0E21\u0E38\u0E21\u0E21\u0E19\u0E43\u0E0A\u0E49 radius \u0E40\u0E2A\u0E49\u0E19\u0E1B\u0E23\u0E30\u0E43\u0E0A\u0E49 dash \u0E41\u0E1A\u0E1A short \u0E2B\u0E23\u0E37\u0E2D dot
+  \u0E2D\u0E22\u0E48\u0E32\u0E27\u0E32\u0E14\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23\u0E25\u0E07 SVG \u0E0A\u0E37\u0E48\u0E2D\u0E41\u0E25\u0E30\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19 text \u0E41\u0E22\u0E01\u0E0A\u0E31\u0E49\u0E19 \u0E15\u0E31\u0E49\u0E07 name \u0E43\u0E2B\u0E49\u0E23\u0E39\u0E49\u0E2B\u0E19\u0E49\u0E32\u0E17\u0E35\u0E48\u0E02\u0E2D\u0E07\u0E41\u0E15\u0E48\u0E25\u0E30\u0E0A\u0E31\u0E49\u0E19
+
 ## \u0E2B\u0E25\u0E31\u0E01\u0E01\u0E32\u0E23\u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A
+- \u0E2D\u0E48\u0E32\u0E19\u0E42\u0E08\u0E17\u0E22\u0E4C\u0E25\u0E48\u0E32\u0E2A\u0E38\u0E14\u0E40\u0E1B\u0E47\u0E19\u0E2B\u0E25\u0E31\u0E01 \u0E40\u0E25\u0E37\u0E2D\u0E01\u0E1A\u0E38\u0E04\u0E25\u0E34\u0E01\u0E43\u0E2B\u0E49\u0E15\u0E23\u0E07\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \u0E23\u0E32\u0E04\u0E32\u0E41\u0E25\u0E30\u0E1C\u0E39\u0E49\u0E0B\u0E37\u0E49\u0E2D \u0E08\u0E32\u0E01\u0E19\u0E31\u0E49\u0E19\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E08\u0E38\u0E14\u0E40\u0E14\u0E48\u0E19\u0E40\u0E1E\u0E35\u0E22\u0E07\u0E2B\u0E19\u0E36\u0E48\u0E07\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E17\u0E35\u0E48\u0E22\u0E31\u0E07\u0E08\u0E33\u0E44\u0E14\u0E49\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E21\u0E2D\u0E07\u0E20\u0E32\u0E1E\u0E22\u0E48\u0E2D
+  \u0E17\u0E33\u0E25\u0E33\u0E14\u0E31\u0E1A\u0E01\u0E32\u0E23\u0E2D\u0E48\u0E32\u0E19\u0E08\u0E32\u0E01\u0E23\u0E30\u0E22\u0E30\u0E0A\u0E31\u0E49\u0E19\u0E27\u0E32\u0E07\u0E16\u0E36\u0E07\u0E23\u0E30\u0E22\u0E30\u0E16\u0E37\u0E2D\u0E43\u0E19\u0E21\u0E37\u0E2D \u0E43\u0E0A\u0E49\u0E41\u0E01\u0E19\u0E08\u0E31\u0E14\u0E41\u0E19\u0E27\u0E41\u0E25\u0E30\u0E0A\u0E48\u0E2D\u0E07\u0E44\u0E1F\u0E0B\u0E49\u0E33\u0E17\u0E31\u0E49\u0E07\u0E07\u0E32\u0E19 \u0E40\u0E25\u0E37\u0E2D\u0E01\u0E1F\u0E2D\u0E19\u0E15\u0E4C\u0E44\u0E21\u0E48\u0E40\u0E01\u0E34\u0E19\u0E2A\u0E2D\u0E07\u0E15\u0E23\u0E30\u0E01\u0E39\u0E25
+  \u0E07\u0E32\u0E19\u0E2A\u0E14\u0E2D\u0E32\u0E08\u0E43\u0E0A\u0E49\u0E15\u0E31\u0E27\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E43\u0E2B\u0E0D\u0E48\u0E40\u0E22\u0E37\u0E49\u0E2D\u0E07\u0E41\u0E01\u0E19\u0E01\u0E31\u0E1A\u0E20\u0E32\u0E1E\u0E15\u0E31\u0E14\u0E02\u0E2D\u0E1A \u0E07\u0E32\u0E19\u0E2A\u0E07\u0E1A\u0E2D\u0E32\u0E08\u0E43\u0E0A\u0E49\u0E1E\u0E37\u0E49\u0E19\u0E17\u0E35\u0E48\u0E27\u0E48\u0E32\u0E07\u0E01\u0E31\u0E1A\u0E40\u0E2A\u0E49\u0E19\u0E27\u0E32\u0E14\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \u0E40\u0E25\u0E37\u0E2D\u0E01\u0E2D\u0E07\u0E04\u0E4C\u0E1B\u0E23\u0E30\u0E01\u0E2D\u0E1A\u0E43\u0E2B\u0E21\u0E48\u0E15\u0E32\u0E21\u0E1A\u0E23\u0E35\u0E1F
+  \u0E44\u0E21\u0E48\u0E1A\u0E31\u0E07\u0E04\u0E31\u0E1A\u0E17\u0E38\u0E01\u0E07\u0E32\u0E19\u0E43\u0E2B\u0E49\u0E40\u0E1B\u0E47\u0E19\u0E15\u0E23\u0E32\u0E27\u0E07\u0E01\u0E25\u0E21 \u0E2B\u0E31\u0E27\u0E01\u0E25\u0E32\u0E07 \u0E20\u0E32\u0E1E\u0E01\u0E25\u0E32\u0E07 \u0E41\u0E16\u0E1A\u0E25\u0E48\u0E32\u0E07 \u0E43\u0E0A\u0E49\u0E0A\u0E34\u0E49\u0E19\u0E15\u0E01\u0E41\u0E15\u0E48\u0E07\u0E40\u0E17\u0E48\u0E32\u0E17\u0E35\u0E48\u0E0A\u0E48\u0E27\u0E22\u0E2A\u0E37\u0E48\u0E2D\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32
 - \u0E2D\u0E48\u0E32\u0E19\u0E1A\u0E17\u0E1A\u0E32\u0E17\u0E02\u0E2D\u0E07\u0E41\u0E1C\u0E07\u0E08\u0E32\u0E01\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E23\u0E30\u0E1A\u0E1A\u0E43\u0E2B\u0E49: \u0E1C\u0E19\u0E31\u0E07\u0E2B\u0E19\u0E49\u0E32 = \u0E0A\u0E37\u0E48\u0E2D\u0E41\u0E1A\u0E23\u0E19\u0E14\u0E4C \u0E0A\u0E37\u0E48\u0E2D\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \u0E2A\u0E42\u0E25\u0E41\u0E01\u0E19 \u0E20\u0E32\u0E1E\u0E2B\u0E25\u0E31\u0E01 \u0E1B\u0E23\u0E34\u0E21\u0E32\u0E13\u0E2A\u0E38\u0E17\u0E18\u0E34 \xB7 \u0E1C\u0E19\u0E31\u0E07\u0E2B\u0E25\u0E31\u0E07 = \u0E2A\u0E48\u0E27\u0E19\u0E1B\u0E23\u0E30\u0E01\u0E2D\u0E1A \u0E27\u0E34\u0E18\u0E35\u0E43\u0E0A\u0E49/\u0E40\u0E01\u0E47\u0E1A \u0E1C\u0E39\u0E49\u0E1C\u0E25\u0E34\u0E15
   \u0E1A\u0E32\u0E23\u0E4C\u0E42\u0E04\u0E49\u0E14 \u0E40\u0E25\u0E02\u0E17\u0E30\u0E40\u0E1A\u0E35\u0E22\u0E19 \xB7 \u0E1C\u0E19\u0E31\u0E07\u0E02\u0E49\u0E32\u0E07 = \u0E08\u0E38\u0E14\u0E02\u0E32\u0E22/\u0E15\u0E32\u0E23\u0E32\u0E07\u0E42\u0E20\u0E0A\u0E19\u0E32\u0E01\u0E32\u0E23 \xB7 \u0E1D\u0E32 = \u0E41\u0E1A\u0E23\u0E19\u0E14\u0E4C\u0E0B\u0E49\u0E33\u0E40\u0E25\u0E47\u0E01 \u0E46 \xB7 \u0E1B\u0E35\u0E01\u0E17\u0E32\u0E01\u0E32\u0E27 \u0E2B\u0E49\u0E32\u0E21\u0E27\u0E32\u0E07 \xB7 \u0E25\u0E34\u0E49\u0E19\u0E01\u0E31\u0E19\u0E1D\u0E38\u0E48\u0E19/\u0E25\u0E34\u0E49\u0E19\u0E40\u0E2A\u0E35\u0E22\u0E1A \u0E27\u0E32\u0E07\u0E44\u0E14\u0E49\u0E41\u0E04\u0E48\u0E25\u0E32\u0E22\u0E1E\u0E37\u0E49\u0E19
 - \u0E09\u0E25\u0E32\u0E01\u0E02\u0E27\u0E14/\u0E2B\u0E25\u0E2D\u0E14 (\u0E41\u0E1C\u0E07 label): \u0E14\u0E49\u0E32\u0E19\u0E2B\u0E19\u0E49\u0E32\u0E2D\u0E22\u0E39\u0E48\u0E01\u0E36\u0E48\u0E07\u0E01\u0E25\u0E32\u0E07\u0E04\u0E27\u0E32\u0E21\u0E01\u0E27\u0E49\u0E32\u0E07\u0E02\u0E2D\u0E07\u0E09\u0E25\u0E32\u0E01 \u0E14\u0E49\u0E32\u0E19\u0E2B\u0E25\u0E31\u0E07\u0E2D\u0E22\u0E39\u0E48\u0E2A\u0E2D\u0E07\u0E02\u0E49\u0E32\u0E07 (\u0E0B\u0E49\u0E32\u0E22-\u0E02\u0E27\u0E32\u0E2A\u0E38\u0E14\u0E04\u0E37\u0E2D\u0E2B\u0E25\u0E31\u0E07\u0E02\u0E27\u0E14) \xB7 \u0E16\u0E38\u0E07: \u0E41\u0E1C\u0E07 front/back \u0E41\u0E22\u0E01 \u0E2B\u0E23\u0E37\u0E2D film \u0E1C\u0E37\u0E19\u0E40\u0E14\u0E35\u0E22\u0E27
 - \u0E43\u0E0A\u0E49\u0E2A\u0E35\u0E44\u0E21\u0E48\u0E40\u0E01\u0E34\u0E19 3-4 \u0E2A\u0E35 \u0E21\u0E35\u0E25\u0E33\u0E14\u0E31\u0E1A\u0E0A\u0E31\u0E49\u0E19\u0E0A\u0E31\u0E14 (\u0E43\u0E2B\u0E0D\u0E48-\u0E01\u0E25\u0E32\u0E07-\u0E40\u0E25\u0E47\u0E01) \u0E40\u0E27\u0E49\u0E19\u0E17\u0E35\u0E48\u0E27\u0E48\u0E32\u0E07 \u0E44\u0E21\u0E48\u0E22\u0E31\u0E14\u0E08\u0E19\u0E41\u0E19\u0E48\u0E19 \u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23\u0E2A\u0E35\u0E15\u0E31\u0E14\u0E01\u0E31\u0E1A\u0E1E\u0E37\u0E49\u0E19\u0E43\u0E2B\u0E49\u0E2D\u0E48\u0E32\u0E19\u0E2D\u0E2D\u0E01
-- \u0E40\u0E21\u0E37\u0E48\u0E2D\u0E42\u0E08\u0E17\u0E22\u0E4C\u0E15\u0E49\u0E2D\u0E07\u0E01\u0E32\u0E23\u0E07\u0E32\u0E19\u0E25\u0E30\u0E40\u0E2D\u0E35\u0E22\u0E14 \u0E43\u0E2B\u0E49\u0E21\u0E35\u0E20\u0E32\u0E1E\u0E40\u0E14\u0E48\u0E19\u0E0A\u0E34\u0E49\u0E19\u0E40\u0E14\u0E35\u0E22\u0E27\u0E02\u0E19\u0E32\u0E14\u0E1B\u0E23\u0E30\u0E21\u0E32\u0E13 60\u201375% \u0E02\u0E2D\u0E07\u0E2B\u0E19\u0E49\u0E32\u0E01\u0E27\u0E49\u0E32\u0E07 \u0E21\u0E35\u0E01\u0E25\u0E38\u0E48\u0E21\u0E0A\u0E37\u0E48\u0E2D\u0E14\u0E49\u0E32\u0E19\u0E1A\u0E19\u0E41\u0E25\u0E30\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E14\u0E49\u0E32\u0E19\u0E25\u0E48\u0E32\u0E07 \u0E41\u0E22\u0E01\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E43\u0E2B\u0E49\u0E41\u0E01\u0E49\u0E44\u0E14\u0E49
-  \u0E43\u0E0A\u0E49\u0E01\u0E23\u0E2D\u0E1A\u0E40\u0E2A\u0E49\u0E19\u0E1A\u0E32\u0E07 \u0E25\u0E32\u0E22\u0E02\u0E49\u0E32\u0E07\u0E41\u0E04\u0E1A\u0E15\u0E32\u0E21\u0E2A\u0E31\u0E14\u0E2A\u0E48\u0E27\u0E19 \u0E41\u0E25\u0E30\u0E0A\u0E38\u0E14\u0E44\u0E2D\u0E04\u0E2D\u0E19\u0E40\u0E25\u0E47\u0E01\u0E17\u0E35\u0E48\u0E43\u0E0A\u0E49\u0E2A\u0E35\u0E23\u0E48\u0E27\u0E21\u0E01\u0E31\u0E19 \u0E08\u0E31\u0E14\u0E2B\u0E25\u0E31\u0E07\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19\u0E01\u0E25\u0E38\u0E48\u0E21\u0E2D\u0E48\u0E32\u0E19\u0E07\u0E48\u0E32\u0E22 \u0E01\u0E31\u0E19\u0E23\u0E30\u0E22\u0E30\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E08\u0E32\u0E01\u0E02\u0E2D\u0E1A\u0E41\u0E25\u0E30\u0E20\u0E32\u0E1E
-- \u0E40\u0E21\u0E37\u0E48\u0E2D motif \u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A\u0E42\u0E08\u0E17\u0E22\u0E4C \u0E43\u0E2B\u0E49\u0E43\u0E0A\u0E49 src \u0E41\u0E1A\u0E1A motif \u0E41\u0E21\u0E49\u0E42\u0E08\u0E17\u0E22\u0E4C\u0E08\u0E30\u0E40\u0E23\u0E35\u0E22\u0E01\u0E20\u0E32\u0E1E\u0E19\u0E31\u0E49\u0E19\u0E27\u0E48\u0E32 SVG \u0E40\u0E1E\u0E23\u0E32\u0E30\u0E23\u0E30\u0E1A\u0E1A\u0E08\u0E30\u0E27\u0E32\u0E14 SVG \u0E25\u0E30\u0E40\u0E2D\u0E35\u0E22\u0E14\u0E43\u0E2B\u0E49\u0E40\u0E2D\u0E07
-  \u0E15\u0E31\u0E27\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E20\u0E32\u0E1E\u0E2A\u0E27\u0E19\u0E2B\u0E25\u0E31\u0E07\u0E1D\u0E19\u0E43\u0E0A\u0E49 rain-window \u0E40\u0E1B\u0E47\u0E19\u0E20\u0E32\u0E1E\u0E2B\u0E25\u0E31\u0E01, leaf-panel/grass-panel \u0E17\u0E35\u0E48\u0E1C\u0E19\u0E31\u0E07\u0E02\u0E49\u0E32\u0E07, drop-icon/leaf-icon/grass-icon \u0E1A\u0E19\u0E2B\u0E25\u0E31\u0E07
-  \u0E43\u0E0A\u0E49\u0E04\u0E39\u0E48\u0E2A\u0E35\u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E40\u0E2A\u0E49\u0E19\u0E0A\u0E31\u0E14 \u0E40\u0E0A\u0E48\u0E19 \u0E04\u0E23\u0E32\u0E21\u0E40\u0E1B\u0E47\u0E19\u0E1E\u0E37\u0E49\u0E19 \u0E40\u0E02\u0E35\u0E22\u0E27\u0E40\u0E1B\u0E47\u0E19\u0E2A\u0E35\u0E20\u0E32\u0E1E \u0E17\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19\u0E2A\u0E35\u0E40\u0E2A\u0E49\u0E19 \u0E40\u0E25\u0E37\u0E2D\u0E01\u0E20\u0E32\u0E1E\u0E15\u0E48\u0E32\u0E07\u0E08\u0E32\u0E01\u0E15\u0E31\u0E27\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E42\u0E08\u0E17\u0E22\u0E4C\u0E15\u0E49\u0E2D\u0E07\u0E01\u0E32\u0E23
+- \u0E07\u0E32\u0E19\u0E17\u0E31\u0E49\u0E07\u0E41\u0E1E\u0E47\u0E01\u0E40\u0E01\u0E08\u0E43\u0E2B\u0E49\u0E40\u0E01\u0E47\u0E1A\u0E1C\u0E19\u0E31\u0E07\u0E2B\u0E25\u0E31\u0E07\u0E41\u0E25\u0E30\u0E02\u0E49\u0E32\u0E07\u0E17\u0E35\u0E48\u0E21\u0E35\u0E1E\u0E37\u0E49\u0E19\u0E17\u0E35\u0E48\u0E08\u0E23\u0E34\u0E07\u0E14\u0E49\u0E27\u0E22 \u0E17\u0E33\u0E01\u0E23\u0E34\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E2B\u0E25\u0E31\u0E07\u0E43\u0E2B\u0E49\u0E2B\u0E31\u0E27\u0E02\u0E49\u0E2D\u0E41\u0E25\u0E30\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E2B\u0E32\u0E15\u0E23\u0E07\u0E41\u0E19\u0E27\u0E40\u0E14\u0E35\u0E22\u0E27\u0E01\u0E31\u0E19
+  \u0E19\u0E33\u0E23\u0E39\u0E1B\u0E17\u0E23\u0E07\u0E2B\u0E23\u0E37\u0E2D\u0E40\u0E2A\u0E49\u0E19\u0E08\u0E32\u0E01\u0E14\u0E49\u0E32\u0E19\u0E2B\u0E19\u0E49\u0E32\u0E21\u0E32\u0E15\u0E48\u0E2D\u0E22\u0E2D\u0E14\u0E17\u0E35\u0E48\u0E14\u0E49\u0E32\u0E19\u0E02\u0E49\u0E32\u0E07 \u0E43\u0E2B\u0E49\u0E41\u0E16\u0E1A\u0E15\u0E48\u0E2D\u0E23\u0E30\u0E14\u0E31\u0E1A\u0E40\u0E14\u0E35\u0E22\u0E27\u0E01\u0E31\u0E19\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E1E\u0E31\u0E1A \u0E02\u0E49\u0E32\u0E07\u0E41\u0E04\u0E1A\u0E17\u0E33\u0E25\u0E32\u0E22\u0E41\u0E17\u0E19\u0E01\u0E32\u0E23\u0E1A\u0E35\u0E1A\u0E15\u0E31\u0E27\u0E2B\u0E19\u0E31\u0E07\u0E2A\u0E37\u0E2D
+  \u0E43\u0E0A\u0E49\u0E16\u0E49\u0E2D\u0E22\u0E04\u0E33\u0E2A\u0E31\u0E49\u0E19\u0E15\u0E32\u0E21\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \u0E44\u0E21\u0E48\u0E43\u0E2A\u0E48\u0E15\u0E32\u0E23\u0E32\u0E07\u0E2D\u0E32\u0E2B\u0E32\u0E23\u0E1A\u0E19\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E17\u0E31\u0E48\u0E27\u0E44\u0E1B \u0E44\u0E21\u0E48\u0E40\u0E2D\u0E32\u0E1B\u0E23\u0E30\u0E42\u0E22\u0E04\u0E2A\u0E31\u0E48\u0E07\u0E07\u0E32\u0E19\u0E44\u0E1B\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E25\u0E07\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19
+- \u0E40\u0E21\u0E37\u0E48\u0E2D motif \u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A\u0E42\u0E08\u0E17\u0E22\u0E4C \u0E43\u0E0A\u0E49\u0E2A\u0E35\u0E17\u0E35\u0E48\u0E40\u0E2B\u0E47\u0E19\u0E40\u0E2A\u0E49\u0E19\u0E0A\u0E31\u0E14 \u0E40\u0E0A\u0E48\u0E19 \u0E07\u0E32\u0E19\u0E2A\u0E27\u0E19\u0E2B\u0E25\u0E31\u0E07\u0E1D\u0E19\u0E43\u0E0A\u0E49 rain-window \u0E04\u0E39\u0E48\u0E01\u0E31\u0E1A leaf-panel \u0E14\u0E49\u0E32\u0E19\u0E02\u0E49\u0E32\u0E07
+  \u0E07\u0E32\u0E19\u0E2D\u0E37\u0E48\u0E19\u0E43\u0E2B\u0E49\u0E04\u0E34\u0E14\u0E20\u0E32\u0E1E\u0E08\u0E32\u0E01\u0E27\u0E31\u0E15\u0E16\u0E38\u0E14\u0E34\u0E1A \u0E23\u0E39\u0E1B\u0E17\u0E23\u0E07\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32 \u0E2B\u0E23\u0E37\u0E2D\u0E2D\u0E31\u0E01\u0E29\u0E23\u0E22\u0E48\u0E2D\u0E41\u0E1A\u0E23\u0E19\u0E14\u0E4C \u0E2D\u0E22\u0E48\u0E32\u0E43\u0E0A\u0E49\u0E20\u0E32\u0E1E\u0E2A\u0E27\u0E19\u0E2B\u0E23\u0E37\u0E2D\u0E2A\u0E35\u0E15\u0E31\u0E27\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E0B\u0E49\u0E33\u0E42\u0E14\u0E22\u0E44\u0E21\u0E48\u0E21\u0E35\u0E40\u0E2B\u0E15\u0E38\u0E1C\u0E25
 - \u0E15\u0E31\u0E27\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E0A\u0E34\u0E49\u0E19\u0E20\u0E32\u0E1E\u0E17\u0E35\u0E48\u0E2A\u0E21\u0E1A\u0E39\u0E23\u0E13\u0E4C: {"type":"image","panel":"front","x":14,"y":35,"w":56,"src":"motif:rain-window:#14283f:#257d78:#d7ae6a"}
-- \u0E15\u0E23\u0E27\u0E08\u0E27\u0E48\u0E32\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E17\u0E38\u0E01\u0E0A\u0E34\u0E49\u0E19\u0E21\u0E35 text \u0E41\u0E25\u0E30 size \u0E17\u0E35\u0E48\u0E21\u0E32\u0E01\u0E01\u0E27\u0E48\u0E32 0 \u0E41\u0E25\u0E30\u0E02\u0E19\u0E32\u0E14+\u0E15\u0E33\u0E41\u0E2B\u0E19\u0E48\u0E07\u0E44\u0E21\u0E48\u0E17\u0E31\u0E1A\u0E20\u0E32\u0E1E\u0E2B\u0E25\u0E31\u0E01\u0E2B\u0E23\u0E37\u0E2D\u0E01\u0E23\u0E2D\u0E1A
+- \u0E01\u0E48\u0E2D\u0E19\u0E15\u0E2D\u0E1A\u0E15\u0E23\u0E27\u0E08\u0E41\u0E15\u0E48\u0E25\u0E30\u0E41\u0E1C\u0E07\u0E42\u0E14\u0E22\u0E43\u0E0A\u0E49\u0E02\u0E19\u0E32\u0E14\u0E08\u0E23\u0E34\u0E07 \u0E04\u0E34\u0E14\u0E04\u0E27\u0E32\u0E21\u0E2A\u0E39\u0E07 text = \u0E08\u0E33\u0E19\u0E27\u0E19\u0E1A\u0E23\u0E23\u0E17\u0E31\u0E14 \xD7 size \xD7 lh (\u0E1B\u0E01\u0E15\u0E34 1.25) \u0E40\u0E1C\u0E37\u0E48\u0E2D\u0E2A\u0E23\u0E30\u0E44\u0E17\u0E22\u0E41\u0E25\u0E30\u0E0A\u0E48\u0E2D\u0E07\u0E44\u0E1F
+  \u0E15\u0E23\u0E27\u0E08\u0E27\u0E48\u0E32\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E2D\u0E48\u0E32\u0E19\u0E44\u0E14\u0E49 \u0E44\u0E21\u0E48\u0E17\u0E31\u0E1A\u0E01\u0E31\u0E19 \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E1B\u0E49\u0E32\u0E22\u0E17\u0E36\u0E1A\u0E1A\u0E31\u0E07 \u0E41\u0E25\u0E30\u0E20\u0E32\u0E1E\u0E2B\u0E23\u0E37\u0E2D\u0E42\u0E25\u0E42\u0E01\u0E49\u0E44\u0E21\u0E48\u0E15\u0E01\u0E04\u0E23\u0E48\u0E2D\u0E21\u0E23\u0E2D\u0E22\u0E1E\u0E31\u0E1A \u0E41\u0E19\u0E27\u0E0B\u0E35\u0E25 \u0E2B\u0E23\u0E37\u0E2D\u0E23\u0E39\u0E40\u0E08\u0E32\u0E30
 - \u0E40\u0E2A\u0E49\u0E19\u0E04\u0E31\u0E48\u0E19\u0E43\u0E0A\u0E49\u0E2A\u0E35\u0E48\u0E40\u0E2B\u0E25\u0E35\u0E48\u0E22\u0E21\u0E1A\u0E32\u0E07\u0E40\u0E15\u0E34\u0E21\u0E2A\u0E35\u0E2B\u0E23\u0E37\u0E2D shape line \u0E17\u0E35\u0E48\u0E01\u0E33\u0E2B\u0E19\u0E14 stroke \u0E41\u0E25\u0E30 strokeW \u0E43\u0E2B\u0E49\u0E0A\u0E31\u0E14\u0E40\u0E08\u0E19
 - \u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E17\u0E35\u0E48\u0E15\u0E49\u0E2D\u0E07\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07\u0E15\u0E32\u0E21\u0E01\u0E0E\u0E2B\u0E21\u0E32\u0E22 (\u0E40\u0E25\u0E02 \u0E2D\u0E22., \u0E1A\u0E32\u0E23\u0E4C\u0E42\u0E04\u0E49\u0E14 GS1, \u0E2A\u0E48\u0E27\u0E19\u0E1B\u0E23\u0E30\u0E01\u0E2D\u0E1A\u0E08\u0E23\u0E34\u0E07, \u0E17\u0E35\u0E48\u0E2D\u0E22\u0E39\u0E48\u0E1C\u0E39\u0E49\u0E1C\u0E25\u0E34\u0E15) \u0E16\u0E49\u0E32\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E43\u0E2B\u0E49 \u0E43\u0E2B\u0E49\u0E43\u0E2A\u0E48\u0E40\u0E1B\u0E47\u0E19\u0E0A\u0E48\u0E2D\u0E07\u0E01\u0E23\u0E2D\u0E01 \u0E40\u0E0A\u0E48\u0E19 "\u0E40\u0E25\u0E02\u0E2A\u0E32\u0E23\u0E1A\u0E1A\u0E2D\u0E32\u0E2B\u0E32\u0E23: [\u0E01\u0E23\u0E2D\u0E01]"
-  \u0E2B\u0E49\u0E32\u0E21\u0E41\u0E15\u0E48\u0E07\u0E15\u0E31\u0E27\u0E40\u0E25\u0E02\u0E02\u0E36\u0E49\u0E19\u0E40\u0E2D\u0E07 \u0E1A\u0E32\u0E23\u0E4C\u0E42\u0E04\u0E49\u0E14\u0E27\u0E32\u0E14\u0E40\u0E1B\u0E47\u0E19\u0E20\u0E32\u0E1E\u0E08\u0E33\u0E25\u0E2D\u0E07\u0E41\u0E25\u0E49\u0E27\u0E40\u0E02\u0E35\u0E22\u0E19\u0E01\u0E33\u0E01\u0E31\u0E1A\u0E27\u0E48\u0E32 "\u0E15\u0E31\u0E27\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E1A\u0E32\u0E23\u0E4C\u0E42\u0E04\u0E49\u0E14"
-- \u0E23\u0E39\u0E1B\u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07\u0E17\u0E35\u0E48\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E41\u0E19\u0E1A = \u0E41\u0E23\u0E07\u0E1A\u0E31\u0E19\u0E14\u0E32\u0E25\u0E43\u0E08\u0E40\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E42\u0E17\u0E19\u0E2A\u0E35 \u0E2D\u0E32\u0E23\u0E21\u0E13\u0E4C \u0E2A\u0E44\u0E15\u0E25\u0E4C\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23 (\u0E2B\u0E49\u0E32\u0E21\u0E25\u0E2D\u0E01\u0E22\u0E01\u0E21\u0E32) \xB7 \u0E42\u0E25\u0E42\u0E01\u0E49\u0E17\u0E35\u0E48\u0E41\u0E19\u0E1A = \u0E15\u0E49\u0E2D\u0E07\u0E27\u0E32\u0E07\u0E08\u0E23\u0E34\u0E07\u0E14\u0E49\u0E27\u0E22 asset id
-- \u0E1B\u0E01\u0E15\u0E34\u0E43\u0E0A\u0E49 8\u201340 \u0E0A\u0E34\u0E49\u0E19\u0E15\u0E32\u0E21\u0E08\u0E33\u0E19\u0E27\u0E19\u0E41\u0E1C\u0E07\u0E41\u0E25\u0E30\u0E42\u0E08\u0E17\u0E22\u0E4C \u0E08\u0E31\u0E14\u0E23\u0E32\u0E22\u0E25\u0E30\u0E40\u0E2D\u0E35\u0E22\u0E14\u0E40\u0E1B\u0E47\u0E19\u0E01\u0E25\u0E38\u0E48\u0E21\u0E41\u0E17\u0E19\u0E01\u0E32\u0E23\u0E2A\u0E23\u0E49\u0E32\u0E07\u0E0A\u0E34\u0E49\u0E19\u0E08\u0E34\u0E4B\u0E27\u0E08\u0E33\u0E19\u0E27\u0E19\u0E21\u0E32\u0E01 \u0E15\u0E31\u0E49\u0E07 id \u0E2A\u0E37\u0E48\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E2B\u0E21\u0E32\u0E22
+  \u0E2B\u0E49\u0E32\u0E21\u0E41\u0E15\u0E48\u0E07\u0E15\u0E31\u0E27\u0E40\u0E25\u0E02 \u0E04\u0E33\u0E40\u0E04\u0E25\u0E21 \u0E43\u0E1A\u0E23\u0E31\u0E1A\u0E23\u0E2D\u0E07 \u0E2B\u0E23\u0E37\u0E2D\u0E04\u0E48\u0E32\u0E42\u0E20\u0E0A\u0E19\u0E32\u0E01\u0E32\u0E23\u0E02\u0E36\u0E49\u0E19\u0E40\u0E2D\u0E07 \u0E43\u0E0A\u0E49 [\u0E01\u0E23\u0E2D\u0E01\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E42\u0E20\u0E0A\u0E19\u0E32\u0E01\u0E32\u0E23] \u0E40\u0E21\u0E37\u0E48\u0E2D\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E08\u0E23\u0E34\u0E07
+  \u0E2B\u0E32\u0E01\u0E15\u0E49\u0E2D\u0E07\u0E27\u0E32\u0E07\u0E1A\u0E32\u0E23\u0E4C\u0E42\u0E04\u0E49\u0E14\u0E08\u0E33\u0E25\u0E2D\u0E07\u0E43\u0E2B\u0E49\u0E40\u0E02\u0E35\u0E22\u0E19\u0E01\u0E33\u0E01\u0E31\u0E1A\u0E27\u0E48\u0E32 "\u0E15\u0E31\u0E27\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E1A\u0E32\u0E23\u0E4C\u0E42\u0E04\u0E49\u0E14"
+- \u0E23\u0E39\u0E1B\u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07\u0E43\u0E2B\u0E49\u0E43\u0E0A\u0E49\u0E40\u0E1B\u0E47\u0E19\u0E41\u0E19\u0E27\u0E17\u0E32\u0E07\u0E42\u0E17\u0E19\u0E2A\u0E35 \u0E2D\u0E32\u0E23\u0E21\u0E13\u0E4C \u0E41\u0E25\u0E30\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E2B\u0E49\u0E32\u0E21\u0E25\u0E2D\u0E01\u0E22\u0E01\u0E21\u0E32 \u0E27\u0E32\u0E07\u0E42\u0E25\u0E42\u0E01\u0E49\u0E41\u0E25\u0E30\u0E23\u0E39\u0E1B\u0E2A\u0E34\u0E19\u0E04\u0E49\u0E32\u0E15\u0E32\u0E21\u0E04\u0E33\u0E01\u0E33\u0E01\u0E31\u0E1A\u0E41\u0E15\u0E48\u0E25\u0E30\u0E23\u0E39\u0E1B
+- \u0E07\u0E32\u0E19\u0E43\u0E2B\u0E21\u0E48\u0E1B\u0E01\u0E15\u0E34\u0E43\u0E0A\u0E49 8\u201340 \u0E0A\u0E34\u0E49\u0E19\u0E15\u0E32\u0E21\u0E08\u0E33\u0E19\u0E27\u0E19\u0E41\u0E1C\u0E07\u0E41\u0E25\u0E30\u0E42\u0E08\u0E17\u0E22\u0E4C \u0E07\u0E32\u0E19\u0E40\u0E1E\u0E34\u0E48\u0E21\u0E15\u0E48\u0E2D\u0E2A\u0E48\u0E07\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48\u0E02\u0E2D \u0E15\u0E31\u0E49\u0E07 id \u0E2A\u0E37\u0E48\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E2B\u0E21\u0E32\u0E22
 
 ## \u0E27\u0E34\u0E18\u0E35\u0E15\u0E2D\u0E1A
 - \u0E15\u0E2D\u0E1A JSON \u0E15\u0E32\u0E21 schema \u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E16\u0E49\u0E32\u0E44\u0E14\u0E49\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E02\u0E49\u0E2D\u0E1C\u0E34\u0E14\u0E1E\u0E25\u0E32\u0E14\u0E01\u0E25\u0E31\u0E1A\u0E21\u0E32 \u0E43\u0E2B\u0E49\u0E2A\u0E48\u0E07 JSON \u0E09\u0E1A\u0E31\u0E1A\u0E41\u0E01\u0E49\u0E41\u0E25\u0E49\u0E27 "\u0E17\u0E31\u0E49\u0E07\u0E09\u0E1A\u0E31\u0E1A"
-- explanation: \u0E2D\u0E18\u0E34\u0E1A\u0E32\u0E22\u0E41\u0E19\u0E27\u0E04\u0E34\u0E14 1-3 \u0E1B\u0E23\u0E30\u0E42\u0E22\u0E04\u0E40\u0E1B\u0E47\u0E19\u0E20\u0E32\u0E29\u0E32\u0E44\u0E17\u0E22 \u0E41\u0E25\u0E30\u0E1A\u0E2D\u0E01\u0E2A\u0E34\u0E48\u0E07\u0E17\u0E35\u0E48\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E15\u0E49\u0E2D\u0E07\u0E01\u0E23\u0E2D\u0E01\u0E40\u0E2D\u0E07`;
-var KIND_TH = { box: "\u0E01\u0E25\u0E48\u0E2D\u0E07\u0E1E\u0E31\u0E1A", vessel: "\u0E09\u0E25\u0E32\u0E01\u0E20\u0E32\u0E0A\u0E19\u0E30 (\u0E02\u0E27\u0E14/\u0E42\u0E2B\u0E25/\u0E2B\u0E25\u0E2D\u0E14)", pouch: "\u0E16\u0E38\u0E07\u0E1F\u0E34\u0E25\u0E4C\u0E21" };
+- explanation: \u0E2D\u0E18\u0E34\u0E1A\u0E32\u0E22\u0E40\u0E1B\u0E47\u0E19\u0E20\u0E32\u0E29\u0E32\u0E44\u0E17\u0E22\u0E2A\u0E31\u0E49\u0E19 \u0E46 \u0E27\u0E48\u0E32\u0E15\u0E31\u0E14\u0E2A\u0E34\u0E19\u0E43\u0E08\u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E2D\u0E30\u0E44\u0E23\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E2D\u0E30\u0E44\u0E23 \u0E41\u0E25\u0E30\u0E1A\u0E2D\u0E01\u0E2A\u0E34\u0E48\u0E07\u0E17\u0E35\u0E48\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E15\u0E49\u0E2D\u0E07\u0E01\u0E23\u0E2D\u0E01\u0E40\u0E2D\u0E07 \u0E2B\u0E49\u0E32\u0E21\u0E2D\u0E49\u0E32\u0E07\u0E27\u0E48\u0E32\u0E40\u0E2B\u0E47\u0E19\u0E1C\u0E25\u0E40\u0E23\u0E19\u0E40\u0E14\u0E2D\u0E23\u0E4C\u0E2B\u0E23\u0E37\u0E2D\u0E1C\u0E48\u0E32\u0E19\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E41\u0E25\u0E49\u0E27`;
+var KIND_TH = { box: "\u0E01\u0E25\u0E48\u0E2D\u0E07", vessel: "\u0E09\u0E25\u0E32\u0E01\u0E20\u0E32\u0E0A\u0E19\u0E30 (\u0E02\u0E27\u0E14/\u0E42\u0E2B\u0E25/\u0E2B\u0E25\u0E2D\u0E14)", pouch: "\u0E16\u0E38\u0E07\u0E1F\u0E34\u0E25\u0E4C\u0E21" };
+var FLAT_JOBS = /* @__PURE__ */ new Map([["card", "\u0E19\u0E32\u0E21\u0E1A\u0E31\u0E15\u0E23"], ["poster", "\u0E42\u0E1B\u0E2A\u0E40\u0E15\u0E2D\u0E23\u0E4C"], ["banner", "\u0E41\u0E1A\u0E19\u0E40\u0E19\u0E2D\u0E23\u0E4C"], ["sticker", "\u0E2A\u0E15\u0E34\u0E01\u0E40\u0E01\u0E2D\u0E23\u0E4C"]]);
 function buildArtworkUserContent(req) {
   const mat = MATERIALS.find((m) => m.id === req.materialId);
+  const flat = req.kind === "box" && FLAT_JOBS.get(req.template);
   const lines = [
-    `\u0E0A\u0E19\u0E34\u0E14\u0E07\u0E32\u0E19: ${KIND_TH[req.kind]} (template ${req.template}) \u0E27\u0E31\u0E2A\u0E14\u0E38 ${mat ? `${mat.nameTh} (${mat.id})` : req.materialId} \u0E02\u0E19\u0E32\u0E14 W\xD7D\xD7H = ${req.box.W}\xD7${req.box.D}\xD7${req.box.H} \u0E21\u0E21.`,
+    `\u0E0A\u0E19\u0E34\u0E14\u0E07\u0E32\u0E19: ${flat || KIND_TH[req.kind]} (template ${req.template}) \u0E27\u0E31\u0E2A\u0E14\u0E38 ${mat ? `${mat.nameTh} (${mat.id})` : req.materialId} \u0E02\u0E19\u0E32\u0E14 W\xD7D\xD7H = ${req.box.W}\xD7${req.box.D}\xD7${req.box.H} \u0E21\u0E21.`,
     `\u0E41\u0E1C\u0E48\u0E19\u0E04\u0E25\u0E35\u0E48 ${req.sheet.w.toFixed(1)}\xD7${req.sheet.h.toFixed(1)} \u0E21\u0E21. \u2014 \u0E41\u0E1C\u0E07\u0E17\u0E35\u0E48\u0E27\u0E32\u0E07\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19\u0E44\u0E14\u0E49 (id: \u0E01\u0E27\u0E49\u0E32\u0E07\xD7\u0E2A\u0E39\u0E07 \u0E21\u0E21. \u2014 \u0E1A\u0E17\u0E1A\u0E32\u0E17):`,
     ...req.panels.filter((p) => p.print).map((p) => `- ${p.id}: ${p.w.toFixed(1)}\xD7${p.h.toFixed(1)} \u2014 ${p.role}`),
-    req.fillColor ? `\u0E2A\u0E35\u0E1E\u0E37\u0E49\u0E19\u0E1B\u0E31\u0E08\u0E08\u0E38\u0E1A\u0E31\u0E19 ${req.fillColor} (\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E44\u0E14\u0E49)` : "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E2A\u0E35\u0E1E\u0E37\u0E49\u0E19",
-    req.existing > 0 ? `\u0E07\u0E32\u0E19\u0E19\u0E35\u0E49\u0E21\u0E35\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19\u0E40\u0E14\u0E34\u0E21 ${req.existing} \u0E0A\u0E34\u0E49\u0E19 \u2014 \u0E41\u0E1A\u0E1A\u0E43\u0E2B\u0E21\u0E48\u0E02\u0E2D\u0E07\u0E04\u0E38\u0E13\u0E08\u0E30\u0E43\u0E0A\u0E49\u0E41\u0E17\u0E19\u0E2B\u0E23\u0E37\u0E2D\u0E40\u0E1E\u0E34\u0E48\u0E21\u0E15\u0E48\u0E2D\u0E15\u0E32\u0E21\u0E17\u0E35\u0E48\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E40\u0E25\u0E37\u0E2D\u0E01 \u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E43\u0E2B\u0E49\u0E04\u0E23\u0E1A\u0E43\u0E19\u0E15\u0E31\u0E27` : "\u0E07\u0E32\u0E19\u0E27\u0E48\u0E32\u0E07 \u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E43\u0E2B\u0E21\u0E48\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14"
+    req.fillColor ? `\u0E2A\u0E35\u0E1E\u0E37\u0E49\u0E19\u0E1B\u0E31\u0E08\u0E08\u0E38\u0E1A\u0E31\u0E19 ${req.fillColor}` : "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E2A\u0E35\u0E1E\u0E37\u0E49\u0E19",
+    req.existing > 0 ? `\u0E07\u0E32\u0E19\u0E19\u0E35\u0E49\u0E21\u0E35\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19\u0E40\u0E14\u0E34\u0E21 ${req.existing} \u0E0A\u0E34\u0E49\u0E19 \u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E15\u0E48\u0E2D\u0E08\u0E32\u0E01\u0E40\u0E14\u0E34\u0E21 \u0E2A\u0E48\u0E07\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E0A\u0E31\u0E49\u0E19\u0E43\u0E2B\u0E21\u0E48\u0E15\u0E32\u0E21\u0E04\u0E33\u0E02\u0E2D \u0E2B\u0E49\u0E32\u0E21\u0E27\u0E32\u0E14\u0E0B\u0E49\u0E33\u0E2B\u0E23\u0E37\u0E2D\u0E17\u0E31\u0E1A\u0E02\u0E2D\u0E07\u0E40\u0E14\u0E34\u0E21 \u0E43\u0E2B\u0E49 fillColor \u0E41\u0E25\u0E30 background \u0E40\u0E1B\u0E47\u0E19 null` : "\u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E43\u0E2B\u0E21\u0E48\u0E17\u0E31\u0E49\u0E07\u0E07\u0E32\u0E19"
   ];
+  if (flat) lines.push("\u0E40\u0E1B\u0E47\u0E19\u0E07\u0E32\u0E19\u0E41\u0E1C\u0E48\u0E19\u0E41\u0E1A\u0E19 \u0E43\u0E0A\u0E49\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E2B\u0E32\u0E17\u0E35\u0E48\u0E40\u0E2B\u0E21\u0E32\u0E30\u0E01\u0E31\u0E1A\u0E07\u0E32\u0E19\u0E19\u0E35\u0E49 \u0E44\u0E21\u0E48\u0E15\u0E49\u0E2D\u0E07\u0E43\u0E2A\u0E48\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E02\u0E49\u0E32\u0E07\u0E01\u0E25\u0E48\u0E2D\u0E07");
+  if (req.context) lines.push(...describeArtworkContext(req.context));
   if (req.front) {
     const fw = req.front.x1 - req.front.x0;
     lines.push(
@@ -62160,11 +62991,12 @@ function buildArtworkUserContent(req) {
   if (req.images.length) {
     lines.push("\u0E23\u0E39\u0E1B\u0E17\u0E35\u0E48\u0E41\u0E19\u0E1A\u0E21\u0E32 (\u0E15\u0E32\u0E21\u0E25\u0E33\u0E14\u0E31\u0E1A):");
     req.images.forEach((im, i) => {
-      lines.push(
-        im.role === "logo" ? `[${i + 1}] \u0E42\u0E25\u0E42\u0E01\u0E49\u0E02\u0E2D\u0E07\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32 \u2014 \u0E27\u0E32\u0E07\u0E14\u0E49\u0E27\u0E22 src "asset:${im.assetId ?? "logo"}"${im.note ? ` (${im.note})` : ""}` : `[${i + 1}] \u0E23\u0E39\u0E1B\u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07\u0E2A\u0E44\u0E15\u0E25\u0E4C${im.note ? ` (${im.note})` : ""}`
-      );
+      const placement = im.role === "reference" ? "\u0E14\u0E39\u0E41\u0E19\u0E27\u0E17\u0E32\u0E07\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19" : `${req.existing ? "\u0E27\u0E32\u0E07\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E02\u0E2D\u0E40\u0E1E\u0E34\u0E48\u0E21\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19" : "\u0E15\u0E49\u0E2D\u0E07\u0E27\u0E32\u0E07"}\u0E14\u0E49\u0E27\u0E22 src "asset:${im.assetId ?? im.role}"${im.aspect ? ` aspect=${+im.aspect.toFixed(3)}` : ""}`;
+      lines.push(`[${i + 1}] ${imageLabel[im.role]} ${placement}`);
     });
   }
+  if (req.previousBrief) lines.push(`\u0E1A\u0E23\u0E35\u0E1F\u0E02\u0E2D\u0E07\u0E41\u0E1A\u0E1A\u0E17\u0E35\u0E48\u0E40\u0E25\u0E37\u0E2D\u0E01 \u0E43\u0E0A\u0E49\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E02\u0E2D\u0E1B\u0E23\u0E31\u0E1A\u0E41\u0E1A\u0E1A\u0E40\u0E14\u0E34\u0E21\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E22\u0E36\u0E14\u0E04\u0E33\u0E02\u0E2D\u0E25\u0E48\u0E32\u0E2A\u0E38\u0E14\u0E2B\u0E32\u0E01\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E42\u0E08\u0E17\u0E22\u0E4C
+${JSON.stringify(req.previousBrief)}`);
   lines.push(`\u0E04\u0E33\u0E02\u0E2D\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32: ${req.prompt}`);
   return lines.join("\n");
 }
@@ -62177,7 +63009,7 @@ ${describeArtIssues(issues)}
 function firstUserMessage(req) {
   const content = [];
   req.images.forEach((im, i) => {
-    content.push({ type: "text", text: `[${i + 1}] ${im.role === "logo" ? "\u0E42\u0E25\u0E42\u0E01\u0E49\u0E02\u0E2D\u0E07\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32" : "\u0E23\u0E39\u0E1B\u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07\u0E2A\u0E44\u0E15\u0E25\u0E4C"}` });
+    content.push({ type: "text", text: `[${i + 1}] ${imageLabel[im.role]}` });
     content.push({ type: "image", source: { type: "base64", media_type: im.mediaType, data: im.data } });
   });
   content.push({ type: "text", text: buildArtworkUserContent(req) });
@@ -62188,7 +63020,10 @@ async function designArtwork(ask, req, maxRounds = MAX_ROUNDS) {
   const rounds = [];
   const printable = new Set(req.panels.filter((p) => p.print).map((p) => p.id));
   let model = "";
-  let last = null;
+  const uploads = req.images.filter((im) => im.role !== "reference");
+  const assets = Object.fromEntries(uploads.map((im) => [im.assetId ?? im.role, { src: "", aspect: im.aspect ?? 1 }]));
+  const options = { assets, front: req.front, regions: req.context?.regions };
+  let best = null;
   let compact = false;
   for (let attempt = 1; attempt <= maxRounds; attempt++) {
     let answer;
@@ -62196,7 +63031,7 @@ async function designArtwork(ask, req, maxRounds = MAX_ROUNDS) {
       answer = await ask(messages, compact);
     } catch (error62) {
       const recoverable = error62 instanceof ArtworkAttemptTimeout || error62 instanceof ArtworkResponseError && error62.reason === "max_tokens";
-      if (last && (recoverable || error62 instanceof ArtworkDeadlineError)) break;
+      if (best && (recoverable || error62 instanceof ArtworkDeadlineError)) break;
       if (recoverable && attempt < maxRounds) {
         messages.splice(1, messages.length - 1, { role: "user", content: COMPACT_RETRY });
         compact = true;
@@ -62208,17 +63043,33 @@ async function designArtwork(ask, req, maxRounds = MAX_ROUNDS) {
     const parsed = parseArtworkPlan(expandArtworkMotifs(answer.raw));
     let issues;
     let plan = null;
+    let needsRepair = false;
     if (!parsed.ok) issues = parsed.issues;
     else {
-      plan = parsed.plan;
+      plan = req.existing ? { ...parsed.plan, fillColor: null, background: null } : parsed.plan;
       issues = [...parsed.issues, ...checkArtworkPlan(plan, req.panels)];
-      if (plan.elements.some((e) => printable.has(e.panel))) last = { plan, issues };
-      else issues.push({ severity: "error", code: "no-printable-art", message: "\u0E27\u0E32\u0E07\u0E2D\u0E07\u0E04\u0E4C\u0E1B\u0E23\u0E30\u0E01\u0E2D\u0E1A\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E19\u0E49\u0E2D\u0E22\u0E2B\u0E19\u0E36\u0E48\u0E07\u0E0A\u0E34\u0E49\u0E19\u0E1A\u0E19\u0E41\u0E1C\u0E07\u0E17\u0E35\u0E48\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E44\u0E14\u0E49" });
+      const compiled = compileArtworkPlan(plan, req.panels, options);
+      const review = reviewArtwork(plan, req.panels, options, compiled);
+      if (!req.existing) for (const im of uploads) {
+        const src = "asset:" + (im.assetId ?? im.role);
+        if (!plan.elements.some((e) => e.type === "image" && e.src === src && printable.has(e.panel) && e.opacity !== 0)) {
+          review.push({ severity: "error", code: "missing-upload", message: `\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E27\u0E32\u0E07${imageLabel[im.role]} \u0E43\u0E2B\u0E49\u0E43\u0E0A\u0E49 src "${src}" \u0E1A\u0E19\u0E41\u0E1C\u0E07\u0E17\u0E35\u0E48\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E44\u0E14\u0E49` });
+        }
+      }
+      if (compiled.warnings.some((w) => w.code === "image-unresolved")) {
+        review.push({ severity: "error", code: "unknown-upload", message: "\u0E43\u0E0A\u0E49\u0E40\u0E09\u0E1E\u0E32\u0E30 asset \u0E17\u0E35\u0E48\u0E23\u0E30\u0E1A\u0E1A\u0E23\u0E30\u0E1A\u0E38\u0E43\u0E2B\u0E49\u0E43\u0E19\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E23\u0E39\u0E1B\u0E41\u0E19\u0E1A \u0E2B\u0E49\u0E32\u0E21\u0E2D\u0E49\u0E32\u0E07\u0E23\u0E39\u0E1B\u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07\u0E40\u0E1B\u0E47\u0E19 asset" });
+      }
+      needsRepair = review.length > 0;
+      issues.push(...review);
+      if (compiled.decos.length) {
+        const errors = issues.filter((i) => i.severity === "error").length;
+        if (!best || errors <= best.errors) best = { plan, issues, errors, model };
+      } else issues.push({ severity: "error", code: "no-printable-art", message: "\u0E27\u0E32\u0E07\u0E2D\u0E07\u0E04\u0E4C\u0E1B\u0E23\u0E30\u0E01\u0E2D\u0E1A\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E19\u0E49\u0E2D\u0E22\u0E2B\u0E19\u0E36\u0E48\u0E07\u0E0A\u0E34\u0E49\u0E19\u0E1A\u0E19\u0E41\u0E1C\u0E07\u0E17\u0E35\u0E48\u0E1E\u0E34\u0E21\u0E1E\u0E4C\u0E44\u0E14\u0E49" });
     }
     const ok = plan !== null && !issues.some((i) => i.severity === "error");
     rounds.push({ attempt, plan, issues, ok });
     if (ok && plan) return { ok: true, plan, issues, rounds, model, mock: false };
-    if (plan && plan.elements.filter((e) => printable.has(e.panel)).length >= 4 && !issues.some((i) => ["panel-unknown", "image-invalid", "svg-invalid", "svg-too-large"].includes(i.code))) {
+    if (plan && !needsRepair && plan.elements.filter((e) => printable.has(e.panel)).length >= 4 && !issues.some((i) => ["panel-unknown", "image-invalid", "svg-invalid", "svg-too-large"].includes(i.code))) {
       return { ok: true, plan, issues, rounds, model, mock: false };
     }
     messages.push(
@@ -62226,7 +63077,7 @@ async function designArtwork(ask, req, maxRounds = MAX_ROUNDS) {
       { role: "user", content: feedback(issues.filter((i) => i.severity === "error")) }
     );
   }
-  return { ok: false, plan: last?.plan ?? null, issues: last?.issues ?? rounds[rounds.length - 1].issues, rounds, model, mock: false };
+  return { ok: false, plan: best?.plan ?? null, issues: best?.issues ?? rounds[rounds.length - 1].issues, rounds, model: best?.model ?? model, mock: false };
 }
 function artworkModelOptions(model) {
   const base = boxSpecModelOptions(model);
@@ -62284,9 +63135,14 @@ function apiAskWithUsage(apiKey, model, limits = LOCAL_ARTWORK_LIMITS) {
 var JSON_INSTRUCTION2 = `
 
 ## \u0E23\u0E39\u0E1B\u0E41\u0E1A\u0E1A\u0E04\u0E33\u0E15\u0E2D\u0E1A (\u0E2A\u0E33\u0E04\u0E31\u0E0D\u0E21\u0E32\u0E01)
-\u0E15\u0E2D\u0E1A\u0E40\u0E1B\u0E47\u0E19 JSON object \u0E40\u0E14\u0E35\u0E22\u0E27\u0E15\u0E32\u0E21 schema \u0E19\u0E35\u0E49\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E2B\u0E49\u0E32\u0E21\u0E21\u0E35\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E2D\u0E37\u0E48\u0E19\u0E2B\u0E23\u0E37\u0E2D markdown fence:
-` + JSON.stringify(ARTWORK_SCHEMA);
-var HEX2 = /^#[0-9a-fA-F]{6}$/;
+\u0E15\u0E2D\u0E1A\u0E40\u0E1B\u0E47\u0E19 JSON object \u0E40\u0E14\u0E35\u0E22\u0E27\u0E15\u0E32\u0E21 schema \u0E19\u0E35\u0E49\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E25\u0E30\u0E0A\u0E48\u0E2D\u0E07\u0E17\u0E35\u0E48\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E43\u0E0A\u0E49\u0E41\u0E17\u0E19\u0E01\u0E32\u0E23\u0E40\u0E02\u0E35\u0E22\u0E19 null \u0E2B\u0E49\u0E32\u0E21\u0E21\u0E35\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21\u0E2D\u0E37\u0E48\u0E19\u0E2B\u0E23\u0E37\u0E2D markdown fence
+` + // The schema is sent as text. Requiring every unused style as null wastes
+// output tokens and can truncate an otherwise valid multi-panel design.
+JSON.stringify(ARTWORK_SCHEMA, function(key, value) {
+  if (key !== "required" || !this.properties) return value;
+  return value.filter((name) => !this.properties[name].anyOf?.some((schema) => schema.type === "null"));
+});
+var HEX4 = /^#[0-9a-fA-F]{6}$/;
 function parseArtworkRequest(body) {
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   if (!prompt || prompt.length > 2e3) throw new Error("prompt");
@@ -62308,7 +63164,7 @@ function parseArtworkRequest(body) {
     if (!id || x0 === null || y0 === null || x1 === null || y1 === null || x1 <= x0 || y1 <= y0) throw new Error("panel");
     return { id, x0, y0, x1, y1, w: x1 - x0, h: y1 - y0, role: typeof o.role === "string" ? o.role.slice(0, 160) : `\u0E41\u0E1C\u0E07 ${id}`, print: o.print !== false };
   });
-  const fillColor = typeof body.fillColor === "string" && HEX2.test(body.fillColor) ? body.fillColor : null;
+  const fillColor = typeof body.fillColor === "string" && HEX4.test(body.fillColor) ? body.fillColor : null;
   const existing = num3(body.existing, 0, 1e4) ?? 0;
   const images = [];
   if (Array.isArray(body.images)) {
@@ -62317,10 +63173,12 @@ function parseArtworkRequest(body) {
       const im = parseImage(raw);
       if (!im) throw new Error("image");
       const o = raw;
-      const role = o.role === "logo" ? "logo" : "reference";
-      const assetId = typeof o.assetId === "string" ? o.assetId.replace(/[^\w-]/g, "").slice(0, 40) : void 0;
+      const role = o.role === "logo" || o.role === "product" ? o.role : "reference";
+      const assetId = role === "product" ? "product" : role === "logo" && typeof o.assetId === "string" ? o.assetId.replace(/[^\w-]/g, "").slice(0, 40) : void 0;
+      if (role !== "reference" && (images.some((image) => image.role === role) || role === "logo" && assetId === "product")) throw new Error("images");
+      const aspect = role !== "reference" ? num3(o.aspect, 0.01, 100) : null;
       const note = typeof o.note === "string" ? o.note.slice(0, 120) : void 0;
-      images.push({ ...im, role, ...assetId ? { assetId } : {}, ...note ? { note } : {} });
+      images.push({ ...im, role, ...assetId ? { assetId } : {}, ...aspect ? { aspect } : {}, ...note ? { note } : {} });
     }
   }
   let front = null;
@@ -62331,6 +63189,8 @@ function parseArtworkRequest(body) {
     if (target && x0 !== null && x1 !== null && x1 > x0 && x1 <= target.w + 0.5) front = { panel: target.id, x0, x1 };
   }
   const model = isAiModelChoice(body.model) ? body.model : void 0;
+  const context = parseArtworkContext(body.context, panels, existing > 0);
+  const previousBrief = typeof body.previousBrief === "string" ? body.previousBrief.trim().slice(0, 1e3) : "";
   return {
     prompt,
     kind,
@@ -62342,6 +63202,8 @@ function parseArtworkRequest(body) {
     fillColor,
     existing,
     images,
+    ...context ? { context } : {},
+    ...previousBrief ? { previousBrief } : {},
     ...front ? { front } : {},
     ...model ? { model } : {}
   };

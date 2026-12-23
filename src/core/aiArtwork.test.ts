@@ -11,7 +11,7 @@ import {
   parseArtworkPlan,
   sanitizeSvg,
 } from './aiArtwork'
-import { parseDecos } from './artwork'
+import { parseDecos, svgArtworkLayer } from './artwork'
 import { hexLabelAnchorPanels, hexLabelFrontZone, pouchAnchorPanels } from './artworkResize'
 import { getMaterial } from './materials'
 import { generatePouch } from './pouch'
@@ -28,17 +28,19 @@ const plan = (elements: unknown[], extra: Record<string, unknown> = {}) => ({ na
 describe('ARTWORK_SCHEMA', () => {
   it('ใช้เฉพาะ keyword ที่ structured outputs รับ (เหมือนภาษาแผง)', () => {
     const banned = ['minimum', 'maximum', 'multipleOf', 'minLength', 'maxLength', 'minItems', 'maxItems', 'pattern', 'uniqueItems', 'format']
-    const text = JSON.stringify(ARTWORK_SCHEMA)
-    for (const k of banned) expect(text.includes(`"${k}"`), k).toBe(false)
-    // ทุก object ต้องปิด additionalProperties และ required ครบทุก property
+    // ตรวจ keyword ของ schema เท่านั้น เช่น `pattern` เป็นชื่อ property ของชิ้นงานได้
     const walk = (s: unknown) => {
       if (typeof s !== 'object' || s === null) return
       const o = s as Record<string, unknown>
+      for (const k of Object.keys(o)) expect(banned, k).not.toContain(k)
       if (o.type === 'object') {
         expect(o.additionalProperties).toBe(false)
         expect(o.required).toEqual(Object.keys(o.properties as object))
       }
-      for (const v of Object.values(o)) walk(v)
+      for (const [key, value] of Object.entries(o)) {
+        if (key === 'properties') Object.values(value as object).forEach(walk)
+        else walk(value)
+      }
     }
     walk(ARTWORK_SCHEMA)
   })
@@ -143,6 +145,121 @@ describe('compileArtworkPlan', () => {
   const d = tuckEnd()
   const boxes = panelBoxes(d)
   const front = boxes.find((b) => b.id === 'front')!
+
+  it('รูปสินค้าใช้สไตล์ของ Editor ที่ยังแก้ไขได้และไม่ฝังฟิลเตอร์ซ้ำลงในต้นฉบับ', () => {
+    const style = {
+      frame: 'arch',
+      tone: { kind: 'duo', color: '#112233', color2: '#ffddbb' },
+      adjust: { bright: 5, contrast: 10, sat: -20, temp: 3 },
+      border: { w: 0.5, color: '#ffd500', dash: 'dot' },
+      outline: { width: 1, color: '#ffffff', width2: 0.5, color2: '#113355' },
+      fx: { kind: 'drop', dist: 1, angle: 35, blur: 1.5, alpha: 25 },
+    }
+    const p = parseArtworkPlan(plan([
+      { type: 'image', panel: 'front', x: 10, y: 12, w: 36, src: 'asset:product', radius: 6, circle: true, ...style },
+    ]))
+    if (!p.ok) throw new Error('parse')
+    expect(p.plan.elements[0]).toMatchObject(style)
+    const product = { src: 'data:image/png;base64,AAAA', aspect: 1.5 }
+    const { decos } = compileArtworkPlan(p.plan, boxes, { assets: { product }, idPrefix: 'p' })
+    const saved = parseDecos(JSON.parse(JSON.stringify(decos)))
+    expect(saved[0]).toMatchObject({ type: 'image', ...product, w: 36, h: 24, fit: 'contain', ...style })
+    expect(saved[0]).not.toHaveProperty('circle')
+    expect(saved[0]).not.toHaveProperty('radius')
+    const svg = svgArtworkLayer(saved)
+    expect(svg.match(/<filter id="itone-p-1"/g)).toHaveLength(1)
+    expect(svg.match(/<feColorMatrix/g)).toHaveLength(2)
+    expect(svg).toContain('stroke="#ffd500"')
+    expect(svg).toContain('<clipPath')
+  })
+
+  it('โลโก้คงต้นฉบับและสัดส่วนแม้โมเดลขอครอป เปลี่ยนสี หรือยืดภาพ', () => {
+    const image = {
+      type: 'image', panel: 'front', x: 10, y: 10, w: 30, h: 30, fit: 'stretch', circle: true, radius: 4,
+      frame: 'heart', tone: { kind: 'solid', color: '#112233' }, adjust: { contrast: 20 },
+      border: { color: '#ffffff', w: 1 }, fx: { kind: 'drop' }, outline: { width: 1, color: '#ffffff' },
+    }
+    const p = parseArtworkPlan(plan([
+      { ...image, src: 'asset:logo', finish: 'foil-gold', opacity: 0.2 },
+      { ...image, src: 'asset:product' },
+    ]))
+    if (!p.ok) throw new Error('parse')
+    const asset = { src: 'data:image/png;base64,AAAA', aspect: 2 }
+    const { decos: [logo, product] } = compileArtworkPlan(p.plan, boxes, { assets: { logo: asset, product: asset } })
+    expect(logo).toMatchObject({ ...asset, w: 30, h: 15, fit: 'contain' })
+    for (const k of ['circle', 'radius', 'frame', 'tone', 'adjust', 'border', 'fx', 'outline', 'finish', 'opacity']) {
+      expect(logo).not.toHaveProperty(k)
+    }
+    expect(product).toMatchObject({ ...asset, fit: 'contain', frame: 'heart', adjust: { contrast: 20 } })
+    expect(product).not.toHaveProperty('tone')
+  })
+
+  it('บีบสไตล์ให้อยู่ในช่วงที่รองรับ ข้าม null และค่าผิด เก็บรูปเดิมไว้', () => {
+    const img = { type: 'image', panel: 'front', x: 12, y: 20, w: 20, src: 'preset:icon-star:#ffaa00' }
+    const p = parseArtworkPlan(plan([
+      {
+        ...img, adjust: { sat: -500, bright: 500, temp: null, contrast: { toString: null } },
+        fx: { kind: 'glow', alpha: null, blur: 200, dist: -1, angle: null, color: 'red' },
+        frame: 'invalid', tone: { kind: 'invalid' }, outline: { color: 'red', width: 9 },
+        border: { w: 0.01, color: '#efefef', dash: 'invalid' },
+      },
+      { ...img, finish: 'foil-gold', fx: { kind: 'glow' }, outline: { width: 2, color: '#ffffff' } },
+      { ...img, tone: { kind: 'solid', color: '#112233' } },
+    ]))
+    if (!p.ok) throw new Error('parse')
+    const { decos } = compileArtworkPlan(p.plan, boxes)
+    expect(decos[0]).toMatchObject({ preset: 'icon-star', presetColor: '#ffaa00' })
+    expect(decos[0]).toHaveProperty('adjust', { sat: -100, bright: 100 })
+    expect(decos[0]).toHaveProperty('fx', { kind: 'glow', blur: 15, dist: 0 })
+    expect(decos[0]).toHaveProperty('border', { color: '#efefef', w: 0.25 })
+    for (const k of ['frame', 'tone', 'outline']) expect(decos[0]).not.toHaveProperty(k)
+    expect(decos[1]).toHaveProperty('finish', 'foil-gold')
+    for (const k of ['fx', 'outline']) expect(decos[1]).not.toHaveProperty(k)
+    expect(decos[2]).not.toHaveProperty('tone')
+  })
+
+  it('เผื่อขอบรูปและสติกเกอร์ทั้งสองชั้นในพื้นที่ปลอดภัย ย่อโดยคงจุดกลาง แผงจิ๋วยังคงรูป', () => {
+    const p = parseArtworkPlan(plan([{
+      type: 'image', panel: 'front', x: 3, y: 25, w: 74, h: 50, src: 'asset:product',
+      border: { w: 1, color: '#224466' }, outline: { width: 1, color: '#ffffff', width2: 0.5, color2: '#002244' },
+    }]))
+    if (!p.ok) throw new Error('parse')
+    const assets = { product: { src: 'data:image/png;base64,AAAA', aspect: 1.48 } }
+    const panel = { ...front, x0: 0, y0: 0, x1: 80, y1: 100, w: 80, h: 100 }
+    const [d] = compileArtworkPlan(p.plan, [panel], { assets }).decos
+    if (d.type !== 'image') throw new Error('image')
+    expect(d.x).toBe(5)
+    expect(d.w).toBe(70)
+    expect(d.y + d.h / 2).toBeCloseTo(50)
+    const tiny = compileArtworkPlan(p.plan, [{ ...panel, x1: 0.5, w: 0.5 }], { assets })
+    expect(tiny.decos[0].w).toBeGreaterThan(0)
+    expect(tiny.decos[0]).not.toHaveProperty('outline')
+    expect(tiny.decos[0]).not.toHaveProperty('border')
+    expect(tiny.warnings.map(w => w.code)).toContain('image-edges')
+  })
+
+  it('ใช้ลายซ้ำกับชิ้นปิด รวมทั้งขอบ เส้นประ เงาและมุมมนที่แก้ต่อได้', () => {
+    const style = {
+      dash: 'short', fx: { kind: 'glow', alpha: 40 }, outline: { width: 0.5, color: '#ffaa00' },
+      pattern: { kind: 'stripes', color: '#114455', size: 4, angle: 25 },
+    }
+    const item = { panel: 'back', x: 10, y: 12, w: 40, h: 24, strokeW: 1, stroke: '#221133', fill: '#fffbee', ...style }
+    const path = { ...item, type: 'path', anchors: [{ nx: 0, ny: 0 }, { nx: 1, ny: 0 }, { nx: 1, ny: 1 }] }
+    const p = parseArtworkPlan(plan([
+      { ...item, type: 'shape', shape: 'rect', radius: 4 },
+      { ...path, closed: true }, { ...path, closed: false },
+      { ...item, type: 'shape', shape: 'line', radius: 9 },
+    ]))
+    if (!p.ok) throw new Error('parse')
+    const saved = parseDecos(compileArtworkPlan(p.plan, boxes, { idPrefix: 'v' }).decos)
+    expect(saved[0]).toMatchObject({ type: 'shape', radius: 4, ...style })
+    expect(saved[1]).toMatchObject({ type: 'path', ...style })
+    for (const deco of saved.slice(2)) {
+      expect(deco).not.toHaveProperty('pattern')
+      expect(deco).not.toHaveProperty('radius')
+    }
+    expect(svgArtworkLayer(saved).match(/<pattern id="spat-v-/g)).toHaveLength(2)
+  })
 
   it('fits a logo to the hexagon front and retains its real aspect and print-panel identity', () => {
     const bottle = generateVessel({ W: 80, D: 34, H: 160 }, getMaterial('glass'), 'body', {

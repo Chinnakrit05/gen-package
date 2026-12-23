@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { compileArtworkPlan, panelBoxes } from '../src/core/aiArtwork'
 import { getMaterial } from '../src/core/materials'
 import { TEMPLATES } from '../src/core/templates'
-import { ArtworkAttemptTimeout, ArtworkDeadlineError, ArtworkResponseError, buildArtworkUserContent, designArtwork, firstUserMessage, mockArtwork, parseArtworkRequest, type ArtworkRequest } from './aiArtwork'
+import { ARTWORK_SYSTEM, JSON_INSTRUCTION, ArtworkAttemptTimeout, ArtworkDeadlineError, ArtworkResponseError, buildArtworkUserContent, designArtwork, firstUserMessage, mockArtwork, parseArtworkRequest, type ArtworkRequest } from './aiArtwork'
 
 const dieline = TEMPLATES.find((t) => t.id === 'tuck-end')!.generate({ W: 80, D: 50, H: 120, handle: false }, getMaterial('carton-300'))
 const panels = panelBoxes(dieline)
@@ -53,6 +53,30 @@ describe('parseArtworkRequest', () => {
 })
 
 describe('prompt building', () => {
+  it('teaches editable styles without requiring the model to emit every unused property', () => {
+    const schema = JSON.parse(JSON_INSTRUCTION.slice(JSON_INSTRUCTION.indexOf('{')))
+    const image = schema.properties.elements.items.anyOf.find((el: { properties: { type: { enum: string[] } } }) => el.properties.type.enum[0] === 'image')
+    expect(image.required).toEqual(expect.arrayContaining(['panel', 'src', 'w', 'x', 'y']))
+    for (const key of ['tone', 'adjust', 'outline', 'border', 'fx', 'frame']) {
+      expect(image.properties).toHaveProperty(key)
+      expect(image.required).not.toContain(key)
+      expect(ARTWORK_SYSTEM).toContain(key)
+    }
+  })
+
+  it('separates references from actual uploads and supplies their aspect ratios', () => {
+    const image = { mediaType: 'image/png', data: png }
+    const images = [{ ...image, role: 'reference', assetId: 'ref' }, { ...image, role: 'product', aspect: 0.75 }, { ...image, role: 'logo', aspect: 2 }]
+    const req = parseArtworkRequest({ ...base(), images })
+    expect(req.images[0].assetId).toBeUndefined()
+    const content = buildArtworkUserContent(req)
+    expect(content).toContain('"asset:product" aspect=0.75')
+    expect(content).toContain('"asset:logo" aspect=2')
+    expect(content).not.toContain('asset:ref')
+    expect(() => parseArtworkRequest({ ...base(), images: [...images, images[1]] })).toThrow('images')
+    expect(parseArtworkRequest({ ...base(), images: [{ ...images[1], aspect: -4 }] }).images[0].aspect).toBeUndefined()
+  })
+
   it('บอกแผง ขนาด บทบาท และรูปที่แนบ (โลโก้ระบุ asset id) และรูปมาก่อนข้อความ', () => {
     const req: ArtworkRequest = { ...base(), fillColor: '#112233', existing: 3, images: [{ data: png, mediaType: 'image/png', role: 'logo', assetId: 'logo' }] }
     const text = buildArtworkUserContent(req)
@@ -78,6 +102,54 @@ describe('designArtwork', () => {
       { type: 'shape', panel: 'front', x: 0, y: 100, shape: 'rect', w: 80, h: 20, fill: '#ffffff', stroke: 'none', strokeW: 0 },
     ],
   }
+
+  it('repairs overlapping copy even with four otherwise printable elements', async () => {
+    const elements = [...goodPlan.elements, { ...goodPlan.elements[0], text: 'ขนาดทดลอง' }, { ...goodPlan.elements[0], panel: 'back' }]
+    const result = await designArtwork(async messages => {
+      if (messages.length === 1) return { raw: { ...goodPlan, elements }, model: 'fake' }
+      expect(messages.at(-1)?.content).toMatch(/front.*ทับ.*y=/)
+      return { raw: { ...goodPlan, elements: elements.map((e, i) => i === 2 ? { ...e, y: 49 } : e) }, model: 'fake' }
+    }, base())
+    expect(result.rounds.map(r => r.ok)).toEqual([false, true])
+    expect(result.plan?.elements[2].y).toBe(49)
+  })
+
+  it('protects existing copy and backgrounds when appending and supplies the selected brief', async () => {
+    const req = parseArtworkRequest({ ...base(), existing: 2, previousBrief: 'ชาคราม', context: {
+      colors: ['#abcdef'], fonts: ['kanit'], regions: [{ panel: 'front', kind: 'text', x: 10, y: 20, w: 60, h: 20 }],
+    } })
+    expect(buildArtworkUserContent(req)).toMatch(/เฉพาะชั้นใหม่[\s\S]*#abcdef[\s\S]*kanit[\s\S]*ชาคราม/)
+    const result = await designArtwork(async messages => ({
+      raw: { ...goodPlan, background: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#000000"/></svg>', elements: [{ ...goodPlan.elements[0], y: messages.length === 1 ? 22 : 53 }] },
+      model: 'fake',
+    }), req)
+    expect(result.rounds[0].issues[0].code).toBe('area-occupied')
+    expect(result.plan).toMatchObject({ fillColor: null, background: null, elements: [{ y: 53 }] })
+  })
+
+  it('requests a missing product and keeps its editable native styles after repair', async () => {
+    const req: ArtworkRequest = { ...base(), images: [{ data: png, mediaType: 'image/png', role: 'product', assetId: 'product', aspect: 2 }] }
+    const product = { type: 'image', panel: 'front', src: 'asset:product', x: 12, y: 40, w: 56, adjust: { contrast: 7 }, outline: { color: '#fff9da', width: 1 } }
+    const result = await designArtwork(async messages => {
+      if (messages.length === 1) return { raw: goodPlan, model: 'fake' }
+      expect(messages.at(-1)?.content).toContain('asset:product')
+      return { raw: { ...goodPlan, elements: [...goodPlan.elements, product] }, model: 'fake' }
+    }, req)
+    expect(result.ok).toBe(true)
+    expect(result.plan?.elements[2]).toMatchObject(product)
+    const unknown = await designArtwork(async () => ({ raw: { ...goodPlan, elements: [product] }, model: 'fake' }), base())
+    expect(unknown.plan).toBeNull()
+    expect(unknown.issues.some(i => i.code === 'unknown-upload')).toBe(true)
+  })
+
+  it('keeps a printable first draft if a repair makes more errors', async () => {
+    const title = { ...goodPlan.elements[0], color: goodPlan.fillColor }
+    const result = await designArtwork(async messages => messages.length === 1
+      ? { raw: { ...goodPlan, elements: [title] }, model: 'first' }
+      : { raw: { ...goodPlan, elements: [title, { ...title, panel: 'bad' }] }, model: 'second' }, base())
+    expect(result).toMatchObject({ ok: false, model: 'first', issues: [{ code: 'text-contrast' }] })
+    expect(result.plan?.elements).toHaveLength(1)
+  })
 
   it('งบเวลาหมดก่อนรอบแก้ → คืนแบบจากรอบแรก (ok=false) แทนการล้มทั้งคำขอ', async () => {
     let calls = 0
@@ -191,6 +263,13 @@ describe('designArtwork', () => {
 })
 
 describe('mockArtwork', () => {
+  it('previews a styled product in local mode and only adds new layers when continuing', () => {
+    const req: ArtworkRequest = { ...base(), prompt: 'แบรนด์ KIRI ชาอู่หลง ขอบสติกเกอร์ ดูโอโทน', images: [{ data: png, mediaType: 'image/png', role: 'product', aspect: 2 }] }
+    const plan = mockArtwork(req)
+    const { decos } = compileArtworkPlan(plan, panels, { assets: { product: { src: 'local-photo', aspect: 2 } } })
+    expect(decos).toContainEqual(expect.objectContaining({ type: 'image', src: 'local-photo', tone: expect.objectContaining({ kind: 'duo' }), outline: expect.objectContaining({ width: 1 }) }))
+    expect(mockArtwork({ ...req, existing: 7 })).toMatchObject({ fillColor: null, elements: [{ type: 'image', src: 'asset:product' }] })
+  })
   it('วางชื่อแบรนด์บนแผงหน้า + ข้อมูลหลัง และคอมไพล์ลง tuck-end ได้โดยไม่มีชิ้นหลุด', () => {
     const req = { ...base(), images: [{ data: png, mediaType: 'image/png', role: 'logo' as const, assetId: 'logo' }] }
     const plan = mockArtwork(req)

@@ -111,7 +111,7 @@ import { DECO_CLIP_MIME, decodeDecoClip, decoClipText, encodeDecoClip, pasteCopi
 import { applyCutouts, CUTOUT_MARGIN, CUTOUT_MIN, type CutoutStatus } from './core/cutouts'
 import { CutoutIcon } from './components/editor-v2/CutoutIcon'
 import { ImageBorderIcon, ImageToneIcon, type ImageBorderStyleId } from './components/editor-v2/ImageStyleIcons'
-import { DUO_DEFAULT, IMAGE_ADJUST_KEYS, IMAGE_ADJUST_RANGE, IMAGE_BORDER_RANGE, IMAGE_BORDER_STEP, IMAGE_TONE_KINDS, duoPairs, type ImageAdjustKey, type ImageBorder, type ImageTone, type ImageToneKind } from './core/imageStyle'
+import { DUO_DEFAULT, IMAGE_ADJUST_KEYS, IMAGE_ADJUST_RANGE, IMAGE_BORDER_RANGE, IMAGE_BORDER_STEP, IMAGE_TONE_CHOICES, duoPairs, type ImageAdjustKey, type ImageBorder, type ImageTone, type ImageToneKind } from './core/imageStyle'
 import { isOpaqueImage } from './core/imageStyleRender'
 import { TEXT_FX_KINDS, TEXT_FX_RANGE, LETTER_SPACING_RANGE, MIN_PRINT_LINE_MM, lightenHex, resolveTextFx, textFxAutoColor, textFxReach, type TextFx, type TextFxKind } from './core/textFx'
 import { BLEED_MAX, BLEED_MIN, BLEED_MM, clampBleed, computeGuides, guidesSVGLayer, type Guides } from './core/guides'
@@ -1177,9 +1177,6 @@ const IMAGE_BORDER_LABELS: Record<ImageBorderStyleId, { th: string; en: string }
   none: { th: 'ไม่มี', en: 'None' }, solid: { th: 'ทึบ', en: 'Solid' }, dash: { th: 'ประยาว', en: 'Long dash' }, short: { th: 'ประสั้น', en: 'Short dash' }, dot: { th: 'จุด', en: 'Dotted' },
 }
 
-// ฟิลเตอร์ที่ให้เลือก — "สีเดียว" ถอดออกจากแผง (ผู้ใช้ขอ 23 ธ.ค. 2026: โลโก้ที่มีลายข้างในกลายเป็นก้อนสีทึบ มองไม่เห็นอะไร); งานที่ตั้งไว้แล้วยังวาดได้
-const TONE_CHOICES = IMAGE_TONE_KINDS.filter((k) => k !== 'solid')
-
 // แท็บสไตล์ของรูปภาพ (ผู้ใช้ขอ 23 ธ.ค. 2026): ลบพื้นหลัง · สีและโทน · ปรับละเอียด · ขอบสติกเกอร์ · เงาและแสง · เส้นขอบกรอบรูป
 // ขอบสติกเกอร์/เงาเป็นหัวข้อเดียวกับรูปร่าง (ส่งเข้ามาจาก V2StylePanel)
 function V2ImageStyle({ image, disabled, colors, lightPaper, canRemoveBg, onRemoveBg, patch, outline, shadow }: {
@@ -1231,7 +1228,7 @@ function V2ImageStyle({ image, disabled, colors, lightPaper, canRemoveBg, onRemo
     </>}
     <h4>{t('สีและโทน', 'Color & tone')}</h4>
     <div className="v2-ts-grid" role="radiogroup" aria-label={t('สีและโทน', 'Color & tone')}>
-      {([null, ...TONE_CHOICES] as (ImageToneKind | null)[]).map((k) => {
+      {([null, ...IMAGE_TONE_CHOICES] as (ImageToneKind | null)[]).map((k) => {
         const l = TONE_LABELS[k ?? 'none']
         const sample: ImageTone | null = !k ? null : tone?.kind === k ? tone : k === 'duo' ? { kind: k, color: pairs[0][0], color2: pairs[0][1] } : { kind: k }
         return (
@@ -2544,15 +2541,16 @@ export default function App({
   // AI ออกแบบหน้าตา: ชิ้นงานที่แปลงแล้ววางลงงานในจังหวะเดียว (snapshot undo จับเป็นก้าวเดียว) — สีพื้น/รูปพื้นตั้งเมื่อแผนระบุ
   const applyAiArtwork = (r: AiArtworkResult) => {
     const nextDecos = r.mode === 'replace' ? r.decos : [...decos, ...r.decos]
-    const nextFill = r.fillColor ?? fillColor
-    const nextFillImage = r.fillImage ?? (r.mode === 'replace' && r.fillColor ? null : fillImage)
-    if (r.fillColor || r.fillImage) setFillGrad(null) // AI ตั้งสี/รูปพื้นเอง → เลิกไล่สีพื้นเดิม
+    const nextFill = r.mode === 'append' ? fillColor : r.fillColor ?? fillColor
+    const nextFillImage = r.mode === 'append' ? fillImage : r.fillImage ?? (r.fillColor ? null : fillImage)
+    const nextGrad = r.mode === 'replace' && (r.fillColor || r.fillImage) ? null : fillGrad
+    setFillGrad(nextGrad)
     setDecos(nextDecos)
     setFillColor(nextFill)
     setFillImage(nextFillImage)
     const id = `art-${Date.now().toString(36)}`
     setArtSnapshots((s) => [...s, {
-      id, label: t(`แบบ ${s.length + 1}`, `Design ${s.length + 1}`), decos: nextDecos, fillColor: nextFill, fillImage: nextFillImage, explanation: r.explanation, at: Date.now(),
+      id, label: t(`แบบ ${s.length + 1}`, `Design ${s.length + 1}`), decos: nextDecos, fillColor: nextFill, fillImage: nextFillImage, fillGrad: nextGrad, explanation: r.explanation, at: Date.now(),
       model: r.model, usage: r.usage, seconds: r.seconds,
     }])
     setArtCurrentId(id)
@@ -2563,6 +2561,7 @@ export default function App({
     setDecos(artworkAnchorPanels ? resizePanelArtwork(s.decos, artworkAnchorPanels, ART_SAFE_MM) : s.decos)
     setFillColor(s.fillColor)
     setFillImage(s.fillImage)
+    setFillGrad(s.fillGrad ?? null)
     setArtCurrentId(id)
   }
   // แถบปรับแต่งชิ้นที่เลือก ย้ายไปอยู่ "ด้านบน blueprint" แบบ Canva ผ่าน portal (host อยู่ใน main)
@@ -4893,6 +4892,7 @@ export default function App({
             dieline={dieline}
             mat={mat}
             fold={fold}
+            artworkPreview={!!artCurrentId && (copilotOpen || stageOpen) && templateId === 'tuck-end'}
             depth={template.foldDepth({ W, D, H }, mat)}
             tilt={template.tilt}
             spin={template.spin}
@@ -5745,7 +5745,8 @@ export default function App({
             requestSpec={cloud?.requestAiSpec}
             historySource={cloud}
             artwork={dieline ? {
-              dieline, kind, template: templateId, materialId, box: { W, D, H }, fillColor, existingCount: decos.length,
+              dieline, kind, template: pouch?.style ?? (kind === 'vessel' ? mat.form ?? 'vessel' : templateId), materialId, box: { W, D, H }, fillColor,
+              existingCount: decos.length, decos, pouch,
               anchorRegions: artworkAnchorPanels, hexFaceWidth, onApply: applyAiArtwork,
               request: cloud?.requestAiArtwork, prepareImages: cloud ? rasterizeArtworkImages : undefined,
             } : null}

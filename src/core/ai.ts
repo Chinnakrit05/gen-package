@@ -1,4 +1,5 @@
 import type { AiModelChoice, AiUsageReport } from '../../shared/contracts/aiModels'
+import type { ArtworkContext } from './artworkContext'
 
 export interface AiBoxSpec {
   template: string
@@ -39,8 +40,9 @@ export interface ArtworkPanelInput {
 export interface ArtworkImageInput {
   data: string // base64 ไม่มี prefix
   mediaType: string
-  role: 'reference' | 'logo'
+  role: 'reference' | 'logo' | 'product'
   assetId?: string
+  aspect?: number // width / height of the artwork asset, before resizing the AI preview
   note?: string
 }
 
@@ -54,6 +56,8 @@ export interface ArtworkRequestInput {
   panels: ArtworkPanelInput[]
   fillColor: string | null
   existing: number
+  context?: ArtworkContext
+  previousBrief?: string
   images: ArtworkImageInput[]
   front?: { panel: string; x0: number; x1: number } | null // ภาชนะทรงกระบอก: ด้านหน้าที่อ่านได้ตรง (labelFrontZone)
   model?: AiModelChoice // ช่วงพัฒนา: รุ่นที่เลือกทดสอบ (server ใช้เฉพาะ local dev / staging — production เมิน)

@@ -11,6 +11,9 @@ export type ImageFilterKind = 'mono' | 'sepia' | 'vintage' | 'warm'
 export type ImageToneKind = ImageFilterKind | 'duo' | 'solid'
 export const IMAGE_TONE_KINDS: ImageToneKind[] = ['mono', 'sepia', 'vintage', 'warm', 'duo', 'solid']
 
+// ฟิลเตอร์ที่ให้เลือก — "สีเดียว" ถอดออกจากแผง (ผู้ใช้ขอ 23 ธ.ค. 2026: โลโก้ที่มีลายข้างในกลายเป็นก้อนสีทึบ มองไม่เห็นอะไร); งานที่ตั้งไว้แล้วยังวาดได้
+export const IMAGE_TONE_CHOICES = IMAGE_TONE_KINDS.filter((k) => k !== 'solid')
+
 export interface ImageTone {
   kind: ImageToneKind
   color?: string // duo = สีส่วนมืด, solid = สีของทั้งรูป

@@ -1,13 +1,15 @@
 // Copilot: แผง AI ด้านขวาแบบคุยต่อเนื่อง (แทน popover "สั่ง AI" เดิม) — สองโหมดในช่องเดียว
 //   spec    = เลือกแบบกล่อง/วัสดุ/ขนาดจากคำสั่ง (legacy /api/box-spec หรือ cloud requestAiSpec) ใช้ได้ทุกที่
-//   artwork = ออกแบบหน้าตาบน template ปัจจุบัน (src/core/aiArtwork + /api/ai-artwork) — local dev ก่อน (cloud ยังไม่มี)
+//   artwork = ออกแบบหน้าตาบน template ปัจจุบัน (local /api/ai-artwork หรือ cloud requestAiArtwork)
 // ผลลัพธ์ทุกแบบถูก "วางลงงานทันที" (undo ได้) แล้วโชว์เป็นการ์ดในบทสนทนา; ผล artwork เก็บเป็น snapshot ให้เปิดดู/สลับบนเวที 3D
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronLeft, ChevronRight, History, Image as ImageIcon, MoreVertical, Stamp } from 'lucide-react'
+import { ArrowUp, Camera, ChevronLeft, ChevronRight, History, Image as ImageIcon, KeyRound, MoreVertical, Stamp } from 'lucide-react'
 import { AI_MODEL_CHOICES, aiModelLabel, type AiModelChoice, type AiUsageReport } from '../../shared/contracts/aiModels'
 import { requestArtworkPlan, requestBoxSpec, type AiBoxSpec, type ArtworkImageInput, type ArtworkRequestInput, type CurrentSpec } from '../core/ai'
 import { approxThb, formatUsd, modelPriceLabel, usageRows } from '../core/aiUsage'
-import { compileArtworkPlan, labelFrontZone, panelBoxes, parseArtworkPlan, type ArtIssue } from '../core/aiArtwork'
+import { compileArtworkPlan, labelFrontZone, panelBoxes, parseArtworkPlan, type ArtAsset, type ArtIssue } from '../core/aiArtwork'
+import { artworkContext, type ArtworkPouch } from '../core/artworkContext'
+import { reviewArtwork } from '../core/artworkReview'
 import { loadImageFile, loadTextFont, measureText, type Deco, type FillImage } from '../core/artwork'
 import { hexLabelFrontZone, type ArtworkAnchorPanel } from '../core/artworkResize'
 import type { Dieline } from '../core/types'
@@ -32,7 +34,7 @@ export interface AiArtworkResult {
   seconds?: number
 }
 
-// บริบทของโหมด artwork — App ส่งมาเมื่อใช้ได้ (local); null = ยังไม่เปิดบน cloud
+// บริบทของโหมด artwork สำหรับแผ่นคลี่ที่เลือกอยู่
 export interface CopilotArtworkContext {
   dieline: Dieline
   kind: 'box' | 'vessel' | 'pouch'
@@ -43,6 +45,8 @@ export interface CopilotArtworkContext {
   hexFaceWidth?: number
   fillColor: string | null
   existingCount: number
+  decos?: readonly Deco[]
+  pouch?: ArtworkPouch | null
   onApply: (result: AiArtworkResult) => void
   request?: typeof requestArtworkPlan
   // cloud: รูปต้องเป็น PNG/JPEG (asset) — แปลงรูป SVG ของ AI ก่อนวางลงงาน (rasterizeArtworkImages) และไม่รับโลโก้ SVG
@@ -70,7 +74,26 @@ const QUALITY_TIERS: { label: string; model: AiModelChoice }[] = [
   { label: 'Quality', model: 'claude-sonnet-5-5' },
   { label: 'Detailed', model: 'claude-opus-5-5' },
 ]
-const MAX_REFS = 3
+type PlacedImage = { ref: RefImage; asset: ArtAsset }
+
+// 4 ภาพต่อคำขอรวมโลโก้และรูปสินค้า เปลี่ยนรูปที่มีอยู่ได้แม้เต็มแล้ว
+export function copilotImageSlots(refCount: number, hasLogo: boolean, hasProduct: boolean) {
+  const free = 4 - refCount - Number(hasLogo) - Number(hasProduct)
+  return { refs: Math.min(3 - refCount, free), logo: hasLogo || free > 0, product: hasProduct || free > 0 }
+}
+
+// ส่งเฉพาะ JPEG ย่อให้โมเดล ส่วนรูปสำหรับวางจริงเก็บในแท็บและใช้ตอน compile เท่านั้น
+export function copilotArtworkImages(refs: RefImage[], logo: PlacedImage | null, product: PlacedImage | null) {
+  const images: ArtworkImageInput[] = refs.map((ref) => ({ data: ref.base64, mediaType: 'image/jpeg', role: 'reference', note: ref.name }))
+  const assets: Record<string, ArtAsset> = {}
+  for (const [role, image] of [['logo', logo], ['product', product]] as const) {
+    if (!image) continue
+    assets[role] = image.asset
+    images.push({ data: image.ref.base64, mediaType: 'image/jpeg', role, assetId: role, aspect: image.asset.aspect, note: image.ref.name })
+  }
+  return { images, assets }
+}
+
 // ลำดับงานของ AI ออกแบบหน้าตา ตามเวลาที่ผ่านไป (โดยประมาณ — server ไม่ได้สตรีมความคืบหน้า)
 const ART_PHASES: { at: number; th: string; en: string }[] = [
   { at: 0, th: 'อ่านโจทย์และรูปอ้างอิง', en: 'Reading the brief and references' },
@@ -85,9 +108,9 @@ const ART_EXPECTED_S = 160
 const DEFAULT_MODEL_CHOICE: AiModelChoice = 'claude-haiku-5-5'
 
 type Msg =
-  | { id: string; role: 'user'; text: string; mode: CopilotMode; images: RefImage[]; logo: RefImage | null }
+  | { id: string; role: 'user'; text: string; mode: CopilotMode; images: RefImage[]; logo: RefImage | null; product: RefImage | null }
   | { id: string; role: 'ai'; kind: 'spec'; spec: AiBoxSpec; label: string }
-  | { id: string; role: 'ai'; kind: 'artwork'; snapshotId: string; explanation: string; count: number; warnings: ArtIssue[]; placeholders: string[]; model: string; mock: boolean; usage: AiUsageReport | null; seconds: number }
+  | { id: string; role: 'ai'; kind: 'artwork'; snapshotId: string; brief: string; explanation: string; count: number; warnings: ArtIssue[]; placeholders: string[]; model: string; mock: boolean; usage: AiUsageReport | null; seconds: number }
   | { id: string; role: 'ai'; kind: 'error'; text: string }
   | { id: string; role: 'ai'; kind: 'cancelled' }
 
@@ -174,7 +197,9 @@ export function CopilotDrawer({
   const [mode, setMode] = useState<CopilotMode>(SPEC_MODE_COMING_SOON || (artwork && hasDesign) ? 'artwork' : 'spec')
   const [text, setText] = useState('')
   const [refs, setRefs] = useState<RefImage[]>([])
-  const [logo, setLogo] = useState<{ ref: RefImage; asset: { src: string; aspect: number } } | null>(null)
+  const [logo, setLogo] = useState<PlacedImage | null>(null)
+  const [product, setProduct] = useState<PlacedImage | null>(null)
+  const [readingImages, setReadingImages] = useState(false)
   const [artMode, setArtMode] = useState<'replace' | 'append'>('replace')
   const [aiModel, setAiModel] = useState<AiModelChoice>(DEFAULT_MODEL_CHOICE)
   const [apiKey, setApiKey] = useState('')
@@ -192,6 +217,7 @@ export function CopilotDrawer({
   const abortRef = useRef<AbortController | null>(null)
   const refInput = useRef<HTMLInputElement>(null)
   const logoInput = useRef<HTMLInputElement>(null)
+  const productInput = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
 
@@ -218,33 +244,54 @@ export function CopilotDrawer({
     onLoadingChange(v)
   }
 
+  const artworkOn = mode === 'artwork' && !!artwork
+  const slots = copilotImageSlots(refs.length, !!logo, !!product)
+  const refSlots = artworkOn ? slots.refs : 1 - refs.length
+  const limitHint = t('แนบได้รวม 4 รูป ลบรูปเดิมก่อนเพิ่มรูปใหม่', 'Up to 4 images. Remove one before adding another.')
   const pickRefs = async (files: FileList | null) => {
     if (!files?.length) return
     try {
+      if (files.length > refSlots) {
+        push({ id: nextId(), role: 'ai', kind: 'error', text: t(`เลือกรูปอ้างอิงได้อีกไม่เกิน ${refSlots} รูป`, `Choose up to ${refSlots} more reference image(s).`) })
+        return
+      }
+      setReadingImages(true)
       const picked: RefImage[] = []
-      for (const f of Array.from(files).slice(0, MAX_REFS - refs.length)) picked.push(await toRefImage(f))
-      setRefs((r) => [...r, ...picked].slice(0, MAX_REFS))
+      for (const f of Array.from(files)) picked.push(await toRefImage(f))
+      setRefs((r) => [...r, ...picked])
     } catch {
       push({ id: nextId(), role: 'ai', kind: 'error', text: t('อ่านไฟล์รูปไม่ได้ — รองรับ JPG / PNG / WebP', 'Could not read the image — JPG / PNG / WebP only') })
     } finally {
+      setReadingImages(false)
       if (refInput.current) refInput.current.value = ''
     }
   }
 
-  const pickLogo = async (file: File | undefined) => {
+  const pickAsset = async (role: 'logo' | 'product', file: File | undefined) => {
     if (!file) return
-    if (artwork?.prepareImages && (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name))) {
-      push({ id: nextId(), role: 'ai', kind: 'error', text: t('Cloud ยังไม่รองรับ SVG ที่นำเข้า กรุณาแปลงเป็น PNG หรือ JPG ก่อน', 'Cloud does not take imported SVG yet — convert it to PNG or JPG first') })
-      if (logoInput.current) logoInput.current.value = ''
-      return
-    }
+    const input = role === 'product' ? productInput : logoInput
     try {
+      const svg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)
+      if (role === 'product' && (svg || !['image/png', 'image/jpeg'].includes(file.type))) {
+        push({ id: nextId(), role: 'ai', kind: 'error', text: t('เลือกรูปสินค้าเป็นไฟล์ PNG หรือ JPG', 'Choose a PNG or JPG product photo.') })
+        return
+      }
+      if (artwork?.prepareImages && svg) {
+        push({ id: nextId(), role: 'ai', kind: 'error', text: t('Cloud ยังไม่รองรับ SVG ที่นำเข้า กรุณาแปลงเป็น PNG หรือ JPG ก่อน', 'Cloud does not take imported SVG yet — convert it to PNG or JPG first') })
+        return
+      }
+      setReadingImages(true)
       const [ref, asset] = await Promise.all([toRefImage(file), loadImageFile(file)])
-      setLogo({ ref, asset })
+      if (role === 'product') setProduct({ ref, asset })
+      else setLogo({ ref, asset })
     } catch {
-      push({ id: nextId(), role: 'ai', kind: 'error', text: t('อ่านไฟล์โลโก้ไม่ได้ — รองรับ PNG / JPG / SVG', 'Could not read the logo — PNG / JPG / SVG only') })
+      const message = role === 'product'
+        ? t('อ่านไฟล์รูปสินค้าไม่ได้ กรุณาลองรูป PNG หรือ JPG อื่น', 'Could not read the product photo. Try another PNG or JPG.')
+        : t('อ่านไฟล์โลโก้ไม่ได้ กรุณาลองไฟล์อื่น', 'Could not read the logo. Try another file.')
+      push({ id: nextId(), role: 'ai', kind: 'error', text: message })
     } finally {
-      if (logoInput.current) logoInput.current.value = ''
+      setReadingImages(false)
+      if (input.current) input.current.value = ''
     }
   }
 
@@ -254,13 +301,15 @@ export function CopilotDrawer({
     push({ id: nextId(), role: 'ai', kind: 'spec', spec, label })
   }
 
-  const runArtwork = async (prompt: string, signal: AbortSignal, startedAt: number) => {
+  const runArtwork = async (prompt: string, signal: AbortSignal, startedAt: number, scope: 'replace' | 'append') => {
     if (!artwork) throw new Error(t('ยังไม่มีแบบให้ออกแบบหน้าตา', 'There is no design to decorate yet'))
     const panels = panelBoxes(artwork.dieline)
-    const images: ArtworkImageInput[] = [
-      ...refs.map((r) => ({ data: r.base64, mediaType: 'image/jpeg', role: 'reference' as const, note: r.name })),
-      ...(logo ? [{ data: logo.ref.base64, mediaType: 'image/jpeg', role: 'logo' as const, assetId: 'logo', note: logo.ref.name }] : []),
-    ]
+    const { images, assets } = copilotArtworkImages(refs, logo, product)
+    const append = scope === 'append' && artwork.existingCount > 0
+    const context = artworkContext(panels, artwork.dieline, artwork.anchorRegions, artwork.pouch, append ? artwork.decos : undefined)
+    // Only consult the successful brief for the selected snapshot in this chat.
+    const selected = messages.find(m => m.role === 'ai' && m.kind === 'artwork' && m.snapshotId === lastSnapshotId)
+    const previousBrief = selected?.role === 'ai' && selected.kind === 'artwork' ? selected.brief : undefined
     // ส่งช่วงด้านหน้าที่อ่านได้ตรงให้ AI และใช้จำกัดความกว้างชื่อแบรนด์/โลโก้ตอน compile
     const front = artwork.hexFaceWidth !== undefined
       ? hexLabelFrontZone(panels, artwork.hexFaceWidth)
@@ -274,7 +323,9 @@ export function CopilotDrawer({
       sheet: { w: artwork.dieline.width, h: artwork.dieline.height },
       panels,
       fillColor: artwork.fillColor,
-      existing: artMode === 'replace' ? 0 : artwork.existingCount,
+      existing: append ? artwork.existingCount : 0,
+      ...(context.regions.length || context.colors.length || context.fonts.length ? { context } : {}),
+      ...(previousBrief && previousBrief !== prompt ? { previousBrief: previousBrief.slice(0, 1000) } : {}),
       images,
       ...(front ? { front } : {}),
       ...(modelChoice ? { model: aiModel } : {}),
@@ -285,16 +336,23 @@ export function CopilotDrawer({
     if (!parsed.ok) throw new Error(res.issues[0]?.message ?? t('AI ยังออกแบบไม่สำเร็จ ลองใหม่อีกครั้ง', 'The AI could not finish the design, please retry'))
     // วัดความกว้างข้อความด้วยฟอนต์จริง — ฟอนต์ที่ AI เลือก (Kanit/Prompt …) อาจยังไม่โหลด วัดตอนนั้นจะได้ค่าของฟอนต์สำรอง
     await Promise.all(parsed.plan.elements.filter((el) => el.type === 'text').map((el) => loadTextFont(el.font, el.weight ?? 400, el.text)))
-    const compiled = compileArtworkPlan(parsed.plan, panels, {
-      measure: (txt, size, font, weight) => measureText(txt, size, font, weight),
-      assets: logo ? { logo: logo.asset } : undefined,
+    const plan = append ? { ...parsed.plan, fillColor: null, background: null } : parsed.plan
+    const options = {
+      measure: measureText,
+      regions: context.regions,
+      assets,
       front,
       anchorPanels: artwork.anchorRegions !== undefined || (artwork.kind === 'box' && artwork.template === 'tuck-end'),
       anchorRegions: artwork.anchorRegions,
-    })
+    }
+    const compiled = compileArtworkPlan(plan, panels, options)
     if (!compiled.decos.length) throw new Error(t('AI ไม่ได้วางชิ้นงานบนแผงที่พิมพ์ได้เลย ลองใหม่', 'The AI placed nothing on a printable panel, please retry'))
     let { decos, fillImage } = compiled
-    let warnings = compiled.warnings
+    let warnings = [
+      ...reviewArtwork(plan, panels, options, compiled),
+      ...res.issues.filter(issue => issue.code === 'missing-upload'),
+      ...compiled.warnings,
+    ]
     if (artwork.prepareImages) {
       const prepared = await artwork.prepareImages({ decos, fillImage, fillColor: compiled.fillColor }, { w: artwork.dieline.width, h: artwork.dieline.height })
       ;({ decos, fillImage } = prepared)
@@ -302,18 +360,20 @@ export function CopilotDrawer({
         warnings = [...warnings, { severity: 'warning', code: 'raster-failed', message: t(`แปลงรูป ${prepared.dropped} ชิ้นเป็นภาพสำหรับ cloud ไม่สำเร็จ จึงตัดออก`, `${prepared.dropped} image(s) could not be converted for cloud and were removed`) }]
       }
     }
+    if (!decos.length) throw new Error(t('ไม่เหลือชิ้นงานที่วางได้ คงแบบเดิมไว้', 'No usable layers. Your current design was kept.'))
+    signal.throwIfAborted()
     const usage = res.usage ?? null
     const seconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000))
-    artwork.onApply({ decos, fillColor: compiled.fillColor, fillImage, mode: artMode, explanation: parsed.plan.explanation, warnings, model: res.model, usage, seconds })
+    artwork.onApply({ decos, fillColor: compiled.fillColor, fillImage, mode: append ? 'append' : 'replace', explanation: plan.explanation, warnings, model: res.model, usage, seconds })
     push({
-      id: nextId(), role: 'ai', kind: 'artwork', snapshotId: '', explanation: parsed.plan.explanation, count: decos.length,
+      id: nextId(), role: 'ai', kind: 'artwork', snapshotId: '', brief: prompt, explanation: plan.explanation, count: decos.length,
       warnings, placeholders: placeholderFields(decos), model: res.model, mock: res.mock, usage, seconds,
     })
   }
 
-  const send = async (prompt: string, label = prompt.trim(), withCurrent = hasDesign) => {
+  const send = async (prompt: string, label = prompt.trim(), withCurrent = hasDesign, scope = artMode) => {
     const p = prompt.trim()
-    if (!p || busy) return
+    if (!p || busy || readingImages) return
     acceptJob()
     if (blockedReason) {
       onBlocked?.()
@@ -321,7 +381,10 @@ export function CopilotDrawer({
     }
     const runMode: CopilotMode = mode === 'artwork' && artwork ? 'artwork' : 'spec'
     if (runMode === 'spec' && SPEC_MODE_COMING_SOON) return
-    push({ id: nextId(), role: 'user', text: p, mode: runMode, images: refs, logo: runMode === 'artwork' ? logo?.ref ?? null : null })
+    push({
+      id: nextId(), role: 'user', text: p, mode: runMode, images: refs,
+      logo: runMode === 'artwork' ? logo?.ref ?? null : null, product: runMode === 'artwork' ? product?.ref ?? null : null,
+    })
     setText('')
     const ac = new AbortController()
     abortRef.current = ac
@@ -330,7 +393,7 @@ export function CopilotDrawer({
     setNow(startedAt)
     setLoading(true)
     try {
-      if (runMode === 'artwork') await runArtwork(p, ac.signal, startedAt)
+      if (runMode === 'artwork') await runArtwork(p, ac.signal, startedAt, scope)
       else await runSpec(p, withCurrent, label)
       setRefs([])
     } catch (e) {
@@ -369,6 +432,75 @@ export function CopilotDrawer({
 
   if (!open) return null
 
+  const attachmentsBusy = !!busy || readingImages
+  const attachmentChips = (refs.length > 0 || (artworkOn && (logo || product))) && (
+    <>
+      <div className="cp-attach-row">
+        {refs.map((r, i) => (
+          <span key={i} className="cp-attach">
+            <img src={r.preview} alt={t(`รูปอ้างอิง ${r.name}`, `Reference ${r.name}`)} />
+            <button type="button" disabled={attachmentsBusy} aria-label={t('เอารูปออก', 'Remove image')} onClick={() => setRefs((xs) => xs.filter((_, j) => j !== i))}>×</button>
+          </span>
+        ))}
+        {artworkOn && logo && (
+          <span className="cp-attach logo">
+            <img src={logo.asset.src} alt={logo.ref.name} />
+            <em>{t('โลโก้', 'Logo')}</em>
+            <button type="button" disabled={attachmentsBusy} aria-label={t('เอาโลโก้ออก', 'Remove logo')} onClick={() => setLogo(null)}>×</button>
+          </span>
+        )}
+        {artworkOn && product && (
+          <span className="cp-attach product">
+            <img src={product.asset.src} alt={product.ref.name} />
+            <em>{t('สินค้า', 'Product')}</em>
+            <button type="button" disabled={attachmentsBusy} aria-label={t('เอารูปสินค้าออก', 'Remove product photo')} onClick={() => setProduct(null)}>×</button>
+          </span>
+        )}
+      </div>
+      {artworkOn && (!slots.logo || !slots.product) && <small className="hint" role="status">{limitHint}</small>}
+    </>
+  )
+  const localKeyRow = allowApiKey && keyOpen && (
+    <div className="pb-keyrow">
+      <label htmlFor="copilot-api-key">Anthropic API key</label>
+      <input id="copilot-api-key" type="password" value={apiKey} autoComplete="off" spellCheck={false} disabled={!!busy}
+        placeholder={t('sk-ant-… (ไม่บันทึก)', 'sk-ant-… (not saved)')}
+        onChange={e => setApiKey(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} />
+      <span className="hint">{t('คีย์ใช้เฉพาะแท็บนี้ เมื่อกดส่งจะเรียก API จริงและอาจมีค่าใช้จ่าย', 'Key stays in this tab. Sending a request calls the live API and may incur charges.')}</span>
+    </div>
+  )
+  const panel = variant === 'panel'
+  const toolClass = panel ? 'cpp-icon-btn' : 'cp-tool'
+  const refsLabel = t('แนบรูปอ้างอิง', 'Attach reference images')
+  const logoLabel = logo ? t('เปลี่ยนโลโก้', 'Change logo') : t('แนบโลโก้', 'Attach logo')
+  const productLabel = product ? t('เปลี่ยนรูปสินค้า', 'Change product photo') : t('แนบรูปสินค้า', 'Attach product photo')
+  const attachmentTools = (
+    <>
+      <input ref={refInput} type="file" accept="image/jpeg,image/png,image/webp" multiple={artworkOn} hidden aria-label={refsLabel} onChange={(e) => void pickRefs(e.target.files)} />
+      <button type="button" className={toolClass} disabled={attachmentsBusy || refSlots <= 0}
+        title={t('แนบรูปอ้างอิงสไตล์', 'Attach style references')} aria-label={refsLabel} onClick={() => refInput.current?.click()}>
+        {panel ? <ImageIcon size={20} aria-hidden="true" /> : '📎'}
+      </button>
+      {artworkOn && (
+        <>
+          <input ref={logoInput} type="file" accept={artwork?.prepareImages ? 'image/png,image/jpeg' : 'image/png,image/jpeg,image/svg+xml,.svg'}
+            hidden aria-label={t('แนบโลโก้', 'Attach logo')} onChange={(e) => void pickAsset('logo', e.target.files?.[0])} />
+          <button type="button" className={`${toolClass}${logo ? ' on' : ''}`} disabled={attachmentsBusy || !slots.logo}
+            title={slots.logo ? logoLabel : limitHint} aria-label={logoLabel} aria-pressed={!!logo} onClick={() => logoInput.current?.click()}>
+            {panel ? <Stamp size={20} aria-hidden="true" /> : logo ? logoLabel : t('+ โลโก้', '+ Logo')}
+          </button>
+          <input ref={productInput} type="file" accept="image/png,image/jpeg" hidden aria-label={t('แนบรูปสินค้า', 'Attach product photo')}
+            onChange={(e) => void pickAsset('product', e.target.files?.[0])} />
+          <button type="button" className={`${toolClass} cp-product${product ? ' on' : ''}`} disabled={attachmentsBusy || !slots.product}
+            title={slots.product ? t('วางรูปสินค้าในงานออกแบบ (PNG หรือ JPG)', 'Place a product photo in the design (PNG or JPG)') : limitHint}
+            aria-label={productLabel} aria-pressed={!!product} onClick={() => productInput.current?.click()}>
+            {panel ? <><Camera size={18} aria-hidden="true" />{t('รูปสินค้า', 'Product')}</> : product ? t('เปลี่ยนรูป', 'Change photo') : t('+ รูปสินค้า', '+ Product')}
+          </button>
+        </>
+      )}
+    </>
+  )
+
   // แผง Copilot ในแถบซ้าย (V2): หัว ‹ Copilot เครดิต ⋮ · ระดับงาน · หน้าเริ่ม (โหมด) · ชิปสไตล์ · ขอบเขต · ช่องพิมพ์
   function renderPanel() {
     const empty = messages.length === 0 && !busy
@@ -385,6 +517,12 @@ export function CopilotDrawer({
           <span className="cpp-avatar" aria-hidden="true" />
           <strong className="cpp-title">Copilot</strong>
           <span className="copilot-spacer" />
+          {allowApiKey && !startScreen && (
+            <button type="button" className="cpp-credits cpp-local-key" aria-expanded={keyOpen}
+              title={t('ตั้งค่า Anthropic API key ในเครื่อง', 'Set a local Anthropic API key')} onClick={() => setKeyOpen(v => !v)}>
+              <KeyRound size={14} aria-hidden="true" />{apiKey.trim() ? 'API' : import.meta.env.MODE === 'local-demo' ? t('จำลอง', 'Demo') : t('คีย์', 'Key')}
+            </button>
+          )}
           {showCredits && <span className="cpp-credits" title={t(`เครดิต AI คงเหลือ ${credits}`, `${credits} AI credits left`)}>{credits}<span className="v2-credit-coin cpp-coin"><img src={imgCreditCoin} alt="" /></span></span>}
           {/* เมนู ⋮ มีแค่ประวัติ AI (ดีไซน์ผู้ใช้ 4 ธ.ค. 2026) — เวที 3D ยังเปิดจากการ์ดผลลัพธ์ */}
           {historySource && <div className="cpp-menu-wrap">
@@ -441,23 +579,7 @@ export function CopilotDrawer({
           </div>
         )}
         <form className="cpp-composer" hidden={showHistory || startScreen} onSubmit={(e) => { e.preventDefault(); void send(text) }}>
-          {(refs.length > 0 || (artworkOn && logo)) && (
-            <div className="cp-attach-row">
-              {refs.map((r, i) => (
-                <span key={i} className="cp-attach">
-                  <img src={r.preview} alt={r.name} />
-                  <button type="button" aria-label={t('เอารูปออก', 'Remove image')} onClick={() => setRefs((xs) => xs.filter((_, j) => j !== i))}>×</button>
-                </span>
-              ))}
-              {artworkOn && logo && (
-                <span className="cp-attach logo">
-                  <img src={logo.asset.src} alt={logo.ref.name} />
-                  <em>{t('โลโก้', 'Logo')}</em>
-                  <button type="button" aria-label={t('เอาโลโก้ออก', 'Remove logo')} onClick={() => setLogo(null)}>×</button>
-                </span>
-              )}
-            </div>
-          )}
+          {attachmentChips}
           {/* ชิปสไตล์โผล่เมื่อเริ่มพิมพ์คำสั่ง (เลื่อนขึ้นจากด้านล่าง+จาง) — ช่องว่างไม่มีชิป (ผู้ใช้ขอ 11 ธ.ค. 2026) */}
           {artworkOn && text.trim() !== '' && (
             <div className="cpp-chips">
@@ -515,24 +637,12 @@ export function CopilotDrawer({
                 if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text) }
               }} />
             <div className="cpp-box-tools">
-              <input ref={refInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden aria-label={t('แนบรูปอ้างอิง', 'Attach reference images')} onChange={(e) => void pickRefs(e.target.files)} />
-              <input ref={logoInput} type="file" accept={artwork?.prepareImages ? 'image/png,image/jpeg' : 'image/png,image/jpeg,image/svg+xml,.svg'} hidden aria-label={t('แนบโลโก้', 'Attach logo')} onChange={(e) => void pickLogo(e.target.files?.[0])} />
-              <button type="button" className="cpp-icon-btn" disabled={!!busy || refs.length >= MAX_REFS} title={t('แนบรูปอ้างอิง', 'Attach reference images')} aria-label={t('แนบรูปอ้างอิง', 'Attach reference images')} onClick={() => refInput.current?.click()}><ImageIcon size={20} aria-hidden="true" /></button>
-              {/* แนบโลโก้ข้างปุ่มแนบรูป (ย้ายจากเมนู ⋮ — ผู้ใช้ขอ 4 ธ.ค. 2026); แนบแล้วเอาออกได้ที่ × บนชิปโลโก้ */}
-              {artworkOn && <button type="button" className={`cpp-icon-btn${logo ? ' on' : ''}`} disabled={!!busy} aria-pressed={!!logo}
-                title={logo ? t('เปลี่ยนโลโก้', 'Change logo') : t('แนบโลโก้', 'Attach logo')} aria-label={logo ? t('เปลี่ยนโลโก้', 'Change logo') : t('แนบโลโก้', 'Attach logo')}
-                onClick={() => logoInput.current?.click()}><Stamp size={20} aria-hidden="true" /></button>}
+              {attachmentTools}
               <span className="copilot-spacer" />
               <button type="submit" className="cpp-send" disabled={!canSend} aria-disabled={!canSend} aria-label={busy ? t('กำลังทำ…', 'Working…') : t('ส่งให้ Copilot ออกแบบ', 'Send to Copilot')}><ArrowUp size={20} aria-hidden="true" /></button>
             </div>
           </div>
-          {allowApiKey && keyOpen && (
-            <div className="pb-keyrow">
-              <label htmlFor="copilot-api-key">Anthropic API key</label>
-              <input id="copilot-api-key" type="password" value={apiKey} autoComplete="off" spellCheck={false} placeholder={t('sk-ant-… (ไม่บันทึก)', 'sk-ant-… (not saved)')} onChange={(e) => setApiKey(e.target.value)} />
-              <span className="hint">{t('ใช้เฉพาะแท็บนี้ ส่งตรงไป backend ของแอป (ไม่ใส่ = ใช้คีย์/CLI ของเครื่อง)', 'Used only in this tab and sent straight to the app backend (empty = this machine’s key/CLI)')}</span>
-            </div>
-          )}
+          {localKeyRow}
         </form>
       </section>
     )
@@ -543,9 +653,8 @@ export function CopilotDrawer({
   const pct = Math.min(96, Math.round((elapsed / ART_EXPECTED_S) * 100))
   const mm = String(Math.floor(elapsed / 60))
   const ss = String(elapsed % 60).padStart(2, '0')
-  const artworkOn = mode === 'artwork' && !!artwork
   const modeReady = mode === 'artwork' ? !!artwork : !SPEC_MODE_COMING_SOON
-  const canSend = !busy && !!text.trim() && !blockedReason && modeReady
+  const canSend = !busy && !readingImages && !!text.trim() && !blockedReason && modeReady
   const messageNodes = messages.map((m) => {
           if (m.role === 'user') {
             return (
@@ -554,10 +663,11 @@ export function CopilotDrawer({
                   <span className="cp-tag">{m.mode === 'artwork' ? t('หน้าตา', 'Artwork') : t('โครงกล่อง', 'Box')}</span>
                   {m.text}
                 </div>
-                {(m.images.length > 0 || m.logo) && (
+                {(m.images.length > 0 || m.logo || m.product) && (
                   <div className="cp-thumbs">
                     {m.images.map((im, i) => <img key={i} src={im.preview} alt={t(`รูปอ้างอิง ${im.name}`, `Reference ${im.name}`)} />)}
                     {m.logo && <img className="logo" src={m.logo.preview} alt={t(`โลโก้ ${m.logo.name}`, `Logo ${m.logo.name}`)} />}
+                    {m.product && <img className="product" src={m.product.preview} alt={t(`รูปสินค้า ${m.product.name}`, `Product photo ${m.product.name}`)} />}
                   </div>
                 )}
               </div>
@@ -654,15 +764,14 @@ export function CopilotDrawer({
                 )}
                 {m.warnings.length > 0 && (
                   <details className="cp-details">
-                    <summary>{t(`ระบบปรับให้อัตโนมัติ (${m.warnings.length})`, `Auto-adjusted (${m.warnings.length})`)}</summary>
+                    <summary>{t(`ผลตรวจและจุดที่ปรับ (${m.warnings.length})`, `Review and adjustments (${m.warnings.length})`)}</summary>
                     <ul>{m.warnings.map((w, i) => <li key={i}>{w.message}</li>)}</ul>
                   </details>
                 )}
                 <div className="cp-quick">
                   <button type="button" className="accent" disabled={!!busy} onClick={onOpenStage}>{t('ดูบนเวที 3D', 'View on the 3D stage')}</button>
                   <button type="button" disabled={!!busy} onClick={() => {
-                    const last = [...messages].reverse().find((x) => x.role === 'user' && x.mode === 'artwork')
-                    if (last && last.role === 'user') { setMode('artwork'); setArtMode('replace'); void send(last.text) }
+                    setMode('artwork'); setArtMode('replace'); void send(m.brief, m.brief, hasDesign, 'replace')
                   }}>{t('ลองอีกแบบ', 'Try another')}</button>
                 </div>
               </div>
@@ -782,23 +891,7 @@ export function CopilotDrawer({
           void send(text)
         }}
       >
-        {(refs.length > 0 || (artworkOn && logo)) && (
-          <div className="cp-attach-row">
-            {refs.map((r, i) => (
-              <span key={i} className="cp-attach">
-                <img src={r.preview} alt={r.name} />
-                <button type="button" aria-label={t('เอารูปออก', 'Remove image')} onClick={() => setRefs((xs) => xs.filter((_, j) => j !== i))}>×</button>
-              </span>
-            ))}
-            {artworkOn && logo && (
-              <span className="cp-attach logo">
-                <img src={logo.asset.src} alt={logo.ref.name} />
-                <em>{t('โลโก้', 'Logo')}</em>
-                <button type="button" aria-label={t('เอาโลโก้ออก', 'Remove logo')} onClick={() => setLogo(null)}>×</button>
-              </span>
-            )}
-          </div>
-        )}
+        {attachmentChips}
         {artworkOn && modelChoice && (
           <div className="cp-models" role="radiogroup" aria-label={t('รุ่น AI (ทดสอบช่วงพัฒนา)', 'AI model (dev testing)')}>
             <span className="cp-models-k">{t('รุ่น AI', 'Model')}</span>
@@ -857,14 +950,7 @@ export function CopilotDrawer({
           }}
         />
         <div className="cp-tools">
-          <input ref={refInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden aria-label={t('แนบรูปอ้างอิง', 'Attach reference images')} onChange={(e) => void pickRefs(e.target.files)} />
-          <button type="button" className="cp-tool" disabled={!!busy || refs.length >= (artworkOn ? MAX_REFS : 1)} title={t('แนบรูปอ้างอิง', 'Attach reference images')} aria-label={t('แนบรูปอ้างอิง', 'Attach reference images')} onClick={() => refInput.current?.click()}>📎</button>
-          {artworkOn && (
-            <>
-              <input ref={logoInput} type="file" accept={artwork?.prepareImages ? 'image/png,image/jpeg' : 'image/png,image/jpeg,image/svg+xml,.svg'} hidden aria-label={t('แนบโลโก้', 'Attach logo')} onChange={(e) => void pickLogo(e.target.files?.[0])} />
-              <button type="button" className="cp-tool" disabled={!!busy} onClick={() => logoInput.current?.click()}>{logo ? t('เปลี่ยนโลโก้', 'Change logo') : t('+ โลโก้', '+ Logo')}</button>
-            </>
-          )}
+          {attachmentTools}
           <span className="cp-modepill">{artworkOn ? t('หน้าตาบนแบบนี้', 'Artwork') : t('โครงกล่อง', 'Box')}</span>
           <span className="copilot-spacer" />
           {allowApiKey && (
@@ -874,13 +960,7 @@ export function CopilotDrawer({
             {busy ? t('กำลังทำ…', 'Working…') : artworkOn ? t('ออกแบบ', 'Design') : t('สร้างกล่อง', 'Generate')}
           </button>
         </div>
-        {allowApiKey && keyOpen && (
-          <div className="pb-keyrow">
-            <label htmlFor="copilot-api-key">Anthropic API key</label>
-            <input id="copilot-api-key" type="password" value={apiKey} autoComplete="off" spellCheck={false} placeholder={t('sk-ant-… (ไม่บันทึก)', 'sk-ant-… (not saved)')} onChange={(e) => setApiKey(e.target.value)} />
-            <span className="hint">{t('ใช้เฉพาะแท็บนี้ ส่งตรงไป backend ของแอป (ไม่ใส่ = ใช้คีย์/CLI ของเครื่อง)', 'Used only in this tab and sent straight to the app backend (empty = this machine’s key/CLI)')}</span>
-          </div>
-        )}
+        {localKeyRow}
       </form>
     </section>
   )

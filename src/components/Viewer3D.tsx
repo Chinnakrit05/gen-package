@@ -167,15 +167,18 @@ function isCardDieline(dieline: Dieline): boolean {
 
 // เลื่อนกล้องให้เห็นแผ่นคลี่เต็มใบเมื่อขนาดแผ่นเปลี่ยนอย่างมีนัย
 // (ไม่ refit ทุกติ๊กของ slider เพื่อไม่แย่งมุมกล้องที่ผู้ใช้หมุนไว้)
-function FitCamera({ dieline }: { dieline: Dieline }) {
+function FitCamera({ dieline, previewDepth }: { dieline: Dieline; previewDepth?: number }) {
   const camera = useThree((s) => s.camera)
   const controls = useThree((s) => s.controls) as { target?: THREE.Vector3; update?: () => void } | null
   const size = useThree((s) => s.size)
   const lastDiag = useRef(0)
+  const lastPreview = useRef(false)
 
   useLayoutEffect(() => {
     const diag = Math.hypot(dieline.width, dieline.height)
-    if (lastDiag.current && Math.abs(diag - lastDiag.current) / lastDiag.current < 0.18) return
+    const preview = previewDepth !== undefined
+    if (lastPreview.current === preview && lastDiag.current && Math.abs(diag - lastDiag.current) / lastDiag.current < 0.18) return
+    lastPreview.current = preview
     lastDiag.current = diag
 
     // ฉากถูกจัดกึ่งกลางที่แผงหน้า (root ของ fold tree) ไม่ใช่กึ่งกลางแผ่น
@@ -199,12 +202,19 @@ function FitCamera({ dieline }: { dieline: Dieline }) {
     const margin = dieline.panels.length === 1 ? 1.75 : 1.25
     const distV = (exY * margin) / tanV
     const distH = (exX * margin) / (tanV * aspect)
-    const dist = Math.max(distV, distH, 320)
-    camera.position.set(0.5, 0.42, 1).normalize().multiplyScalar(dist)
+    if (previewDepth !== undefined) {
+      // The root panel prints toward -Z. Fit the folded carton on the Copilot
+      // stage, leaving the normal whole-sheet framing for the fold animation.
+      const radius = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), previewDepth) / 2
+      const dist = radius * 1.32 / Math.sin(Math.atan(tanV * Math.min(1, aspect)))
+      camera.position.set(-0.46, 0.26, front.id === 'front' ? -1 : 1).normalize().multiplyScalar(dist)
+    } else {
+      camera.position.set(0.5, 0.42, 1).normalize().multiplyScalar(Math.max(distV, distH, 320))
+    }
     camera.lookAt(0, 0, 0)
     controls?.target?.set(0, 0, 0)
     controls?.update?.()
-  }, [dieline, camera, controls, size])
+  }, [dieline, camera, controls, size, previewDepth])
 
   return null
 }
@@ -290,6 +300,7 @@ interface ModelProps {
   dieline: Dieline
   mat: Material
   fold: number
+  artworkPreview?: boolean
   depth: number
   tilt: number
   // หมุนแผ่นในระนาบก่อนเอียง (rad) — template ที่หมุนผัง dieline เพื่อความเข้าใจ (เช่น FEFCO 0427) หมุนกลับใน 3D
@@ -529,7 +540,7 @@ export function Viewer3D(props: ModelProps) {
       <SceneLighting mode={props.lightMode ?? 'soft'} />
       {card ? <CardModel {...props} /> : <FoldedModel {...props} />}
       <OrbitControls makeDefault enableDamping />
-      <FitCamera dieline={props.dieline} />
+      <FitCamera dieline={props.dieline} previewDepth={props.artworkPreview && props.fold === 1 ? props.depth : undefined} />
       {props.extra}
     </Canvas>
   )

@@ -8,11 +8,13 @@
 //   ซึ่งผ่านตัวกรอง sanitizeSvg (allowlist แท็ก/แอตทริบิวต์ ไม่มี script/ลิงก์ภายนอก) ก่อนกลายเป็น data URL
 // โมดูลนี้ pure (ไม่แตะ DOM) ใช้ได้ทั้ง server (ตรวจ/ประมาณความกว้าง) และ client (วัดด้วย canvas จริง)
 import type { Dieline } from './types'
-import type { Deco, FillImage, GradientDef, NutriRow, PathAnchor, ShapeKind, TextEl } from './artwork'
-import { FONTS } from './artwork'
+import type { Deco, FillImage, GradientDef, ImageEl, NutriRow, PathAnchor, ShapeEl, ShapeKind, TextEl } from './artwork'
+import { FONTS, FRAMES, hasCorners, isFrameId, parseStrokeDash, SHAPE_RADIUS_MAX, shapeRadiusMax } from './artwork'
 import { captureArtworkPanelAnchor, type ArtworkAnchorPanel } from './artworkResize'
 import { FINISHES, type FinishKind } from './finish'
+import { IMAGE_ADJUST_KEYS, IMAGE_TONE_CHOICES, parseImageAdjust, parseImageBorder, parseImageTone } from './imageStyle'
 import { presetById, presetDataUrl, PRESETS } from './presets'
+import { outlineExtent, parseShapeFx, parseShapeOutline, parseShapePattern, SHAPE_FX_KINDS, SHAPE_PATTERN_KINDS } from './shapeFx'
 import { LETTER_SPACING_RANGE, TEXT_FX_KINDS, type TextFx, type TextFxKind } from './textFx'
 
 export const ART_SAFE_MM = 3 // ระยะเว้นจากขอบแผง (เส้นพับ/เส้นตัด)
@@ -118,7 +120,9 @@ export interface ArtText extends ArtBase {
   fx?: TextFx
   curve?: number
 }
-export interface ArtShape extends ArtBase {
+type VectorStyle = Pick<ShapeEl, 'dash' | 'pattern' | 'fx' | 'outline'>
+type ImageStyle = Pick<ImageEl, 'frame' | 'radius' | 'circle' | 'tone' | 'adjust' | 'border' | 'fx' | 'outline'>
+export interface ArtShape extends ArtBase, VectorStyle {
   type: 'shape'
   shape: ShapeKind
   w: number
@@ -128,18 +132,16 @@ export interface ArtShape extends ArtBase {
   strokeW: number
   grad?: GradientDef
   sides?: number
-  dash?: boolean
+  radius?: number
 }
-export interface ArtImage extends ArtBase {
+export interface ArtImage extends ArtBase, ImageStyle {
   type: 'image'
   src: string // preset:<id>:<#สี> | asset:<id> | svg:<markup>
   w: number
   h?: number
   fit?: 'cover' | 'contain' | 'stretch'
-  radius?: number
-  circle?: boolean
 }
-export interface ArtPath extends ArtBase {
+export interface ArtPath extends ArtBase, VectorStyle {
   type: 'path'
   anchors: PathAnchor[]
   closed: boolean
@@ -149,7 +151,6 @@ export interface ArtPath extends ArtBase {
   stroke: string
   strokeW: number
   grad?: GradientDef
-  dash?: boolean
 }
 export interface ArtNutrition extends ArtBase {
   type: 'nutrition'
@@ -232,27 +233,47 @@ const textSchema = obj({
   fx: nullable(fxSchema),
   curve: nullable(num('ดัดโค้ง องศา (+ โก่งขึ้น) — ห้ามใช้กับภาษาไทย')),
 })
+const dashSchema = { anyOf: [bool(), en(['short', 'dot']), { type: 'null' }] }
+const effectProps = {
+  outline: nullable(obj({ width: num('มม.'), color: str(), width2: nullable(num()), color2: nullable(str()) })),
+  fx: nullable(obj({
+    kind: en(SHAPE_FX_KINDS), color: nullable(str()), dist: nullable(num('มม.')), angle: nullable(num()),
+    blur: nullable(num('มม.')), alpha: nullable(num('0-100')),
+  })),
+}
+const vectorProps = {
+  ...effectProps,
+  dash: dashSchema,
+  pattern: nullable(obj({ kind: en(SHAPE_PATTERN_KINDS), color: str(), size: num('มม.'), angle: num() }, 'รูปทรงปิดเท่านั้น')),
+}
 const shapeSchema = obj({
   type: en(['shape']),
   ...baseProps,
+  ...vectorProps,
   shape: en(SHAPE_KINDS),
   w: num('มม.'), h: num('มม. (line = ความหนาเส้น)'),
   fill: str('#rrggbb หรือ none'), stroke: str('#rrggbb หรือ none'), strokeW: num('มม.'),
-  grad: nullable(gradSchema), sides: nullable(num('polygon/star: จำนวนด้าน/แฉก 3-12')), dash: nullable(bool()),
+  grad: nullable(gradSchema), sides: nullable(num('polygon/star: จำนวนด้าน/แฉก 3-12')), radius: nullable(num('มุมมน มม.')),
 })
 const imageSchema = obj({
   type: en(['image']),
   ...baseProps,
+  ...effectProps,
   src: str('motif:<id>:<#พื้น>:<#สีภาพ>:<#สีเส้น> ภาพละเอียดที่ระบบวาดจากพาเลต · preset:<id>:<#rrggbb> ลายจากไลบรารี · asset:<id> รูปแนบ · svg:<markup> ภาพเวกเตอร์สั้น (มี viewBox)'),
   w: num('ความกว้าง มม.'), h: nullable(num('ความสูง มม. (ไม่ใส่ = ตามสัดส่วนรูป)')),
   fit: nullable(en(['cover', 'contain', 'stretch'])), radius: nullable(num('มุมโค้ง มม.')), circle: nullable(bool()),
+  frame: nullable(en(FRAMES.map((f) => f.id))),
+  tone: nullable(obj({ kind: en(IMAGE_TONE_CHOICES), color: nullable(str('duo สีมืด')), color2: nullable(str('duo สีสว่าง')) })),
+  adjust: nullable(obj(Object.fromEntries(IMAGE_ADJUST_KEYS.map((k) => [k, nullable(num())])), '−100..100')),
+  border: nullable(obj({ color: str(), w: num('มม.'), dash: dashSchema })),
 })
 const anchorSchema = obj({ nx: num('0-1'), ny: num('0-1'), ox: nullable(num()), oy: nullable(num()), ix: nullable(num()), iy: nullable(num()) })
 const pathSchema = obj({
   type: en(['path']),
   ...baseProps,
+  ...vectorProps,
   anchors: arr(anchorSchema, 'จุดยอด normalized 0..1 ในกรอบ w×h, ox/oy แขนเบซิเยร์ออก ix/iy แขนเข้า'),
-  closed: bool(), w: num(), h: num(), fill: str(), stroke: str(), strokeW: num(), grad: nullable(gradSchema), dash: nullable(bool()),
+  closed: bool(), w: num(), h: num(), fill: str(), stroke: str(), strokeW: num(), grad: nullable(gradSchema),
 })
 const rowSchema = obj({ label: str(), value: str(), rdi: nullable(str('% Thai RDI ตัวเลขล้วน')), indent: nullable(bool()), bold: nullable(bool()) })
 const nutritionSchema = obj({
@@ -298,6 +319,45 @@ function parseFx(v: unknown): TextFx | undefined {
     if (n !== undefined) fx[k] = n
   }
   return fx
+}
+
+// พารามิเตอร์สไตล์ของ editor อ่านค่าตัวเลขด้วย Number() เพื่อรองรับไฟล์เก่า
+// แต่ null จากแผน AI หมายถึงใช้ค่าเริ่มต้น (เช่น alpha:null ไม่ใช่เงาโปร่งใส)
+function styleFields(v: unknown) {
+  if (!isObj(v)) return undefined
+  return Object.fromEntries(Object.entries(v).filter(([k, value]) =>
+    k === 'kind' || k === 'color' || k === 'color2' ? typeof value === 'string' :
+    k === 'dash' ? !!parseStrokeDash(value) : finite(value) !== undefined,
+  ))
+}
+
+function parseEffects(v: Record<string, unknown>, base: ArtBase) {
+  // งานฟอยล์/ปั๊มใช้ alpha จริงของชิ้นสร้างเพลต ไม่พ่วงขอบสติกเกอร์หรือเงา
+  if (base.finish) return {}
+  const fx = parseShapeFx(styleFields(v.fx))
+  const outline = parseShapeOutline(styleFields(v.outline))
+  return { ...(fx ? { fx } : {}), ...(outline ? { outline } : {}) }
+}
+
+function parseVectorStyle(v: Record<string, unknown>, base: ArtBase, closed: boolean): VectorStyle {
+  const dash = parseStrokeDash(v.dash)
+  const pattern = closed ? parseShapePattern(styleFields(v.pattern)) : undefined
+  return { ...parseEffects(v, base), ...(dash ? { dash } : {}), ...(pattern ? { pattern } : {}) }
+}
+
+function parseImageStyle(v: Record<string, unknown>, base: ArtBase): ImageStyle {
+  const style: ImageStyle = parseEffects(v, base)
+  const radius = finite(v.radius)
+  if (isFrameId(v.frame) && v.frame !== 'none') style.frame = v.frame
+  else if (v.circle === true) style.circle = true
+  else if (radius && radius > 0) style.radius = Math.min(radius, SHAPE_RADIUS_MAX)
+  const tone = parseImageTone(v.tone)
+  if (tone && tone.kind !== 'solid') style.tone = tone
+  const adjust = parseImageAdjust(styleFields(v.adjust))
+  if (adjust) style.adjust = adjust
+  const border = parseImageBorder(styleFields(v.border))
+  if (border) style.border = border
+  return style
 }
 
 function parseRows(v: unknown): NutriRow[] {
@@ -375,12 +435,13 @@ function parseElement(v: unknown, i: number, issues: ArtIssue[], svgBudget: { le
       issues.push({ severity: 'error', code: 'shape-invalid', index: i, message: `ชิ้นที่ ${i + 1} (shape): shape ต้องเป็น ${SHAPE_KINDS.join('/')} และ w,h > 0` })
       return null
     }
-    const e: ArtShape = { ...base, type: 'shape', shape: v.shape as ShapeKind, w, h, fill: paint(v.fill) ?? '#2f8a99', stroke: paint(v.stroke) ?? 'none', strokeW: clamp(finite(v.strokeW) ?? 0, 0, 20) }
+    const e: ArtShape = { ...base, ...parseVectorStyle(v, base, v.shape !== 'line'), type: 'shape', shape: v.shape as ShapeKind, w, h, fill: paint(v.fill) ?? '#2f8a99', stroke: paint(v.stroke) ?? 'none', strokeW: clamp(finite(v.strokeW) ?? 0, 0, 20) }
     const grad = parseGrad(v.grad)
     if (grad && e.shape !== 'line') e.grad = grad
     const sides = finite(v.sides)
     if (sides && (e.shape === 'polygon' || e.shape === 'star')) e.sides = clamp(Math.round(sides), 3, 12)
-    if (v.dash === true) e.dash = true
+    const radius = finite(v.radius)
+    if (radius && radius > 0 && hasCorners(e.shape)) e.radius = Math.min(radius, SHAPE_RADIUS_MAX, shapeRadiusMax(w, h))
     return e
   }
   if (t === 'image') {
@@ -419,13 +480,18 @@ function parseElement(v: unknown, i: number, issues: ArtIssue[], svgBudget: { le
       }
       cleanSrc = `asset:${id}`
     }
-    const e: ArtImage = { ...base, type: 'image', src: cleanSrc, w }
+    // ใช้โลโก้ต้นฉบับที่ลูกค้าแนบเท่านั้น รักษาสีและสัดส่วน ไม่ครอปหรือสร้างเพลตทับ
+    if (cleanSrc === 'asset:logo') {
+      delete base.finish
+      delete base.opacity
+      return { ...base, type: 'image', src: cleanSrc, w, fit: 'contain' }
+    }
+    const product = cleanSrc === 'asset:product'
+    const e: ArtImage = { ...base, ...parseImageStyle(v, base), type: 'image', src: cleanSrc, w }
     const h = finite(v.h)
     if (h && h > 0) e.h = h
-    if (v.fit === 'contain' || v.fit === 'stretch') e.fit = v.fit
-    const radius = finite(v.radius)
-    if (radius && radius > 0) e.radius = radius
-    if (v.circle === true) e.circle = true
+    if (product && v.fit !== 'cover') e.fit = 'contain'
+    else if (v.fit === 'contain' || v.fit === 'stretch' || v.fit === 'cover') e.fit = v.fit
     return e
   }
   if (t === 'path') {
@@ -444,10 +510,9 @@ function parseElement(v: unknown, i: number, issues: ArtIssue[], svgBudget: { le
       issues.push({ severity: 'error', code: 'path-invalid', index: i, message: `ชิ้นที่ ${i + 1} (path): ต้องมี anchors ≥ 2 จุด และ w,h > 0` })
       return null
     }
-    const e: ArtPath = { ...base, type: 'path', anchors, closed: v.closed === true, w, h, fill: paint(v.fill) ?? 'none', stroke: paint(v.stroke) ?? '#222222', strokeW: clamp(finite(v.strokeW) ?? 0.5, 0, 20) }
+    const e: ArtPath = { ...base, ...parseVectorStyle(v, base, v.closed === true), type: 'path', anchors, closed: v.closed === true, w, h, fill: paint(v.fill) ?? 'none', stroke: paint(v.stroke) ?? '#222222', strokeW: clamp(finite(v.strokeW) ?? 0.5, 0, 20) }
     const grad = parseGrad(v.grad)
     if (grad) e.grad = grad
-    if (v.dash === true) e.dash = true
     return e
   }
   if (t === 'nutrition') {
@@ -711,7 +776,13 @@ export function compileArtworkPlan(plan: ArtworkPlan, panels: PanelBox[], opts: 
     }
     const addDeco = (deco: Deco) => decos.push(opts.anchorPanels ? captureArtworkPanelAnchor(deco, panel, opts.anchorRegions) : deco)
     // ระยะเว้นขอบ: แผงเล็ก (ลิ้น) เว้นน้อยลง; แถบสี/เส้น (shape, path) ชนขอบแผงได้ (ลายพื้นถึงรอยพับเป็นเรื่องปกติ)
-    const safe = e.type === 'shape' || e.type === 'path' ? 0 : Math.min(opts.safe ?? ART_SAFE_MM, Math.max(0.5, Math.min(panel.w, panel.h) / 6))
+    const shortSide = Math.min(panel.w, panel.h)
+    const margin = e.type === 'shape' || e.type === 'path' ? 0 : Math.min(opts.safe ?? ART_SAFE_MM, Math.max(0.5, shortSide / 6), shortSide / 3)
+    // เส้นกรอบคร่อมขอบรูป ส่วนขอบสติกเกอร์ยื่นออกไปเต็มความหนา ถ้าแผงเล็กจนไม่เหลือที่วางรูปให้คงรูปไว้
+    const edge = e.type === 'image' ? outlineExtent(e) + (e.border?.w ?? 0) / 2 : 0
+    const omitEdges = margin + edge >= shortSide / 2
+    if (omitEdges) warnings.push({ severity: 'warning', code: 'image-edges', index: i, message: `ชิ้นที่ ${i + 1}: ขอบรูปหนาเกินพื้นที่แผง "${panel.id}" — วางรูปโดยไม่ใส่ขอบ` })
+    const safe = omitEdges ? margin : margin + edge
     const box = { x0: panel.x0 + safe, y0: panel.y0 + safe, x1: panel.x1 - safe, y1: panel.y1 - safe }
     const boxW = box.x1 - box.x0, boxH = box.y1 - box.y0
 
@@ -719,11 +790,14 @@ export function compileArtworkPlan(plan: ArtworkPlan, panels: PanelBox[], opts: 
     while (used.has(id)) id += '_'
     used.add(id)
     const base = { id, rot: e.rot ?? 0, ...(e.name ? { name: e.name } : {}), ...(e.opacity !== undefined ? { opacity: e.opacity } : {}), ...(e.finish ? { finish: e.finish } : {}) }
-    const fit = (w: number, h: number, left: number, top: number, shrink: (k: number) => void) => {
+    const fit = (w: number, h: number, left: number, top: number) => {
       // ย่อเมื่อใหญ่เกินกรอบ แล้วดันเข้ากรอบ
       const k = Math.min(1, boxW / w, boxH / h)
       if (k < 1) {
-        shrink(k)
+        if (e.type === 'image') {
+          left += w * (1 - k) / 2
+          top += h * (1 - k) / 2
+        }
         w *= k
         h *= k
         // ย่อไม่ถึง 1% (ปัดแล้วเป็น 100%) ไม่ต้องเตือน — เดิมขึ้น "ย่อเหลือ 100%" ชวนงง
@@ -774,7 +848,7 @@ export function compileArtworkPlan(plan: ArtworkPlan, panels: PanelBox[], opts: 
       }
       let left = panel.x0 + e.x - (anchor === 'center' ? dim.w / 2 : anchor === 'right' ? dim.w : 0)
       if (frontFit && zone) left = clamp(left, panel.x0 + zone.x0, Math.max(panel.x0 + zone.x0, panel.x0 + zone.x1 - dim.w))
-      const pos = fit(dim.w, dim.h, left, panel.y0 + e.y, () => {})
+      const pos = fit(dim.w, dim.h, left, panel.y0 + e.y)
       const text: TextEl = {
         ...base, type: 'text', text: fitted.text, size, color: e.color, w: dim.w, x: pos.x, y: pos.y,
         ...(e.font ? { font: e.font } : {}),
@@ -790,19 +864,30 @@ export function compileArtworkPlan(plan: ArtworkPlan, panels: PanelBox[], opts: 
       addDeco(text)
       return
     }
-    if (e.type === 'shape') {
-      const pos = fit(e.w, e.h, panel.x0 + e.x, panel.y0 + e.y, () => {})
-      addDeco({ ...base, type: 'shape', shape: e.shape, x: pos.x, y: pos.y, w: pos.w, h: pos.h, fill: e.fill, stroke: e.stroke, strokeW: e.strokeW, ...(e.grad ? { grad: e.grad } : {}), ...(e.sides ? { sides: e.sides } : {}), ...(e.dash ? { dash: true } : {}) })
-      return
-    }
-    if (e.type === 'path') {
-      const pos = fit(e.w, e.h, panel.x0 + e.x, panel.y0 + e.y, () => {})
-      addDeco({ ...base, type: 'path', anchors: e.anchors, closed: e.closed, x: pos.x, y: pos.y, w: pos.w, h: pos.h, fill: e.fill, stroke: e.stroke, strokeW: e.strokeW, ...(e.grad ? { grad: e.grad } : {}), ...(e.dash ? { dash: true } : {}) })
+    if (e.type === 'shape' || e.type === 'path') {
+      const pos = fit(e.w, e.h, panel.x0 + e.x, panel.y0 + e.y)
+      const vector = {
+        ...base, ...pos, fill: e.fill, stroke: e.stroke, strokeW: e.strokeW,
+        ...(e.grad ? { grad: e.grad } : {}),
+        ...(e.dash ? { dash: e.dash } : {}),
+        ...(e.pattern ? { pattern: e.pattern } : {}),
+        ...(e.fx ? { fx: e.fx } : {}),
+        ...(e.outline ? { outline: e.outline } : {}),
+      }
+      if (e.type === 'shape') {
+        addDeco({
+          ...vector, type: 'shape', shape: e.shape,
+          ...(e.sides ? { sides: e.sides } : {}),
+          ...(e.radius ? { radius: Math.min(e.radius, shapeRadiusMax(pos.w, pos.h)) } : {}),
+        })
+      } else {
+        addDeco({ ...vector, type: 'path', anchors: e.anchors, closed: e.closed })
+      }
       return
     }
     if (e.type === 'nutrition') {
       const h = e.w * 1.2 * (e.scale ?? 1)
-      const pos = fit(e.w, h, panel.x0 + e.x, panel.y0 + e.y, () => {})
+      const pos = fit(e.w, h, panel.x0 + e.x, panel.y0 + e.y)
       addDeco({ ...base, type: 'nutrition', x: pos.x, y: pos.y, w: pos.w, serving: e.serving, servings: e.servings, energy: e.energy, ...(e.energyFat ? { energyFat: e.energyFat } : {}), rows: e.rows, vitamins: e.vitamins, footnote: e.footnote, ...(e.ink ? { ink: e.ink } : {}), ...(e.paper === false ? { paper: false } : {}), ...(e.scale ? { scale: e.scale } : {}) })
       return
     }
@@ -812,7 +897,7 @@ export function compileArtworkPlan(plan: ArtworkPlan, panels: PanelBox[], opts: 
       warnings.push({ severity: 'warning', code: 'image-unresolved', index: i, message: `ชิ้นที่ ${i + 1}: หารูป "${e.src.slice(0, 40)}" ไม่พบ — ตัดทิ้ง` })
       return
     }
-    const keepLogoAspect = opts.anchorPanels && e.src === 'asset:logo'
+    const keepLogoAspect = e.src === 'asset:logo'
     let w = e.w
     let h = keepLogoAspect ? e.w / resolved.aspect : e.h ?? e.w / resolved.aspect
     let left = panel.x0 + e.x
@@ -828,14 +913,26 @@ export function compileArtworkPlan(plan: ArtworkPlan, panels: PanelBox[], opts: 
     if (centerOnFront && keepLogoAspect) {
       left = clamp(left, panel.x0 + zone.x0, panel.x0 + zone.x1 - w)
     }
-    const pos = fit(w, h, left, panel.y0 + e.y, () => {})
-    addDeco({
-      ...base, type: 'image', src: resolved.src, aspect: resolved.aspect, x: pos.x, y: pos.y, w: pos.w, h: pos.h,
-      ...(keepLogoAspect ? { fit: 'contain' as const } : e.fit ? { fit: e.fit } : {}),
-      ...(e.radius ? { radius: e.radius } : {}),
-      ...(e.circle ? { circle: true } : {}),
-      ...(resolved.preset ? { preset: resolved.preset, presetColor: resolved.presetColor } : {}),
-    })
+    const pos = fit(w, h, left, panel.y0 + e.y)
+    const image: ImageEl = { ...base, ...pos, type: 'image', src: resolved.src, aspect: resolved.aspect }
+    if (keepLogoAspect) {
+      image.fit = 'contain'
+    } else {
+      if (e.fit) image.fit = e.fit
+      if (e.radius) image.radius = e.radius
+      if (e.circle) image.circle = true
+      if (e.frame) image.frame = e.frame
+      if (e.tone) image.tone = e.tone
+      if (e.adjust) image.adjust = e.adjust
+      if (!omitEdges && e.border) image.border = e.border
+      if (!omitEdges && e.outline) image.outline = e.outline
+      if (e.fx) image.fx = e.fx
+      if (resolved.preset) {
+        image.preset = resolved.preset
+        image.presetColor = resolved.presetColor
+      }
+    }
+    addDeco(image)
   })
 
   let fillImage: FillImage | null = null
