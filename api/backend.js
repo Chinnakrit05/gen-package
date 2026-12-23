@@ -62126,6 +62126,7 @@ function compileArtworkPlan(plan, panels, opts = {}) {
   const warnings = [];
   const byId = new Map(panels.map((p) => [p.id, p]));
   const decos = [];
+  const sourceIndices = [];
   const used = /* @__PURE__ */ new Set();
   const front = opts.front && opts.front.x1 > opts.front.x0 ? opts.front : null;
   const frontZoneOf = (panelId) => front && front.panel === panelId ? front : null;
@@ -62139,7 +62140,10 @@ function compileArtworkPlan(plan, panels, opts = {}) {
       warnings.push({ severity: "warning", code: "glue-panel", index: i, message: `\u0E0A\u0E34\u0E49\u0E19\u0E17\u0E35\u0E48 ${i + 1}: \u0E27\u0E32\u0E07\u0E1A\u0E19\u0E1B\u0E35\u0E01\u0E17\u0E32\u0E01\u0E32\u0E27 "${panel.id}" \u2014 \u0E15\u0E31\u0E14\u0E17\u0E34\u0E49\u0E07` });
       return;
     }
-    const addDeco = (deco) => decos.push(opts.anchorPanels ? captureArtworkPanelAnchor(deco, panel, opts.anchorRegions) : deco);
+    const addDeco = (deco) => {
+      sourceIndices.push(i);
+      decos.push(opts.anchorPanels ? captureArtworkPanelAnchor(deco, panel, opts.anchorRegions) : deco);
+    };
     const shortSide = Math.min(panel.w, panel.h);
     const margin = e.type === "shape" || e.type === "path" ? 0 : Math.min(opts.safe ?? ART_SAFE_MM, Math.max(0.5, shortSide / 6), shortSide / 3);
     const edge = e.type === "image" ? outlineExtent(e) + (e.border?.w ?? 0) / 2 : 0;
@@ -62304,7 +62308,7 @@ function compileArtworkPlan(plan, panels, opts = {}) {
     const clean = sanitizeSvg(plan.background);
     if (clean) fillImage = { src: presetDataUrl(clean.svg), aspect: clean.aspect, fit: opts.anchorPanels ? "cover" : "stretch" };
   }
-  return { decos, fillColor: plan.fillColor, fillImage, warnings };
+  return { decos, sourceIndices, fillColor: plan.fillColor, fillImage, warnings };
 }
 function resolveImageSrc(src, assets) {
   if (src.startsWith("preset:")) {
@@ -62601,11 +62605,10 @@ function luminance(hex3) {
 function reviewArtwork(plan, panels, options = {}, compiled = compileArtworkPlan(plan, panels, options)) {
   const issues = [];
   const byPanel = /* @__PURE__ */ new Map();
-  const dropped = new Set(compiled.warnings.filter((w) => ["panel-unknown", "glue-panel", "image-unresolved"].includes(w.code)).map((w) => w.index));
   const uncertain = /* @__PURE__ */ new Set();
   let cursor = 0;
   plan.elements.forEach((e, index) => {
-    if (dropped.has(index)) {
+    if (compiled.sourceIndices[cursor] !== index) {
       if (e.type === "image") uncertain.add(e.panel);
       return;
     }
@@ -62981,6 +62984,11 @@ function buildArtworkUserContent(req) {
     req.existing > 0 ? `\u0E07\u0E32\u0E19\u0E19\u0E35\u0E49\u0E21\u0E35\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19\u0E40\u0E14\u0E34\u0E21 ${req.existing} \u0E0A\u0E34\u0E49\u0E19 \u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E15\u0E48\u0E2D\u0E08\u0E32\u0E01\u0E40\u0E14\u0E34\u0E21 \u0E2A\u0E48\u0E07\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E0A\u0E31\u0E49\u0E19\u0E43\u0E2B\u0E21\u0E48\u0E15\u0E32\u0E21\u0E04\u0E33\u0E02\u0E2D \u0E2B\u0E49\u0E32\u0E21\u0E27\u0E32\u0E14\u0E0B\u0E49\u0E33\u0E2B\u0E23\u0E37\u0E2D\u0E17\u0E31\u0E1A\u0E02\u0E2D\u0E07\u0E40\u0E14\u0E34\u0E21 \u0E43\u0E2B\u0E49 fillColor \u0E41\u0E25\u0E30 background \u0E40\u0E1B\u0E47\u0E19 null` : "\u0E2D\u0E2D\u0E01\u0E41\u0E1A\u0E1A\u0E43\u0E2B\u0E21\u0E48\u0E17\u0E31\u0E49\u0E07\u0E07\u0E32\u0E19"
   ];
   if (flat) lines.push("\u0E40\u0E1B\u0E47\u0E19\u0E07\u0E32\u0E19\u0E41\u0E1C\u0E48\u0E19\u0E41\u0E1A\u0E19 \u0E43\u0E0A\u0E49\u0E40\u0E19\u0E37\u0E49\u0E2D\u0E2B\u0E32\u0E17\u0E35\u0E48\u0E40\u0E2B\u0E21\u0E32\u0E30\u0E01\u0E31\u0E1A\u0E07\u0E32\u0E19\u0E19\u0E35\u0E49 \u0E44\u0E21\u0E48\u0E15\u0E49\u0E2D\u0E07\u0E43\u0E2A\u0E48\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E02\u0E49\u0E32\u0E07\u0E01\u0E25\u0E48\u0E2D\u0E07");
+  else if (req.kind === "box") lines.push(
+    "\u0E02\u0E19\u0E32\u0E14\u0E41\u0E25\u0E30\u0E1E\u0E34\u0E01\u0E31\u0E14\u0E02\u0E2D\u0E07\u0E17\u0E38\u0E01\u0E41\u0E1C\u0E07\u0E40\u0E1B\u0E47\u0E19\u0E21\u0E38\u0E21\u0E2D\u0E48\u0E32\u0E19\u0E15\u0E23\u0E07\u0E2B\u0E25\u0E31\u0E07\u0E1E\u0E31\u0E1A\u0E41\u0E25\u0E49\u0E27 \u0E08\u0E31\u0E14\u0E41\u0E15\u0E48\u0E25\u0E30\u0E41\u0E1C\u0E07\u0E08\u0E32\u0E01\u0E0B\u0E49\u0E32\u0E22\u0E1A\u0E19\u0E40\u0E2B\u0E21\u0E37\u0E2D\u0E19\u0E21\u0E2D\u0E07\u0E40\u0E02\u0E49\u0E32\u0E2B\u0E32\u0E14\u0E49\u0E32\u0E19\u0E19\u0E31\u0E49\u0E19 \u0E2D\u0E48\u0E32\u0E19\u0E1D\u0E32\u0E1A\u0E19\u0E08\u0E32\u0E01\u0E02\u0E2D\u0E1A\u0E14\u0E49\u0E32\u0E19\u0E2B\u0E19\u0E49\u0E32",
+    "\u0E43\u0E0A\u0E49 rot=0 \u0E01\u0E31\u0E1A\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21 \u0E42\u0E25\u0E42\u0E01\u0E49 \u0E41\u0E25\u0E30\u0E15\u0E32\u0E23\u0E32\u0E07\u0E15\u0E32\u0E21\u0E1B\u0E01\u0E15\u0E34 \u0E23\u0E30\u0E1A\u0E1A\u0E2B\u0E21\u0E38\u0E19\u0E17\u0E31\u0E49\u0E07\u0E0A\u0E38\u0E14\u0E25\u0E07\u0E41\u0E1C\u0E48\u0E19\u0E04\u0E25\u0E35\u0E48\u0E43\u0E2B\u0E49\u0E40\u0E2D\u0E07 \u0E2B\u0E49\u0E32\u0E21\u0E2B\u0E21\u0E38\u0E19\u0E0A\u0E14\u0E40\u0E0A\u0E22\u0E23\u0E2D\u0E22\u0E1E\u0E31\u0E1A\u0E0B\u0E49\u0E33 \u0E40\u0E27\u0E49\u0E19\u0E41\u0E15\u0E48\u0E25\u0E39\u0E01\u0E04\u0E49\u0E32\u0E15\u0E31\u0E49\u0E07\u0E43\u0E08\u0E43\u0E2B\u0E49\u0E40\u0E2D\u0E35\u0E22\u0E07\u0E2B\u0E23\u0E37\u0E2D\u0E2B\u0E21\u0E38\u0E19\u0E40\u0E1E\u0E34\u0E48\u0E21",
+    "\u0E27\u0E32\u0E07\u0E20\u0E32\u0E1E\u0E17\u0E35\u0E48\u0E21\u0E35\u0E17\u0E34\u0E28\u0E17\u0E32\u0E07\u0E43\u0E19\u0E41\u0E1C\u0E07\u0E02\u0E2D\u0E07\u0E21\u0E31\u0E19 \u0E43\u0E0A\u0E49 background \u0E17\u0E31\u0E49\u0E07\u0E41\u0E1C\u0E48\u0E19\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E1E\u0E37\u0E49\u0E19\u0E2B\u0E23\u0E37\u0E2D\u0E25\u0E32\u0E22\u0E17\u0E35\u0E48\u0E44\u0E21\u0E48\u0E21\u0E35\u0E17\u0E34\u0E28\u0E17\u0E32\u0E07"
+  );
   if (req.context) lines.push(...describeArtworkContext(req.context));
   if (req.front) {
     const fw = req.front.x1 - req.front.x0;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compileArtworkPlan, panelBoxes } from '../src/core/aiArtwork'
+import { artworkOrientation } from '../src/core/artworkOrientation'
 import { getMaterial } from '../src/core/materials'
 import { TEMPLATES } from '../src/core/templates'
 import { ARTWORK_SYSTEM, JSON_INSTRUCTION, ArtworkAttemptTimeout, ArtworkDeadlineError, ArtworkResponseError, buildArtworkUserContent, designArtwork, firstUserMessage, mockArtwork, parseArtworkRequest, type ArtworkRequest } from './aiArtwork'
@@ -53,6 +54,24 @@ describe('parseArtworkRequest', () => {
 })
 
 describe('prompt building', () => {
+  it('keeps the upright panel dimensions and regions through request parsing and prompts only one fold compensation', () => {
+    const template = TEMPLATES.find(t => t.id === 'mailer')!
+    const d = template.generate(template.defaults, getMaterial('carton-300'))
+    const layout = artworkOrientation(d, template.id)
+    const side = layout.sheetPanels.find(p => p.id === 'side-right')!
+    const region = layout.toUpright({ panel: side.id, kind: 'hole', x: 3, y: 5, w: 9, h: 7 })
+    const req = parseArtworkRequest({
+      ...base(), template: template.id, panels: layout.panels, context: { regions: [region], colors: [], fonts: [] },
+    })
+    expect(req.panels.find(p => p.id === side.id)?.w).toBeCloseTo(side.h)
+    expect(req.context?.regions).toEqual([region])
+    const prompt = buildArtworkUserContent(req)
+    expect(prompt).toContain('มุมอ่านตรงหลังพับ')
+    expect(prompt).toContain('rot=0')
+    expect(prompt).toContain('ด้านบน อ่านจากขอบหน้า')
+    expect(buildArtworkUserContent({ ...base(), template: 'card' })).not.toContain('มุมอ่านตรงหลังพับ')
+  })
+
   it('teaches editable styles without requiring the model to emit every unused property', () => {
     const schema = JSON.parse(JSON_INSTRUCTION.slice(JSON_INSTRUCTION.indexOf('{')))
     const image = schema.properties.elements.items.anyOf.find((el: { properties: { type: { enum: string[] } } }) => el.properties.type.enum[0] === 'image')

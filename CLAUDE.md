@@ -271,6 +271,9 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
 ## AI ออกแบบหน้าตาบน template ที่มี (Copilot ทั้ง local และ cloud)
 
 - หลักเดียวกับภาษาแผง: AI เขียน "เจตนา" เป็น JSON ตาม `ARTWORK_SCHEMA` (`src/core/aiArtwork.ts`) ไม่ได้วาดลงแผ่นคลี่เอง —
+  กล่องพับใช้ `artworkOrientation` แปลงกรอบแผงเป็นมุมอ่านตรงจาก `computeMatrices(panels, 1)` รวม tilt/spin ของ Viewer3D
+  อ่านฝาจากขอบด้านหน้า สลับกว้างสูงเมื่อหมุน 90° และแปลงกรอบรูเจาะ/งานเดิมไปมุมเดียวกันก่อนส่งให้ AI
+  ตรวจการวางในมุมอ่านตรงทั้ง client และ server แล้ว client หมุนทั้งตำแหน่งและมุมของชิ้นใหม่กลับลงแผ่นคลี่ก่อนแปลงภาพและบันทึกจุดยึด
   ทุกชิ้นอ้าง `panel` id + x,y มม. จากมุมซ้ายบนของกรอบแผง (`panelBoxes(dieline)` + บทบาทจาก `panelRole(id)` เดาจาก convention ชื่อแผง:
   glue = ห้ามพิมพ์); `compileArtworkPlan(plan, panels, { measure, assets })` แปลงเป็น Deco จริง: วัดความกว้างข้อความ (client ส่ง `measureText`
   จริง, server ใช้ `estimateTextWidth`), ตัดบรรทัดที่ขอบคำด้วย `Intl.Segmenter` แล้วค่อยลดขนาด (`fitText`, ไม่ต่ำกว่า `ART_MIN_TEXT_MM` 2.5),

@@ -7,8 +7,9 @@ import { ArrowUp, Camera, ChevronLeft, ChevronRight, History, Image as ImageIcon
 import { AI_MODEL_CHOICES, aiModelLabel, type AiModelChoice, type AiUsageReport } from '../../shared/contracts/aiModels'
 import { requestArtworkPlan, requestBoxSpec, type AiBoxSpec, type ArtworkImageInput, type ArtworkRequestInput, type CurrentSpec } from '../core/ai'
 import { approxThb, formatUsd, modelPriceLabel, usageRows } from '../core/aiUsage'
-import { compileArtworkPlan, labelFrontZone, panelBoxes, parseArtworkPlan, type ArtAsset, type ArtIssue } from '../core/aiArtwork'
+import { compileArtworkPlan, labelFrontZone, parseArtworkPlan, type ArtAsset, type ArtIssue } from '../core/aiArtwork'
 import { artworkContext, type ArtworkPouch } from '../core/artworkContext'
+import { artworkOrientation } from '../core/artworkOrientation'
 import { reviewArtwork } from '../core/artworkReview'
 import { loadImageFile, loadTextFont, measureText, type Deco, type FillImage } from '../core/artwork'
 import { hexLabelFrontZone, type ArtworkAnchorPanel } from '../core/artworkResize'
@@ -303,10 +304,12 @@ export function CopilotDrawer({
 
   const runArtwork = async (prompt: string, signal: AbortSignal, startedAt: number, scope: 'replace' | 'append') => {
     if (!artwork) throw new Error(t('ยังไม่มีแบบให้ออกแบบหน้าตา', 'There is no design to decorate yet'))
-    const panels = panelBoxes(artwork.dieline)
+    const layout = artworkOrientation(artwork.dieline, artwork.kind === 'box' ? artwork.template : undefined)
+    const { panels } = layout
     const { images, assets } = copilotArtworkImages(refs, logo, product)
     const append = scope === 'append' && artwork.existingCount > 0
-    const context = artworkContext(panels, artwork.dieline, artwork.anchorRegions, artwork.pouch, append ? artwork.decos : undefined)
+    const context = artworkContext(layout.sheetPanels, artwork.dieline, artwork.anchorRegions, artwork.pouch, append ? artwork.decos : undefined)
+    context.regions = context.regions.map(layout.toUpright)
     // Only consult the successful brief for the selected snapshot in this chat.
     const selected = messages.find(m => m.role === 'ai' && m.kind === 'artwork' && m.snapshotId === lastSnapshotId)
     const previousBrief = selected?.role === 'ai' && selected.kind === 'artwork' ? selected.brief : undefined
@@ -347,12 +350,14 @@ export function CopilotDrawer({
     }
     const compiled = compileArtworkPlan(plan, panels, options)
     if (!compiled.decos.length) throw new Error(t('AI ไม่ได้วางชิ้นงานบนแผงที่พิมพ์ได้เลย ลองใหม่', 'The AI placed nothing on a printable panel, please retry'))
-    let { decos, fillImage } = compiled
+    let { fillImage } = compiled
     let warnings = [
       ...reviewArtwork(plan, panels, options, compiled),
       ...res.issues.filter(issue => issue.code === 'missing-upload'),
       ...compiled.warnings,
     ]
+    // Review in the same upright view the model used. Only new layers go back onto the sheet.
+    let decos = layout.toSheet(plan, compiled)
     if (artwork.prepareImages) {
       const prepared = await artwork.prepareImages({ decos, fillImage, fillColor: compiled.fillColor }, { w: artwork.dieline.width, h: artwork.dieline.height })
       ;({ decos, fillImage } = prepared)

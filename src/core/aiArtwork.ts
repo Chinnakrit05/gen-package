@@ -749,6 +749,8 @@ export interface CompileArtworkOptions {
 }
 export interface CompiledArtwork {
   decos: Deco[]
+  // Parallel to decos. An unknown panel, glue tab or missing asset can drop an input layer.
+  sourceIndices: number[]
   fillColor: string | null
   fillImage: FillImage | null
   warnings: ArtIssue[]
@@ -760,6 +762,7 @@ export function compileArtworkPlan(plan: ArtworkPlan, panels: PanelBox[], opts: 
   const warnings: ArtIssue[] = []
   const byId = new Map(panels.map((p) => [p.id, p]))
   const decos: Deco[] = []
+  const sourceIndices: number[] = []
   const used = new Set<string>()
   const front = opts.front && opts.front.x1 > opts.front.x0 ? opts.front : null
   const frontZoneOf = (panelId: string): ArtFrontZone | null => (front && front.panel === panelId ? front : null)
@@ -774,7 +777,10 @@ export function compileArtworkPlan(plan: ArtworkPlan, panels: PanelBox[], opts: 
       warnings.push({ severity: 'warning', code: 'glue-panel', index: i, message: `ชิ้นที่ ${i + 1}: วางบนปีกทากาว "${panel.id}" — ตัดทิ้ง` })
       return
     }
-    const addDeco = (deco: Deco) => decos.push(opts.anchorPanels ? captureArtworkPanelAnchor(deco, panel, opts.anchorRegions) : deco)
+    const addDeco = (deco: Deco) => {
+      sourceIndices.push(i)
+      decos.push(opts.anchorPanels ? captureArtworkPanelAnchor(deco, panel, opts.anchorRegions) : deco)
+    }
     // ระยะเว้นขอบ: แผงเล็ก (ลิ้น) เว้นน้อยลง; แถบสี/เส้น (shape, path) ชนขอบแผงได้ (ลายพื้นถึงรอยพับเป็นเรื่องปกติ)
     const shortSide = Math.min(panel.w, panel.h)
     const margin = e.type === 'shape' || e.type === 'path' ? 0 : Math.min(opts.safe ?? ART_SAFE_MM, Math.max(0.5, shortSide / 6), shortSide / 3)
@@ -940,7 +946,7 @@ export function compileArtworkPlan(plan: ArtworkPlan, panels: PanelBox[], opts: 
     const clean = sanitizeSvg(plan.background)
     if (clean) fillImage = { src: presetDataUrl(clean.svg), aspect: clean.aspect, fit: opts.anchorPanels ? 'cover' : 'stretch' }
   }
-  return { decos, fillColor: plan.fillColor, fillImage, warnings }
+  return { decos, sourceIndices, fillColor: plan.fillColor, fillImage, warnings }
 }
 
 export function resolveImageSrc(src: string, assets?: Record<string, ArtAsset>): { src: string; aspect: number; preset?: string; presetColor?: string } | null {

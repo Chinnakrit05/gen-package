@@ -59,11 +59,10 @@ export function reviewArtwork(
   const issues: ArtIssue[] = []
   const byPanel = new Map<string, Layer[]>()
   // ตัวแปลงคงลำดับชั้น แต่อาจข้ามบางชิ้น ดัชนีที่รายงานต้องอ้างชิ้นในแผนเดิม
-  const dropped = new Set(compiled.warnings.filter((w) => ['panel-unknown', 'glue-panel', 'image-unresolved'].includes(w.code)).map((w) => w.index))
   const uncertain = new Set<string>()
   let cursor = 0
   plan.elements.forEach((e, index) => {
-    if (dropped.has(index)) {
+    if (compiled.sourceIndices[cursor] !== index) {
       if (e.type === 'image') uncertain.add(e.panel)
       return
     }
