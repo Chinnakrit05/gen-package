@@ -104,3 +104,21 @@ export function trackDistance(track: FoldTrack, fold: number): number {
   const i = Math.min(STEPS - 1, Math.floor(x))
   return track.dists[i] + (track.dists[i + 1] - track.dists[i]) * (x - i)
 }
+
+/** แผงของชิ้นที่ใช้วัดขนาด: ชิ้นซ้ายสุดในฉากเมื่อกล่องมีหลายชิ้นที่ไม่ได้ต่อกัน (กล่องลิ้นชัก) ไม่งั้น = ทุกแผง */
+export function measuredPiece(dieline: Dieline, pose: FoldPose): Set<string> {
+  const parent = new Map(dieline.panels.map((p) => [p.id, p.parentId]))
+  const rootOf = (id: string): string => {
+    const up = parent.get(id)
+    return up ? rootOf(up) : id
+  }
+  const pts = scenePoints(dieline, 1, pose)
+  const left = new Map<string, number>()
+  let k = 0
+  for (const p of dieline.panels) {
+    const root = rootOf(p.id)
+    for (const _ of p.outline) left.set(root, Math.min(left.get(root) ?? Infinity, pts[k++].x))
+  }
+  const first = [...left].sort((a, b) => a[1] - b[1])[0][0]
+  return new Set(dieline.panels.filter((p) => rootOf(p.id) === first).map((p) => p.id))
+}

@@ -36,10 +36,11 @@ interface Measure {
   p1: Vec3
   off: Vec3
   label: string
+  at?: number // ตำแหน่งป้ายบนเส้น 0 = p0, 1 = p1 (ไม่ใส่ = กึ่งกลาง)
 }
 
 // ป้ายขนาด กว้าง/ลึก/สูง บนมุมมอง 3D ตามหน่วยที่เลือก (มม./นิ้ว) — ยึดกับ bounding box จริง
-// variant 'lines'  = กล่อง/ถุง: จับขนาดเข้าแกนตามช่วง แล้ววาดเส้นตามขอบจริงทั้ง 3 แกน
+// variant 'lines'  = กล่อง/ถุง: กว้าง/สูง/ลึก = แกน x/y/z วาดเส้นตามขอบจริงทั้ง 3 แกน
 // variant 'vessel' = ขวด/โหล: ตัวกว้างที่ฐาน + สูงด้านซ้าย + ปากแคบที่ยอด (ยาวเท่า ⌀ จริง)
 // variant 'tube'   = หลอดครีม: กลับหัวจากขวด — ตัวกว้างที่ยอด (ตะเข็บซีล) + ปาก/ฝาแคบที่ฐาน
 // variant 'badge'  = ป้ายรวมลอย (สำรองไว้)
@@ -52,7 +53,7 @@ export function DimBadge3D({
   back = false,
 }: {
   targetRef: React.RefObject<THREE.Object3D | null>
-  bodyRef?: React.RefObject<THREE.Object3D | null> // ตัวขวดไม่รวมฝา — กว้าง/สูงวัดจากส่วนนี้ (ค่า H คือก้นถึงปากขวด)
+  bodyRef?: React.RefObject<THREE.Object3D | null> // ส่วนที่ใช้วัด: ตัวขวดไม่รวมฝา (ค่า H คือก้นถึงปากขวด) / ชิ้นซ้ายของกล่องที่แยกหลายชิ้น
   dims: Dim3D[]
   lengthUnit: LengthUnit
   variant?: 'lines' | 'vessel' | 'tube' | 'badge'
@@ -63,57 +64,43 @@ export function DimBadge3D({
   return <DimLines targetRef={targetRef} bodyRef={bodyRef} dims={dims} lengthUnit={lengthUnit} build={build} />
 }
 
-// จับคู่ขนาด (W/D/H) เข้ากับแกนของทรงตามช่วงที่ใกล้ที่สุด แล้ววาดตามขอบจริง (กล่อง/ถุง)
+// ช่วงจริงยาวกว่าตัวเลขเกินนี้ (มม.) = มีส่วนที่ไม่นับในขนาด (หูหิ้ว จุก ที่แขวน) → เส้นยาวเท่าตัวเลข; ต่ำกว่านี้คือความหนาวัสดุ/ระยะเผื่อฝา
+const OUTER_ALLOWANCE = 16
+
+// กล่อง/ถุง: dims เรียง [กว้าง, ลึก, สูง] ตามที่ App ส่งมา และทุกแบบที่พับแล้ววางแกนเดียวกันเสมอ กว้าง = x, สูง = y, ลึก = z
+// (เดิมจับคู่จากตัวเลขที่ใกล้ช่วงสุด — กล่องหูหิ้ว/กล่องลิ้นชัก/ขนาดใกล้กันจึงสลับป้าย ผู้ใช้แจ้ง 24 ธ.ค. 2026)
 // x = ขอบหน้า-ล่าง (ยื่นลง), y = ขอบหน้า-ซ้าย (ยื่นซ้าย), z = ขอบซ้าย-ล่าง (ยื่นซ้าย)
-function buildAuto(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: 'th' | 'en' = 'th'): Measure[] {
-  const { min, max } = b
+// `body` = ชิ้นที่ใช้วัดเมื่อกล่องแยกเป็นหลายชิ้น (กล่องลิ้นชัก)
+export function buildAuto(_all: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: 'th' | 'en' = 'th', body: THREE.Box3 = _all): Measure[] {
+  const { min, max } = body
   const span = [max.x - min.x, max.y - min.y, max.z - min.z]
   const off = Math.max(10, Math.max(span[0], span[1], span[2]) * 0.13)
-  const used = [false, false, false]
-  const axisDim = [-1, -1, -1]
-  const order = dims.map((_, i) => i).sort((a, c) => dims[c].mm - dims[a].mm)
-  for (const di of order) {
-    let bestAxis = -1
-    let bestErr = Infinity
-    for (let a = 0; a < 3; a++) {
-      if (used[a]) continue
-      const err = Math.abs(span[a] - dims[di].mm)
-      if (err < bestErr) {
-        bestErr = err
-        bestAxis = a
-      }
-    }
-    if (bestAxis >= 0) {
-      used[bestAxis] = true
-      axisDim[bestAxis] = di
-    }
-  }
-  const edges: { p0: Vec3; dir: Vec3; len: number; offv: Vec3 }[] = [
-    { p0: [min.x, min.y, max.z], dir: [1, 0, 0], len: span[0], offv: [0, -1, 0] },
-    { p0: [min.x, min.y, max.z], dir: [0, 1, 0], len: span[1], offv: [-1, 0, 0] },
-    { p0: [min.x, min.y, min.z], dir: [0, 0, 1], len: span[2], offv: [-1, 0, 0] },
+  const axisDim = [dims[0], dims[2], dims[1]]
+  const len = span.map((s, a) => (axisDim[a] && s > axisDim[a].mm + OUTER_ALLOWANCE ? axisDim[a].mm : s))
+  const edges: { p0: Vec3; dir: Vec3; offv: Vec3 }[] = [
+    { p0: [min.x, min.y, max.z], dir: [1, 0, 0], offv: [0, -1, 0] },
+    { p0: [min.x, min.y, max.z], dir: [0, 1, 0], offv: [-1, 0, 0] },
+    { p0: [min.x, min.y, max.z - len[2]], dir: [0, 0, 1], offv: [-1, 0, 0] },
   ]
-  const out: Measure[] = []
-  for (let a = 0; a < 3; a++) {
-    const di = axisDim[a]
-    if (di < 0) continue
-    const e = edges[a]
-    out.push({
+  return edges.flatMap((e, a) => {
+    const d = axisDim[a]
+    if (!d) return []
+    return [{
       p0: e.p0,
-      p1: [e.p0[0] + e.dir[0] * e.len, e.p0[1] + e.dir[1] * e.len, e.p0[2] + e.dir[2] * e.len],
-      off: [e.offv[0] * off, e.offv[1] * off, e.offv[2] * off],
-      label: `${dims[di].label} ${fmtDim(dims[di].mm, lengthUnit, lang)}`,
-    })
-  }
-  return out
+      p1: [e.p0[0] + e.dir[0] * len[a], e.p0[1] + e.dir[1] * len[a], e.p0[2] + e.dir[2] * len[a]] as Vec3,
+      off: [e.offv[0] * off, e.offv[1] * off, e.offv[2] * off] as Vec3,
+      label: `${d.label} ${fmtDim(d.mm, lengthUnit, lang)}`,
+      ...(a === 2 ? { at: 0.22 } : {}), // ค่อนไปด้านหลัง — กล่องเตี้ย ป้ายลึกเคยทับป้ายสูง
+    }]
+  })
 }
 
 // กล่องที่แผงหน้าหันไปทาง −Z (กล้องอยู่ฝั่งนั้น): หมุนตำแหน่งเส้น 180° รอบแกนตั้งของกล่อง — เส้นอยู่ขอบหน้า/ซ้ายของภาพเหมือนเดิม ไม่ทับกล่อง
-function buildAutoBack(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: 'th' | 'en' = 'th'): Measure[] {
-  const sx = b.min.x + b.max.x
-  const sz = b.min.z + b.max.z
+function buildAutoBack(all: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: 'th' | 'en' = 'th', body: THREE.Box3 = all): Measure[] {
+  const sx = body.min.x + body.max.x
+  const sz = body.min.z + body.max.z
   const turn = (p: Vec3): Vec3 => [sx - p[0], p[1], sz - p[2]]
-  return buildAuto(b, dims, lengthUnit, lang).map((m) => ({ ...m, p0: turn(m.p0), p1: turn(m.p1), off: [-m.off[0], m.off[1], -m.off[2]] }))
+  return buildAuto(all, dims, lengthUnit, lang, body).map((m) => ({ ...m, p0: turn(m.p0), p1: turn(m.p1), off: [-m.off[0], m.off[1], -m.off[2]] }))
 }
 
 // ภาชนะ/หลอด (ทรงหมุน): ⌀ตัว = เส้นนอนที่ฐาน (เต็มความกว้าง), สูง = เส้นตั้งด้านซ้าย,
@@ -277,11 +264,12 @@ function DimLines({
       seg(E1x, E1y, E1z, E1x - dx * arr - px * arr * 0.6, E1y - dy * arr - py * arr * 0.6, E1z - dz * arr - pz * arr * 0.6)
       // ป้ายตัวเลขกึ่งกลางเส้นวัด ขยับออกตามทิศยื่นอีกนิด
       if (lg) {
+        const at = m.at ?? 0.5
         lg.visible = true
         lg.position.set(
-          (E0x + E1x) / 2 + px * arr * 1.6,
-          (E0y + E1y) / 2 + py * arr * 1.6,
-          (E0z + E1z) / 2 + pz * arr * 1.6,
+          E0x + (E1x - E0x) * at + px * arr * 1.6,
+          E0y + (E1y - E0y) * at + py * arr * 1.6,
+          E0z + (E1z - E0z) * at + pz * arr * 1.6,
         )
       }
       if (le) le.textContent = m.label

@@ -71,6 +71,7 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
   bottle-carrier flap-b-left→handle-b, tapered-lid-box back→side, lid-box/slide-box (บางวัสดุ)
 - ระยะกล้องกล่องตามจังหวะพับ (U8 รายงาน ai-pilot รอบ 3, 24 ธ.ค. 2026): `src/core/boxCamera.ts` `foldTrack` — คลี่ = เห็นทั้งแผ่น, พับเสร็จ = กล่องเต็มพื้นที่ (`BOX_MARGIN` และไม่ใกล้กว่าทรงกลมครอบกล่อง หมุนแล้วจึงไม่ล้น), ระหว่างทางเข้าใกล้อย่างเดียวและทุกแผงอยู่ในจอ;
   FitCamera ปรับเฉพาะ**ระยะ**ตามสัดส่วน (มุม/การซูมของผู้ใช้คงอยู่) เมื่อพับ ขยายจอ หรือเปิดเส้นขนาด; `foldedCenter` เลื่อนกล่องที่พับแล้วมากลางภาพ; นามบัตร/สติกเกอร์/แบนเนอร์/โปสเตอร์ (`isFoldable` เท็จ) ใช้ `flatDistance` เดิม; `scenePoints` ต้องใช้ transform เดียวกับ FoldedModel — เทสต์ `boxCamera.test` ไล่ทุก template
+- เส้นบอกขนาด 3D ของกล่อง/ถุง (`buildAuto` ใน DimBadge3D, 24 ธ.ค. 2026): dims ต้องเรียง กว้าง/ลึก/สูง → แกน x/z/y ตายตัว (ห้ามเดาจากตัวเลขใกล้สุด — เคยสลับป้าย), เส้นยาวเท่าตัวเลขเมื่อมีหูหิ้ว/ที่แขวน/จุกยื่น, กล่องหลายชิ้นวัดชิ้นซ้าย (`measuredPiece`) — เทสต์ `dimBox.test` ไล่ทุก template
 - ขวด/หลอดเปิด 3D มาหน้าตรงแบบถุงตั้ง (`vesselCameraFit`; U2 รายงานขวด 24 ธ.ค. 2026)
 - `VesselViewer3D`/`PouchViewer3D` จัดกล้องด้วย `FitViewerCamera` + `src/components/viewerCamera.ts` (pure): prop `camera` ของ `<Canvas>`
   มีผลแค่ตอน mount — สลับขวด↔หลอด/รูปแบบถุงใช้ Canvas เดิม กล้องจึงค้างระยะของทรงก่อน (หลอดดูเล็ก ข้อความเหมือนถูกตัด จนกว่าจะสลับแท็บ);

@@ -30,7 +30,7 @@ import {
   type GradientDef,
 } from '../core/artwork'
 import { computeMatrices, rollBeads } from '../core/fold'
-import { foldedCenter, foldTrack, isFoldable, trackDistance, type FoldPose } from '../core/boxCamera'
+import { foldedCenter, foldTrack, isFoldable, measuredPiece, trackDistance, type FoldPose } from '../core/boxCamera'
 import { REFIT_RATIO } from './viewerCamera'
 import { assignOuterFaceGroups, dropHingeEdges } from '../core/panelFaces'
 import { mitredSlabGeometry, slabInsets } from '../core/panelMitre'
@@ -480,6 +480,9 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
   const cy = (Math.min(...ys) + Math.max(...ys)) / 2
 
   const modelRef = useRef<THREE.Group>(null)
+  // กล่องหลายชิ้นที่วางแยกกัน (กล่องลิ้นชัก): เส้นบอกขนาดวัดจากชิ้นซ้ายในภาพชิ้นเดียว ไม่ใช่กรอบรวมสองชิ้น
+  const bodyRef = useRef<THREE.Group>(null)
+  const bodyIds = useMemo(() => measuredPiece(dieline, { tilt, spin, depth }), [dieline, tilt, spin, depth])
   const center = useMemo(() => foldedCenter(dieline, { tilt, spin, depth }), [dieline, tilt, spin, depth])
 
   // เอียงโมเดลตามจังหวะพับ (เช่น mailer พับเสร็จแล้วฐานควรอยู่ล่าง)
@@ -495,7 +498,7 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
         rotation={[tilt * fold, dieline.panels.every((p) => !p.hingeA) ? Math.PI : 0, spin * fold]}
       >
         <group position={[-cx, cy, -depth / 2]}>
-          {dieline.panels.map((p, i) => (
+          {[true, false].map((inBody) => <group key={String(inBody)} ref={inBody ? bodyRef : undefined}>{dieline.panels.map((p, i) => bodyIds.has(p.id) === inBody && (
             <PanelMesh
               key={p.id}
               geometry={geoms[i].geo}
@@ -506,7 +509,7 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
               maps={maps}
               paper={paper}
             />
-          ))}
+          ))}</group>)}
           {beads.map((bd) => (
             <Bead key={bd.id} a={bd.a} b={bd.b} r={bd.r} mat={mat} />
           ))}
@@ -519,7 +522,7 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
           <meshStandardMaterial color="#3e4a54" roughness={0.55} metalness={0.1} />
         </mesh>
       )}
-      {dims && dims.length > 0 && <DimBadge3D targetRef={modelRef} dims={dims} lengthUnit={lengthUnit ?? 'mm'} variant={dimVariant} back={viewSide(dieline) < 0} />}
+      {dims && dims.length > 0 && <DimBadge3D targetRef={modelRef} bodyRef={bodyRef} dims={dims} lengthUnit={lengthUnit ?? 'mm'} variant={dimVariant} back={viewSide(dieline) < 0} />}
     </>
   )
 }
