@@ -3,9 +3,9 @@ import { rangeFill } from './rangeFill'
 import { flushSync } from 'react-dom'
 import { EyeOff, LockKeyhole, Ungroup, X } from 'lucide-react'
 import {
-  decoLabel, drawDecoPreview, elH, elW, ensureThaiFont, expandGroups, fontCss,
+  decoLabel, drawDecoPreview, frameRect, isCurvedText, MIN_ITEM_MM, offSheet, rotatedSelectionBounds, elH, elW, ensureThaiFont, expandGroups, fontCss,
   layerRows, selectionBounds, transformSelection, withTextW,
-  type AlignMode, type Deco,
+  type AlignMode, type Deco, type PathEl,
 } from '../../core/artwork'
 import { useLang, useT } from '../../i18n'
 import gripIcon from '../../assets/editor-v2/layers/6ec36.svg'
@@ -28,6 +28,7 @@ import './EditorLayersPanel.css'
 
 export interface EditorLayersPanelProps {
   decos: Deco[]
+  sheet?: { width: number; height: number } | null // ขนาดแผ่น — เตือนเมื่อชิ้นที่เลือกหลุดออกนอกแผ่น
   selectedIds: string[]
   disabled: boolean
   lockAspect: boolean
@@ -75,6 +76,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
   const selected = props.decos.filter((deco) => props.selectedIds.includes(deco.id))
   const single = selected.length === 1 ? selected[0] : undefined
   const bounds = selectionBounds(props.decos, props.selectedIds)
+  const off = props.sheet ? offSheet(props.sheet, props.decos, props.selectedIds) : null
   const blocked = props.disabled || !selected.length || selected.some((deco) => deco.locked)
   const uniform = selected.length > 1 || single?.type === 'nutrition'
   const linked = uniform || props.lockAspect
@@ -93,12 +95,13 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
     if (blocked || !bounds || value <= 0) return
     const current = axis === 'w' ? bounds.x1 - bounds.x0 : bounds.y1 - bounds.y0
     if (current <= 0) return
-    if (linked || single?.type === 'text' && axis === 'h') {
+    if (linked || single?.type === 'text' && (axis === 'h' || isCurvedText(single))) {
       props.onEdit((decos) => transformSelection(decos, props.selectedIds, { kind: 'scale', k: value / current, ax: bounds.x0, ay: bounds.y0 }))
       return
     }
     props.onPatch((deco) => deco.type === 'text' ? withTextW({ ...deco, boxW: value, sx: undefined })
       : deco.type === 'nutrition' ? deco
+        : deco.type === 'path' ? resizePath(deco, axis, value / current)
         : deco.type === 'shape' && deco.shape === 'line' && axis === 'h' ? { ...deco, h: value, strokeW: value }
           : { ...deco, [axis]: value })
   }
@@ -169,6 +172,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
     const from = blocks.findIndex((b) => b.ids.includes(id))
     if (from < 0 || blocks.length < 2) return
     event.preventDefault()
+    grip.focus({ preventScroll: true }) // preventDefault กันโฟกัสไว้ → ลูกศรขึ้น/ลงหลังคลิกต้องย้ายลำดับ ไม่ใช่เลื่อนชิ้น (T6)
     grip.setPointerCapture(event.pointerId)
     const src = blocks[from]
     const gap = parseFloat(getComputedStyle(list).rowGap) || 0
@@ -251,6 +255,10 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
           document.getElementById(`${tabId}-${tabs[next].id}`)?.focus()
         }}>{t(item.th, item.en)}</button>)}
     </div>
+    {off && <div className="v2-layers-off" role="alert">
+      <span>{t('ชิ้นที่เลือกอยู่นอกแผ่น จึงมองไม่เห็นบนแบบ', 'The selection is off the sheet, so it is not visible')}</span>
+      <button type="button" disabled={blocked} onClick={() => props.onEdit((decos) => decos.map((deco) => props.selectedIds.includes(deco.id) ? { ...deco, x: deco.x + off.dx, y: deco.y + off.dy } : deco))}>{t('นำกลับเข้าแผ่น', 'Bring back')}</button>
+    </div>}
     <div className="v2-layers-content" role="tabpanel" id={`${tabId}-content`} aria-labelledby={`${tabId}-${tab}`}>
       {tab === 'layers' ? <>
         {!props.onClose && <h3>{t('เลเยอร์', 'Layers')}</h3>}
@@ -294,7 +302,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
                   }}><img src={gripIcon} alt="" /></button>
                 <button type="button" className="v2-layer-preview" aria-label={t(`เลือก ${label}`, `Select ${label}`)}
                   aria-pressed={chosen} onClick={(event) => props.onSelect(deco.id, event.shiftKey || event.ctrlKey || event.metaKey)}>
-                  {deco.type === 'text' ? <span className="v2-layer-text-preview" style={{ color: deco.color, fontFamily: fontCss(deco.font), fontWeight: deco.weight, fontStyle: deco.italic ? 'italic' : undefined }}>{deco.text}</span> : <LayerPreview deco={deco} />}
+                  {deco.type === 'text' ? <span className="v2-layer-text-preview" style={{ color: deco.color, fontFamily: fontCss(deco.font), fontWeight: deco.weight, fontStyle: deco.italic ? 'italic' : undefined, transform: deco.rot ? `rotate(${deco.rot}deg)` : undefined }}>{deco.text}</span> : <LayerPreview deco={deco} />}
                 </button>
                 <div className="v2-layer-toggles">
                   <button type="button" disabled={props.disabled} aria-pressed={!deco.hidden}
@@ -332,15 +340,15 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
           <div className="v2-layer-stack">{STACK_ACTIONS.map((item) => <button key={item.en} type="button" disabled={blocked || !selected.some((deco) => props.decos.indexOf(deco) !== (item.direction > 0 ? props.decos.length - 1 : 0))}
             onClick={() => restack(item.direction, item.toEnd)}><img src={item.icon} alt="" /><span>{t(item.th, item.en)}</span></button>)}</div>
         </> : <>
-          <div className="v2-layer-size-heading"><h3>{t('ปรับขนาดชิ้นส่วน', 'Element size')}</h3><span>{t('มม.', 'mm')}</span></div>
+          <div className="v2-layer-size-heading"><h3>{t('ปรับขนาดชิ้นส่วน', 'Element size')}</h3><span>{t(`มม. · ต่ำสุด ${MIN_ITEM_MM}`, `mm · min ${MIN_ITEM_MM}`)}</span></div>
           <div className="v2-layer-dimensions"><div>
             {(['w', 'h'] as const).map((axis) => {
               const value = bounds ? axis === 'w' ? bounds.x1 - bounds.x0 : bounds.y1 - bounds.y0 : 0
               const label = axis === 'w' ? t('ความกว้าง', 'Width') : t('ความยาว', 'Height')
               return <div className="v2-layer-dimension" key={axis}><span>{label}</span>
-                <input type="range" min={1} max={Math.max(500, value * 1.5)} step={0.5} value={value} style={rangeFill(value, 1, Math.max(500, value * 1.5))} disabled={blocked}
+                <input type="range" min={MIN_ITEM_MM} max={Math.max(500, value * 1.5)} step={0.5} value={value} style={rangeFill(value, 1, Math.max(500, value * 1.5))} disabled={blocked}
                   aria-label={`${label} ${t('(เลื่อน)', '(slider)')}`} onChange={(event) => resize(axis, Number(event.target.value))} />
-                <LayerNumber label={`${label} ${t('(มม.)', '(mm)')}`} value={value} min={1} disabled={blocked} onCommit={(next) => resize(axis, next)} />
+                <LayerNumber label={`${label} ${t('(มม.)', '(mm)')}`} value={value} min={MIN_ITEM_MM} disabled={blocked} onCommit={(next) => resize(axis, next)} />
               </div>
             })}
           </div><button type="button" className="v2-layer-aspect" aria-pressed={linked} disabled={blocked || uniform}
@@ -359,6 +367,14 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
       </>}
     </div>
   </section>
+}
+
+// ปรับกว้าง/สูงของเส้นวาดตามกรอบที่เห็น (รวมส่วนโค้ง) — มุมซ้ายบนของกรอบคงที่
+function resizePath(deco: PathEl, axis: 'w' | 'h', k: number): PathEl {
+  const next = { ...deco, [axis]: deco[axis] * k }
+  const from = frameRect(deco)
+  const to = frameRect(next)
+  return { ...next, x: next.x + from.x - to.x, y: next.y + from.y - to.y }
 }
 
 function LayerNumber({ value, label, disabled, min, id, onCommit }: {
@@ -413,13 +429,13 @@ function LayerPreview({ deco }: { deco: Deco }) {
       if (!active || !element) return
       const context = element.getContext('2d')
       if (!context) return
-      const normalized = { ...deco, x: 0, y: 0, rot: 0 }
-      const width = Math.max(1, elW(normalized))
-      const height = Math.max(1, elH(normalized))
-      const scale = 72 / Math.max(width, height)
+      // หมุนตามชิ้นจริง: ย่อให้กรอบรวมหลังหมุนพอดีช่อง (T28)
+      const normalized = { ...deco, x: 0, y: 0 }
+      const box = rotatedSelectionBounds([normalized], [deco.id]) ?? { x0: 0, x1: 1, y0: 0, y1: 1 }
+      const scale = 72 / Math.max(1, box.x1 - box.x0, box.y1 - box.y0)
       context.clearRect(0, 0, 80, 80)
       context.save()
-      context.translate((80 - width * scale) / 2, (80 - height * scale) / 2)
+      context.translate(40 - ((box.x0 + box.x1) / 2) * scale, 40 - ((box.y0 + box.y1) / 2) * scale)
       drawDecoPreview(context, normalized, scale, () => image)
       context.restore()
     }

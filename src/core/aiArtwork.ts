@@ -7,6 +7,7 @@
 // - รูปที่ AI ใช้ได้: ลายจากไลบรารี (preset:<id>:<#สี>), รูปที่ผู้ใช้อัปโหลด (asset:<id>) และ SVG ที่ AI วาดเอง (svg:<markup>)
 //   ซึ่งผ่านตัวกรอง sanitizeSvg (allowlist แท็ก/แอตทริบิวต์ ไม่มี script/ลิงก์ภายนอก) ก่อนกลายเป็น data URL
 // โมดูลนี้ pure (ไม่แตะ DOM) ใช้ได้ทั้ง server (ตรวจ/ประมาณความกว้าง) และ client (วัดด้วย canvas จริง)
+import { keepWithPrevious } from './lineBreak'
 import type { Dieline } from './types'
 import type { Deco, FillImage, GradientDef, ImageEl, NutriRow, PathAnchor, ShapeEl, ShapeKind, TextEl } from './artwork'
 import { FONTS, FRAMES, graphemes, hasCorners, isFrameId, parseStrokeDash, SHAPE_RADIUS_MAX, shapeRadiusMax, textLineWidth, textSpacing } from './artwork'
@@ -630,8 +631,7 @@ function segments(line: string): string[] {
     const I = (globalThis as { Intl?: { Segmenter?: new (loc: string, o: { granularity: string }) => Segmenter } }).Intl
     segmenter = I?.Segmenter ? new I.Segmenter('th', { granularity: 'word' }) : null
   }
-  if (!segmenter) return [...line]
-  return [...segmenter.segment(line)].map((s) => s.segment)
+  return keepWithPrevious(segmenter ? [...segmenter.segment(line)].map((s) => s.segment) : [...line])
 }
 
 // ขึ้นบรรทัดใหม่ให้แต่ละบรรทัดกว้างไม่เกิน maxW (บรรทัดที่ผู้เขียนขึ้นเองคงไว้) — ตัดที่ขอบคำ/ช่องว่าง

@@ -39,11 +39,13 @@ export function ExportModal({
     onQty(n: number): void
     gutter: number
     onGutter(n: number): void
+    gutterRange?: [number, number] // ไม่ใส่ = 0–30
     sheets: SheetOption[]
     sheetId: string
     onSheet(id: string): void
     custom: { w: number; h: number }
     onCustom(s: { w: number; h: number }): void
+    customRange?: [number, number] // ไม่ใส่ = 50–2000
     material: string
     diagram: ReactNode
     perSheet: number
@@ -161,7 +163,7 @@ export function ExportModal({
               <hr className="v2x-sep" />
               <h3>{t('รายละเอียดการผลิต', 'Production details')}</h3>
               <div className="v2x-row"><span>{t('จำนวนที่สั่งผลิต', 'Order quantity')}</span>{num(production.qty, production.onQty, t('จำนวนที่สั่งผลิต', 'Order quantity'), t('ชิ้น', 'pcs'), { min: 1, max: 9_999_999 })}</div>
-              <div className="v2x-row"><span>{t('ระยะห่างระหว่างชิ้น', 'Gap between pieces')}</span>{num(production.gutter, production.onGutter, t('ระยะห่างระหว่างชิ้น (มม.)', 'Gap between pieces (mm)'), t('มม.', 'mm'), { min: 0, max: 30, step: 0.5 })}</div>
+              <div className="v2x-row"><span>{t('ระยะห่างระหว่างชิ้น', 'Gap between pieces')}</span>{num(production.gutter, production.onGutter, t('ระยะห่างระหว่างชิ้น (มม.)', 'Gap between pieces (mm)'), t('มม.', 'mm'), { min: production.gutterRange?.[0] ?? 0, max: production.gutterRange?.[1] ?? 30, step: 0.5 })}</div>
               <div className="v2x-field">
                 <span>{t('ขนาดแผ่นพิมพ์', 'Press sheet size')}</span>
                 <Dropdown label={t('ขนาดแผ่นพิมพ์', 'Press sheet size')} disabled={disabled}
@@ -181,9 +183,9 @@ export function ExportModal({
                 </div>
                 <div className="v2x-row v2x-wh">
                   <span>{t('กว้าง', 'Width')}</span>
-                  {num(toUnit(production.custom.w), (v) => production.onCustom({ ...production.custom, w: Math.round(v * UNIT_MM[unit]) }), t('ความกว้างแผ่น', 'Sheet width'), '', { min: toUnit(50), max: toUnit(2000), step: unit === 'mm' ? 1 : 0.1 })}
+                  {num(toUnit(production.custom.w), (v) => production.onCustom({ ...production.custom, w: Math.round(v * UNIT_MM[unit]) }), t('ความกว้างแผ่น', 'Sheet width'), '', { min: toUnit(production.customRange?.[0] ?? 50), max: toUnit(production.customRange?.[1] ?? 2000), step: unit === 'mm' ? 1 : 0.1 })}
                   <span>{t('สูง', 'Height')}</span>
-                  {num(toUnit(production.custom.h), (v) => production.onCustom({ ...production.custom, h: Math.round(v * UNIT_MM[unit]) }), t('ความสูงแผ่น', 'Sheet height'), '', { min: toUnit(50), max: toUnit(2000), step: unit === 'mm' ? 1 : 0.1 })}
+                  {num(toUnit(production.custom.h), (v) => production.onCustom({ ...production.custom, h: Math.round(v * UNIT_MM[unit]) }), t('ความสูงแผ่น', 'Sheet height'), '', { min: toUnit(production.customRange?.[0] ?? 50), max: toUnit(production.customRange?.[1] ?? 2000), step: unit === 'mm' ? 1 : 0.1 })}
                 </div>
               </div>}
               <div className="v2x-row v2x-mat"><span>{t('วัสดุ', 'Material')}</span><span>{production.material}</span></div>

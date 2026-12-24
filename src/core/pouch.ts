@@ -680,7 +680,7 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
 
   // ป้ายด้านบน blueprint: ฟิล์มผืนเดียวมีหลายด้าน (แผงแยกหน้า/หลังใช้ id แผงตามเดิม)
   const fy = st + H / 2
-  const face = (x0: number, w: number, th: string, en: string): FaceRegion => ({ x: x0 + w / 2, y: fy, w, th, en })
+  const face = (x0: number, w: number, th: string, en: string): FaceRegion => ({ x: x0 + w / 2, y: fy, w, h: H, th, en })
   const faces: FaceRegion[] | undefined = two
     ? undefined
     : pillow

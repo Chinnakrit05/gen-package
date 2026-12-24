@@ -62,6 +62,7 @@ export interface FaceRegion {
   x: number
   y: number
   w: number
+  h?: number // สูงของด้าน (กึ่งกลางที่ y) — ไม่ใส่ = เต็มความสูงแผง; ใช้จัดแนวชิ้นในด้านนั้น
   th: string
   en: string
 }

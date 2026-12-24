@@ -1,5 +1,5 @@
 import type { Panel } from './types'
-import { elW, elH, type Deco } from './artwork'
+import { frameRect, type Deco } from './artwork'
 
 // "ดูด" ชิ้น artwork ให้เข้าแนวขณะลากบน blueprint — pure ล้วนเพื่อเทสต์เชิงตัวเลขได้
 // แนวที่ดูดติด (snap line) เก็บเป็นค่าพิกัดเส้นตั้ง (x) / เส้นนอน (y) บนแผ่นคลี่ หน่วย มม.
@@ -52,10 +52,9 @@ export function snapTargets(
   }
   for (const d of decos) {
     if (d.id === draggedId) continue
-    const w = elW(d)
-    const h = elH(d)
-    xs.push(d.x, d.x + w / 2, d.x + w)
-    ys.push(d.y, d.y + h / 2, d.y + h)
+    const f = frameRect(d)
+    xs.push(f.x, f.x + f.w / 2, f.x + f.w)
+    ys.push(f.y, f.y + f.h / 2, f.y + f.h)
   }
   return { xs: dedupe(xs), ys: dedupe(ys) }
 }

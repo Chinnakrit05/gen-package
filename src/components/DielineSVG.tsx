@@ -4,7 +4,7 @@ import { layoutDims } from '../core/dimLayout'
 import { delHandlePos } from './delHandle'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
-import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, flipTransform, fontCss, gradientId, gradientSVGString, hasImageMask, imageBorderSVG, imageDefsSVG, imageDrawAttrs, imageFilterUrl, imageUnderSVG, loadImageStyles, needsSilhouette, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeUnderSVG, hasPattern, shapeSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, frameRect, isCurvedText, localFrame, MIN_ITEM_MM, flipTransform, fontCss, gradientId, gradientSVGString, hasImageMask, imageBorderSVG, imageDefsSVG, imageDrawAttrs, imageFilterUrl, imageUnderSVG, loadImageStyles, needsSilhouette, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeUnderSVG, hasPattern, shapeSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import type { SheetRect } from '../core/placeInView'
@@ -65,7 +65,7 @@ const GUIDE_COLOR = '#154049' // ตัวเลขระยะของเส�
 const GUIDE_GLOW = '#E7F4F7' // เงาสว่างรอบตัวเลขระยะ
 let guideSeq = 0
 const SNAP_PX = 6 // ระยะดูดบนจอ (พิกเซล) — แปลงเป็น มม. ตามซูมปัจจุบัน จะได้รู้สึกคงที่ทุกขนาดแผ่น
-const MIN_SIZE = 3 // ขนาดต่ำสุดตอนย่อ (มม.) — App คุมต่ำสุดตามชนิดอีกชั้น
+const MIN_SIZE = MIN_ITEM_MM // ขนาดต่ำสุดตอนย่อ (มม.) — App คุมต่ำสุดตามชนิดอีกชั้น
 // มือจับของชิ้นที่เลือก กำหนดเป็นพิกเซลบนจอ (แปลงเป็น มม. ตามซูมด้วย hpx) — ไม่โตตามการซูมเข้า
 const HANDLE_PX = 6 // ครึ่งขนาดมือจับมุม
 // พื้นที่คลิกของเส้น (เส้นตรง/เส้นปากกาไม่มีพื้น) กว้างอย่างน้อยเท่านี้บนจอ (px) — เส้นจริงบางไม่กี่พิกเซล คลิกโดนยาก (ผู้ใช้แจ้ง 8 ธ.ค. 2026)
@@ -1041,10 +1041,11 @@ export const DielineSVG = memo(function DielineSVG({
   // เริ่มย่อ-ขยายจากมุมกรอบ — มุมตรงข้ามเป็นจุดตรึง (คงตำแหน่งจอไว้ รองรับการหมุน)
   const startResize = (e: React.PointerEvent, d: Deco, corner: ResizeHandle) => {
     if (!editable || d.locked) return
-    const w0 = elW(d)
-    const h0 = elH(d)
-    const cx = d.x + w0 / 2
-    const cy = d.y + h0 / 2
+    const f = frameRect(d)
+    const w0 = f.w
+    const h0 = f.h
+    const cx = f.x + w0 / 2
+    const cy = f.y + h0 / 2
     const rad = (d.rot * Math.PI) / 180
     const cos = Math.cos(rad)
     const sin = Math.sin(rad)
@@ -1209,8 +1210,10 @@ export const DielineSVG = memo(function DielineSVG({
         return
       }
     }
-    // คลิกใกล้จุดแรก (≥3 จุด) = ปิดรูป — ลากต่อได้เพื่อทำโค้งที่จุดปิด (จบตอนปล่อย)
-    if (pts.length >= 3) {
+    // คลิกใกล้จุดแรก = ปิดรูป — ลากต่อได้เพื่อทำโค้งที่จุดปิด (จบตอนปล่อย); สองจุดก็ปิดได้ในคลิกเดียว (T20 รายงาน ai-pilot รอบ 3)
+    // สองจุดที่อยู่ชิดกันบนจอ: ใกล้จุดล่าสุดกว่า = ตัดแขนของจุดล่าสุดตามด้านล่าง
+    const l0 = pts[pts.length - 1]
+    if (pts.length >= 3 || (pts.length === 2 && Math.hypot(raw.x - pts[0].x, raw.y - pts[0].y) < Math.hypot(raw.x - l0.x, raw.y - l0.y))) {
       const f = pts[0]
       if (Math.hypot(raw.x - f.x, raw.y - f.y) <= pxToMm(10)) {
         penClosing.current = true
@@ -1272,7 +1275,9 @@ export const DielineSVG = memo(function DielineSVG({
     // ปล่อยหลังปิดวง → จบเป็นรูปปิด (เก็บโค้งจุดปิดที่เพิ่งลาก)
     if (penClosing.current) {
       penClosing.current = false
-      penCommit(true)
+      // สองจุดเส้นตรงล้วน ปิดแล้วไม่มีพื้นที่ (มองไม่เห็น) → จบเป็นเส้นเปิด
+      const flat = pen?.length === 2 && pen.every((a) => a.ox == null && a.ix == null)
+      penCommit(!flat)
     }
   }
 
@@ -1647,9 +1652,10 @@ export const DielineSVG = memo(function DielineSVG({
       // ดูดเข้าแนว เว้นแต่กด Alt ค้าง (ลากอิสระ) — threshold แปลงจากพิกเซลเป็น มม. ตามซูมปัจจุบัน
       if (!e.altKey && snapT.current) {
         const scale = svgRef.current?.getScreenCTM()?.a || 1
-        const s = applySnap(rx, ry, w, h, snapT.current, SNAP_PX / scale)
-        rx = s.x
-        ry = s.y
+        const f = frameRect(d) // ดูดขอบ/กึ่งกลางของกรอบที่เห็น
+        const s = applySnap(rx + f.x - d.x, ry + f.y - d.y, f.w, f.h, snapT.current, SNAP_PX / scale)
+        rx = s.x - (f.x - d.x)
+        ry = s.y - (f.y - d.y)
         // อัปเดต state เฉพาะเมื่อเส้นดูดเปลี่ยน — ไม่ re-render blueprint ทุกเฟรมโดยไม่จำเป็น
         if (s.vx !== snap.vx || s.vy !== snap.vy) setSnap({ vx: s.vx, vy: s.vy })
       } else if (snap.vx !== null || snap.vy !== null) {
@@ -2451,7 +2457,10 @@ export const DielineSVG = memo(function DielineSVG({
               <ShapeOutlineHit e={d} sw={Math.max(d.strokeW, hpx(LINE_HIT_PX))} />
             )}
             {/* ข้อความรับคลิกทั้งกรอบ (ไม่ใช่แค่เส้นอักษร) — จำเป็นกับเอฟเฟกต์กลวง/ซ้อนเหลื่อมที่ตัวอักษรไม่มีพื้น */}
-            {d.type === 'text' && <rect x={d.x} y={d.y} width={w} height={h} fill="transparent" />}
+            {d.type === 'text' && (() => {
+              const f = localFrame(d)
+              return <rect x={c.x + f.x} y={c.y + f.y} width={f.w} height={f.h} fill="transparent" />
+            })()}
             {d.type === 'image' && cropId !== d.id && lowResDpi?.has(d.id) && (
               <LowResBadge x={d.x} y={d.y} fs={badgeFs} text={`⚠ ${lowResDpi.get(d.id)} dpi`} />
             )}
@@ -2473,12 +2482,14 @@ export const DielineSVG = memo(function DielineSVG({
       {/* กรอบเลือก + มือจับ (หมุน/ย่อขยาย/ลบ/จุดเส้น) เป็นชั้นบนสุดแยกจากตัวชิ้น — ไม่งั้นชิ้นที่อยู่เลเยอร์บนกว่าบังมือจับ
           (ผู้ใช้แจ้ง 5 ธ.ค. 2026); transform เดียวกับชิ้น และลากย้ายเลื่อนตามผ่าน dragPreview (g.deco-handles[data-id]) */}
       {decos.filter((d) => !d.hidden && selectedIds.includes(d.id) && cropId !== d.id).map((d) => {
-        const w = elW(d)
-        const h = elH(d)
+        // กรอบตามรูปจริง (เส้นวาดรวมส่วนโค้ง / อักษรโค้งรวมตัวอักษร) — กลุ่มนี้หมุนรอบกึ่งกลางชิ้นเหมือนตัวชิ้น
+        const { w, h, ...lf } = localFrame(d)
         const c = elCenter(d)
+        const fx = c.x + lf.x
+        const fy = c.y + lf.y
         // ก้านหมุน/กากบาทลบ โชว์เฉพาะตอนเลือกชิ้นเดียว — โหมดเลือกหลายรายการ (ขั้นเลือก) ขยับ/ย่อ/หมุนไม่ได้ จึงไม่มีมือจับ
         const single = selectedIds.length === 1 && !multiSelect
-        const handleY = d.y - hpx(ROT_GAP_PX) // ก้านหมุนเหนือกล่อง (ระยะคงที่บนจอ)
+        const handleY = fy - hpx(ROT_GAP_PX) // ก้านหมุนเหนือกล่อง (ระยะคงที่บนจอ)
         // พื้นที่กดของมุมหดลงเมื่อกล่องเล็กบนจอ (≥ ขนาดที่เห็น) — เหลือที่ให้มือจับกลางขอบของข้อความบรรทัดเดียว
         const cornerHitPx = Math.min(HANDLE_HIT_PX, Math.max(HANDLE_PX + 1, (Math.min(w, h) * (pxPerMm || 1)) / 4))
         if (d.type === 'shape' && d.shape === 'line') {
@@ -2504,8 +2515,8 @@ export const DielineSVG = memo(function DielineSVG({
           <g key={d.id} data-id={d.id} className="deco-handles" transform={`rotate(${d.rot} ${c.x} ${c.y})`}>
               <>
                 <rect
-                  x={d.x}
-                  y={d.y}
+                  x={fx}
+                  y={fy}
                   width={w}
                   height={h}
                   fill="none"
@@ -2518,26 +2529,26 @@ export const DielineSVG = memo(function DielineSVG({
                 {editable && single && pointEdit !== d.id && !d.locked && (
                   <g className="rot-handle" onPointerDown={(e) => startRotate(e, d)}>
                     <line
-                      x1={c.x}
-                      y1={d.y}
-                      x2={c.x}
+                      x1={fx + w / 2}
+                      y1={fy}
+                      x2={fx + w / 2}
                       y2={handleY}
                       stroke={SEL_COLOR}
                       strokeWidth={1}
                       vectorEffect="non-scaling-stroke"
                     />
-                    <circle cx={c.x} cy={handleY} r={hpx(HANDLE_HIT_PX)} fill="transparent" />
-                    <circle cx={c.x} cy={handleY} r={hpx(ROT_R_PX)} fill={HANDLE_FILL} stroke={SEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                    <circle cx={fx + w / 2} cy={handleY} r={hpx(HANDLE_HIT_PX)} fill="transparent" />
+                    <circle cx={fx + w / 2} cy={handleY} r={hpx(ROT_R_PX)} fill={HANDLE_FILL} stroke={SEL_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />
                   </g>
                 )}
                 {/* มือจับ 4 มุม — ลากย่อ-ขยาย (มุมตรงข้ามตรึง) */}
                 {editable && single && pointEdit !== d.id && onResize && !d.locked &&
                   (
                     [
-                      ['nw', d.x, d.y],
-                      ['ne', d.x + w, d.y],
-                      ['sw', d.x, d.y + h],
-                      ['se', d.x + w, d.y + h],
+                      ['nw', fx, fy],
+                      ['ne', fx + w, fy],
+                      ['sw', fx, fy + h],
+                      ['se', fx + w, fy + h],
                     ] as const
                   ).map(([corner, hx, hy]) => (
                     <g key={corner} style={{ cursor: corner === 'nw' || corner === 'se' ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={(e) => startResize(e, d, corner)}>
@@ -2558,13 +2569,13 @@ export const DielineSVG = memo(function DielineSVG({
                 {/* มือจับกลางขอบ — ปรับกว้าง/สูงแกนเดียวอิสระ (รูปทรง/เส้นวาด/รูปที่ไม่ล็อกสัดส่วน);
                     ซ่อนเมื่อด้านนั้นสั้นบนจอจนมือจับจะชนมุม */}
                 {editable && single && pointEdit !== d.id && onResize && !d.locked
-                  && (d.type === 'text' || (resizeAspect == null && ((d.type === 'shape' && d.shape !== 'line') || d.type === 'path' || d.type === 'image'))) &&
+                  && ((d.type === 'text' && !isCurvedText(d)) || (resizeAspect == null && ((d.type === 'shape' && d.shape !== 'line') || d.type === 'path' || d.type === 'image'))) &&
                   (
                     [
-                      ['n', d.x + w / 2, d.y],
-                      ['s', d.x + w / 2, d.y + h],
-                      ['w', d.x, d.y + h / 2],
-                      ['e', d.x + w, d.y + h / 2],
+                      ['n', fx + w / 2, fy],
+                      ['s', fx + w / 2, fy + h],
+                      ['w', fx, fy + h / 2],
+                      ['e', fx + w, fy + h / 2],
                     ] as const
                   )
                     // ข้อความ: ซ้าย-ขวา = ความกว้างกล่อง (ตัดบรรทัดเอง) — ไม่มีบน-ล่าง ความสูงตามจำนวนบรรทัด
@@ -2611,7 +2622,7 @@ export const DielineSVG = memo(function DielineSVG({
                     {(() => {
                       // อยู่มุมขวาบน "บนจอ" เสมอ ไม่หมุนตามชิ้น/มุมมอง (ผู้ใช้ขอ 21 ธ.ค. 2026): มุมขวาบนของกรอบตั้งตรงที่ครอบกล่องหลังหมุน
                       // แล้วแปลงกลับเป็นพิกัดในกลุ่มที่หมุนอยู่ — กากบาทหมุนกลับให้ตั้งตรง
-                      const { x: dx, y: dy } = delHandlePos(d.x, d.y, w, h, d.rot + rot, hpx(DEL_GAP_PX))
+                      const { x: dx, y: dy } = delHandlePos(fx, fy, w, h, d.rot + rot, hpx(DEL_GAP_PX))
                       const r = hpx(DEL_R_PX)
                       const k = r * 0.5
                       return (
@@ -2628,7 +2639,7 @@ export const DielineSVG = memo(function DielineSVG({
                   </g>
                 )}
                 {pointEdit === d.id && (
-                  <text x={d.x + w / 2} y={d.y - hpx(10)} textAnchor="middle" fontSize={hpx(11)} fontWeight={600} fill={SEL_COLOR} stroke="none" pointerEvents="none">
+                  <text x={fx + w / 2} y={fy - hpx(10)} textAnchor="middle" fontSize={hpx(11)} fontWeight={600} fill={SEL_COLOR} stroke="none" pointerEvents="none">
                     {t('แก้จุด · ดับเบิลคลิกเส้นเพิ่มจุด · ดับเบิลคลิกจุดสลับมุม/โค้ง · Delete ลบจุด · Esc ออก', 'Edit points · double-click line to add · double-click point for corner/curve · Delete removes · Esc exits')}
                   </text>
                 )}

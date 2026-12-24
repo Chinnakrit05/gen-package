@@ -175,18 +175,26 @@ function isCardDieline(dieline: Dieline): boolean {
 
 // เลื่อนกล้องให้เห็นแผ่นคลี่เต็มใบเมื่อขนาดแผ่นเปลี่ยนอย่างมีนัย
 // (ไม่ refit ทุกติ๊กของ slider เพื่อไม่แย่งมุมกล้องที่ผู้ใช้หมุนไว้)
+// ฝั่งที่แผงหน้าหันไป (+1 = +Z, −1 = −Z เมื่อแผงรากคือแผงหน้า) — กล้องเริ่มต้นและเส้นบอกขนาดใช้ร่วมกัน
+const viewSide = (dieline: Dieline): 1 | -1 => (dieline.panels[0].id === 'front' && dieline.panels.length > 1 ? -1 : 1)
+
 function FitCamera({ dieline, previewDepth }: { dieline: Dieline; previewDepth?: number }) {
   const camera = useThree((s) => s.camera)
   const controls = useThree((s) => s.controls) as { target?: THREE.Vector3; update?: () => void } | null
   const size = useThree((s) => s.size)
   const lastDiag = useRef(0)
   const lastPreview = useRef(false)
+  const lastSide = useRef(0)
 
   useLayoutEffect(() => {
     const diag = Math.hypot(dieline.width, dieline.height)
     const preview = previewDepth !== undefined
-    if (lastPreview.current === preview && lastDiag.current && Math.abs(diag - lastDiag.current) / lastDiag.current < 0.18) return
+    // แผงรากพิมพ์หันไปทาง −Z: template ที่รากคือแผงหน้า กล้องต้องอยู่ฝั่งนั้น ไม่งั้นเปิดมาเห็นด้านหลังกล่อง
+    // (T10 รายงาน ai-pilot รอบ 3); ชุดไฟหมุนตามกล้อง แสงจึงเหมือนเดิม
+    const side = viewSide(dieline)
+    if (lastSide.current === side && lastPreview.current === preview && lastDiag.current && Math.abs(diag - lastDiag.current) / lastDiag.current < 0.18) return
     lastPreview.current = preview
+    lastSide.current = side
     lastDiag.current = diag
 
     // ฉากถูกจัดกึ่งกลางที่แผงหน้า (root ของ fold tree) ไม่ใช่กึ่งกลางแผ่น
@@ -215,9 +223,9 @@ function FitCamera({ dieline, previewDepth }: { dieline: Dieline; previewDepth?:
       // stage, leaving the normal whole-sheet framing for the fold animation.
       const radius = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), previewDepth) / 2
       const dist = radius * 1.32 / Math.sin(Math.atan(tanV * Math.min(1, aspect)))
-      camera.position.set(-0.46, 0.26, front.id === 'front' ? -1 : 1).normalize().multiplyScalar(dist)
+      camera.position.set(-0.46, 0.26, side).normalize().multiplyScalar(dist)
     } else {
-      camera.position.set(0.5, 0.42, 1).normalize().multiplyScalar(Math.max(distV, distH, 320))
+      camera.position.set(0.5 * side, 0.42, side).normalize().multiplyScalar(Math.max(distV, distH, 320))
     }
     camera.lookAt(0, 0, 0)
     controls?.target?.set(0, 0, 0)
@@ -473,7 +481,7 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
           <meshStandardMaterial color="#3e4a54" roughness={0.55} metalness={0.1} />
         </mesh>
       )}
-      {dims && dims.length > 0 && <DimBadge3D targetRef={modelRef} dims={dims} lengthUnit={lengthUnit ?? 'mm'} variant={dimVariant} />}
+      {dims && dims.length > 0 && <DimBadge3D targetRef={modelRef} dims={dims} lengthUnit={lengthUnit ?? 'mm'} variant={dimVariant} back={viewSide(dieline) < 0} />}
     </>
   )
 }
@@ -567,7 +575,7 @@ function CardModel({ dieline, mat, decos, fillColor, fillImage, fillGrad, dims, 
           <meshStandardMaterial ref={backMat} map={tex ?? paper?.color ?? null} color={tex || paper ? '#ffffff' : mat.color} {...finishMaterialProps(maps, rough, metal)} normalMap={maps.bump ?? paper?.normal ?? null} />
         </mesh>
       </group>
-      {dims && dims.length > 0 && <DimBadge3D targetRef={modelRef} dims={dims} lengthUnit={lengthUnit ?? 'mm'} variant={dimVariant} />}
+      {dims && dims.length > 0 && <DimBadge3D targetRef={modelRef} dims={dims} lengthUnit={lengthUnit ?? 'mm'} variant={dimVariant} back={viewSide(dieline) < 0} />}
     </>
   )
 }

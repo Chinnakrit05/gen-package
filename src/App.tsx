@@ -76,6 +76,12 @@ import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
   newGroupId,
   type AlignMode,
   recenter,
+  reflowText,
+  frameRect,
+  offSheet,
+  isInked,
+  MIN_ITEM_MM,
+  TEXT_SIZE_RANGE,
   withTextW,
   measureText,
   textInnerSVG,
@@ -578,7 +584,7 @@ function DimField({ label, value, min, max, disabled, unit: unitProp, step = 0.5
   const dMin = toDisp(min)
   const dMax = toDisp(max)
   const dStep = unitStep(lengthUnit, step)
-  const commit = (vmm: number) => onChange(clamp(Number.isFinite(vmm) ? vmm : min, min, max))
+  const commit = (vmm: number) => onChange(clamp(Number.isFinite(vmm) ? vmm : value, min, max))
   const inTopBar = useContext(TopBarCtx) // เรียก hook แบบไม่มีเงื่อนไข
   const pop = popProp || inTopBar // ในแถบบน = โหมด dropdown อัตโนมัติ
   const [open, setOpen] = useState(false)
@@ -657,11 +663,20 @@ function DimField({ label, value, min, max, disabled, unit: unitProp, step = 0.5
       }}
       onBlur={() => {
         setEditing(false)
-        commit(toMm(Number(text))) // clamp ตอนออกจากช่อง (เป็น มม.)
+        // clamp ตอนออกจากช่อง (เป็น มม.); ลบจนว่าง = คืนค่าเดิม ไม่ใช่ค่าต่ำสุด
+        if (text.trim() !== '') commit(toMm(Number(text)))
         onEditBoundary?.()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
       }}
     />
   )
+  // ค่าที่พิมพ์อยู่นอกช่วง → บอกช่วงที่รับ (ออกจากช่องแล้วปรับเข้าช่วงให้เอง; T18 รายงาน ai-pilot รอบ 3)
+  const typed = Number(text)
+  const rangeNote = editing && text.trim() !== '' && Number.isFinite(typed) && (typed < dMin || typed > dMax)
+    ? <span className="field-range" role="status">{tr(`รับ ${dMin}–${dMax} ${unitLabel}`, `Allowed ${dMin}–${dMax} ${unitLabel}`)}</span>
+    : null
   const slider = (
     <input
       type="range"
@@ -722,6 +737,7 @@ function DimField({ label, value, min, max, disabled, unit: unitProp, step = 0.5
                   {unitLabel}
                 </span>
               </span>
+              {rangeNote}
               {slider}
             </div>,
             document.body,
@@ -735,6 +751,7 @@ function DimField({ label, value, min, max, disabled, unit: unitProp, step = 0.5
       <span>{label}</span>
       {slider}
       <span className="field-num">{num}</span>
+      {rangeNote}
     </div>
   }
 
@@ -747,6 +764,7 @@ function DimField({ label, value, min, max, disabled, unit: unitProp, step = 0.5
           {unitLabel}
         </span>
       </span>
+      {rangeNote}
       {slider}
     </div>
   )
@@ -2914,11 +2932,12 @@ export default function App({
             art: stickerArt,
             sheet: { w: dieline.width, h: dieline.height },
             contour: !!stickerLoops,
+            empty: !fillColor && !fillImage && !fillGrad && !decos.some(isInked),
             clearNoWhite:
               mat.clear && !mat.underbase ? { lightFill: !!fillColor && hexLuminance(fillColor) > 0.8 } : undefined,
           })
         : [],
-    [isSticker, dieline, stickerArt, stickerLoops, mat.clear, mat.underbase, fillColor],
+    [isSticker, dieline, stickerArt, stickerLoops, mat.clear, mat.underbase, fillColor, fillImage, fillGrad, decos],
   )
   // แผ่นสติกเกอร์หลายดวง: ออกแบบดวงเดียว ระบบเรียงซ้ำเต็มแผ่น (ไฟล์ส่งออกเป็นทั้งแผ่น)
   // memo: แผ่นกำหนดเองสร้าง object ใหม่ทุกครั้ง — ถ้าไม่ memo พรีวิว/ภาพย่อจะคำนวณซ้ำไม่จบ
@@ -4292,7 +4311,12 @@ export default function App({
   // แก้เฉพาะชิ้นที่เลือก (ชิ้นเดียว) ผ่านฟังก์ชันแปลง (คงชนิด image/text ไว้)
   const patchSelected = (fn: (d: Deco) => Deco) => {
     if (!selectedId) return
-    editDecos((ds) => ds.map((d) => (d.id === selectedId ? fn(d) : d)))
+    editDecos((ds) => ds.map((d) => {
+      if (d.id !== selectedId) return d
+      const next = fn(d)
+      // ข้อความกว้าง/สูงเปลี่ยน → คงจุดยึด (จัดกลาง = กึ่งกลางเดิม) ทุกช่องปรับผ่านที่นี่
+      return d.type === 'text' && next.type === 'text' ? reflowText(next.text === d.text ? dieline : null, d, next) : next
+    }))
   }
 
   // แก้แถวตารางโภชนาการทีละแถว (rows = สารอาหาร, vitamins = วิตามิน/แร่ธาตุ)
@@ -4332,7 +4356,7 @@ export default function App({
 
   // ลากจุดปลายเส้นตรง — ตำแหน่ง/ความยาว/มุมเปลี่ยนพร้อมกัน (ความหนา h คงเดิม)
   const lineEndsDeco = (id: string, x: number, y: number, w: number, rot: number) =>
-    editDecos((ds) => ds.map((d) => (d.id === id && d.type === 'shape' && d.shape === 'line' ? { ...d, x, y, w: Math.max(2, w), rot } : d)))
+    editDecos((ds) => ds.map((d) => (d.id === id && d.type === 'shape' && d.shape === 'line' ? { ...d, x, y, w: Math.max(MIN_ITEM_MM, w), rot } : d)))
 
   const removeDeco = (id: string) =>
     setDecos((ds) => {
@@ -4347,13 +4371,16 @@ export default function App({
       ds.map((d) => {
         if (d.id !== id) return d
         let next: Deco
-        if (d.type === 'shape' || d.type === 'path') next = { ...d, x, y, w: Math.max(2, r1(w)), h: Math.max(2, r1(h)) }
-        else if (d.type === 'nutrition') next = { ...d, x, y, w: Math.max(20, r1(w)) }
+        if (d.type === 'shape' || d.type === 'path') {
+          // กรอบที่ลาก = กรอบตามรูปจริง (เส้นวาดรวมส่วนโค้ง) → คูณกลับเป็น w,h ของชิ้น
+          const f = frameRect(d)
+          next = { ...d, w: (d.w * Math.max(MIN_ITEM_MM, r1(w))) / f.w, h: (d.h * Math.max(MIN_ITEM_MM, r1(h))) / f.h }
+        } else if (d.type === 'nutrition') next = { ...d, x, y, w: Math.max(20, r1(w)) }
         else if (d.type === 'image') {
           if (lockAspect) {
-            const nw = Math.max(5, r1(w))
+            const nw = Math.max(MIN_ITEM_MM, r1(w))
             next = { ...d, x, y, w: nw, h: r1(nw / d.aspect) }
-          } else next = { ...d, x, y, w: Math.max(5, r1(w)), h: Math.max(5, r1(h)) }
+          } else next = { ...d, x, y, w: Math.max(MIN_ITEM_MM, r1(w)), h: Math.max(MIN_ITEM_MM, r1(h)) }
         } else if (d.type === 'text') {
           if (anchor.sy === 0) {
             // มือจับขอบซ้าย/ขวา (แบบ Canva): กำหนดความกว้างกล่อง ข้อความตัดบรรทัดเอง ขนาดตัวอักษรไม่เปลี่ยน;
@@ -4364,14 +4391,15 @@ export default function App({
             return { ...wrapped, x: pos.x, y: pos.y }
           }
           // มุม: ย่อขยายทั้งก้อน (ขนาดตัวอักษรตามความสูง) กล่องกว้างคงที่ขยายตามสัดส่วนเดียวกัน
-          const cur = elH(d) || 1
-          const size = clamp(Math.round((d.size * h) / cur), 3, 120)
+          const cur = frameRect(d).h || 1
+          const size = clamp(Math.round((d.size * h) / cur), ...TEXT_SIZE_RANGE)
           const boxW = d.boxW ? r1((d.boxW * size) / d.size) : undefined
           next = withTextW({ ...d, size, x, y, ...(boxW ? { boxW } : {}) })
         } else return d
         // ขนาดจริงต่างจากกรอบที่ลาก (ปัดฟอนต์/วัดความกว้างข้อความ/ล็อกสัดส่วน/สูงตามเนื้อหา) → วางใหม่ให้มุมตรึงไม่เลื่อน
-        const pos = reanchorBox({ x, y, w, h }, { w: elW(next), h: elH(next) }, d.rot, anchor)
-        return { ...next, x: pos.x, y: pos.y }
+        const f = frameRect(next)
+        const pos = reanchorBox({ x, y, w, h }, f, d.rot, anchor)
+        return { ...next, x: next.x + pos.x - f.x, y: next.y + pos.y - f.y }
       }),
     )
 
@@ -4379,7 +4407,7 @@ export default function App({
   const resizeAspect =
     selected && selectedIds.length === 1
       ? selected.type === 'text' || (selected.type === 'image' && lockAspect)
-        ? elW(selected) / (elH(selected) || 1)
+        ? frameRect(selected).w / (frameRect(selected).h || 1)
         : null
       : null
 
@@ -4391,6 +4419,9 @@ export default function App({
     setDecos((ds) => ds.filter((d) => !kill.has(d.id)))
     setSelectedIds((cur) => cur.filter((x) => !kill.has(x)))
   }
+
+  // ชิ้นที่เลือกหลุดออกนอกแผ่นทั้งชิ้น (T12) — แถบปรับแต่งเตือนพร้อมปุ่มนำกลับ
+  const offSheetSel = dieline && selected ? offSheet(dieline, decos, [selected.id]) : null
 
   const recenterSelected = () => {
     if (!selected || !dieline) return
@@ -4552,6 +4583,13 @@ export default function App({
         redo()
         return
       }
+      // Ctrl+A = เลือกทุกชิ้นบนแบบ (ไม่รวมที่ซ่อน/ล็อก; T8 รายงาน ai-pilot รอบ 3 — เดิมไปเลือกข้อความหน้าเว็บ)
+      // ช่องพิมพ์/หน้าต่างที่เปิดทับ/แท็บออกแบบ (ไม่มี blueprint) = ของเบราว์เซอร์ตามเดิม
+      if (mod && !e.shiftKey && !e.altKey && isLetterKey(e, 'a') && !textEntry && sideTab !== 'design' && !document.querySelector('[aria-modal="true"]')) {
+        e.preventDefault()
+        if (!penMode) selectMany(decos.filter((d) => !d.hidden && !d.locked).map((d) => d.id), false)
+        return
+      }
       if (typing) return
       if (bgRemoveId) return // หน้าต่างลบพื้นหลังเปิดอยู่ — ไม่ให้คีย์ลบ/ลูกศร/สำเนาไปโดนชิ้นงานข้างหลัง
       if (mod && isLetterKey(e, 'd')) {
@@ -4689,7 +4727,7 @@ export default function App({
   }, [selectedIds, decos, dieline, readOnly, showingLegacyArtworkPreview, aiBusy, projectBusy])
 
   // ควบคุมการพับ — แถบบนสุดของมุมมอง 3D (โชว์เฉพาะวัสดุที่พับได้)
-  const foldBar = mat.foldable && (!v2Model || (!isCard && !isSticker)) ? (
+  const foldBar = mat.foldable && !isCard && !isSticker ? (
     <div className={isV2 ? 'fold-bar v2-model-fold' : 'fold-bar'}>
       <button type="button" className="fold-play" onClick={play}>
         {isV2 ? <><img src={modelViewerAssets.play} alt="" />{t('เริ่มการพับ', 'Play folding')}</> : t('▶ พับให้ดู', '▶ Play fold')}
@@ -6065,7 +6103,7 @@ export default function App({
               cutoutAllowed={cutoutAllowed} cutoutStatus={selected ? cutoutStatus.get(selected.id) : undefined} paperColor={fillColor}
               usedColors={usedColors.filter((c): c is string => typeof c === 'string')} canRemoveBg={canEditImages && bgRemovable(selected)}
               onRemoveBg={() => { if (selected) { setPenMode(false); setBgRemoveId(selected.id) } }} />}
-            {v2Tool === 'layers' && <EditorLayersPanel decos={decos} selectedIds={selectedIds} disabled={aiBusy || projectBusy}
+            {v2Tool === 'layers' && <EditorLayersPanel decos={decos} sheet={dieline} selectedIds={selectedIds} disabled={aiBusy || projectBusy}
               lockAspect={lockAspect} onLockAspect={setLockAspect} onSelect={selectDeco}
               onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}
               onEdit={editDecos} onPatch={patchSelected} onAlign={alignSelected} onRestack={restackSelected}
@@ -7721,7 +7759,7 @@ export default function App({
                         <DimField
                           label={t('ความยาว', 'Length')}
                           value={Math.round(selected.w * 10) / 10}
-                          min={2}
+                          min={MIN_ITEM_MM}
                           max={Math.round(dieline.width)}
                           disabled={aiBusy}
                           onChange={(v) => patchSelected((d) => (d.type === 'shape' ? { ...d, w: v } : d))}
@@ -7881,7 +7919,7 @@ export default function App({
                           label={t('กว้าง', 'Width')}
                           icon={<IconWidth />}
                           value={Math.round(selected.w * 10) / 10}
-                          min={2}
+                          min={MIN_ITEM_MM}
                           max={Math.round(dieline.width)}
                           disabled={aiBusy}
                           onChange={(v) => patchSelected((d) => (d.type === 'shape' || d.type === 'path' ? { ...d, w: v } : d))}
@@ -7890,7 +7928,7 @@ export default function App({
                           label={t('สูง', 'Height')}
                           icon={<IconHeight />}
                           value={Math.round(selected.h * 10) / 10}
-                          min={2}
+                          min={MIN_ITEM_MM}
                           max={Math.round(dieline.height)}
                           disabled={aiBusy}
                           onChange={(v) => patchSelected((d) => (d.type === 'shape' || d.type === 'path' ? { ...d, h: v } : d))}
@@ -7904,8 +7942,8 @@ export default function App({
                           label={t('ขนาดตัวอักษร', 'Font size')}
                           icon={<IconFontSize />}
                           value={selected.size}
-                          min={3}
-                          max={120}
+                          min={TEXT_SIZE_RANGE[0]}
+                          max={TEXT_SIZE_RANGE[1]}
                           disabled={aiBusy}
                           onChange={(v) => patchSelected((d) => (d.type === 'text' ? withTextW({ ...d, size: v }) : d))}
                         />
@@ -8252,7 +8290,7 @@ export default function App({
                           label={t('กรอบ กว้าง', 'Frame width')}
                           icon={<IconWidth />}
                           value={Math.round(selected.w * 10) / 10}
-                          min={5}
+                          min={MIN_ITEM_MM}
                           max={Math.round(dieline.width)}
                           disabled={aiBusy}
                           onChange={(v) =>
@@ -8273,7 +8311,7 @@ export default function App({
                           label={t('กรอบ สูง', 'Frame height')}
                           icon={<IconHeight />}
                           value={Math.round(selected.h * 10) / 10}
-                          min={5}
+                          min={MIN_ITEM_MM}
                           max={Math.round(dieline.height)}
                           disabled={aiBusy}
                           onChange={(v) =>
@@ -8442,6 +8480,7 @@ export default function App({
                       value={selected.rot}
                       min={-180}
                       max={180}
+                      unit="°"
                       disabled={aiBusy}
                       onChange={(deg) => patchSelected((d) => ({ ...d, rot: deg }))}
                     />
@@ -8471,9 +8510,13 @@ export default function App({
                         {t('มม.', 'mm')}
                       </label>
                     </div>
+                    {offSheetSel && <span className="off-sheet" role="alert">
+                      {t('อยู่นอกแผ่น', 'Off the sheet')}
+                      <button type="button" disabled={aiBusy || !!selected.locked} onClick={() => nudgeSelected(offSheetSel.dx, offSheetSel.dy)}>{t('นำกลับเข้าแผ่น', 'Bring back')}</button>
+                    </span>}
                     <span className="tb-sep" />
                     <ToolPopover icon={<IconPosition />} title={t('จัดตำแหน่ง / พลิก', 'Position / flip')}>
-                      <div className="pop-title">{t('จัดแนวในแผงหน้า', 'Align on front panel')}</div>
+                      <div className="pop-title">{t('จัดแนวในด้านที่ชิ้นอยู่', 'Align on this panel')}</div>
                       <div className="align-grid">
                         <span className="align-axis">↔</span>
                         <button title={t('ชิดซ้าย', 'Align left')} aria-label={t('ชิดซ้าย', 'Align left')} onClick={() => alignSelected('left')}>⭰</button>
@@ -8504,7 +8547,7 @@ export default function App({
                         >
                           ⥯
                         </button>
-                        <button className="tb-ic" title={t('วางกลางแผงหน้า', 'Centre on front panel')} aria-label={t('วางกลางแผงหน้า', 'Centre on front panel')} onClick={recenterSelected}>
+                        <button className="tb-ic" title={t('วางกลางด้านที่ชิ้นอยู่', 'Centre on this panel')} aria-label={t('วางกลางด้านที่ชิ้นอยู่', 'Centre on this panel')} onClick={recenterSelected}>
                           ⊕
                         </button>
                       </div>
@@ -8782,6 +8825,23 @@ export default function App({
                 </div>
                 <p className="hint">{t('ใช้ตอนขอราคาจากโรงงาน — ไม่มีผลกับรูปกล่องหรือไฟล์ไดคัท', 'Used for factory quotes — does not affect the box or the die-cut file')}</p>
                 <div className="grp-sub">{t('จำนวนต่อแผ่น (imposition)', 'Pieces per sheet (imposition)')}</div>
+                {stickerSheet && sheetLayout ? (
+                  // แผ่นสติกเกอร์: จำนวนตามแผ่นที่ตั้งไว้ในหน้าออกแบบ — ไม่ใช่แผ่นพิมพ์ใหญ่ (T9)
+                  sheetLayout.count > 0 ? (
+                    <>
+                      <StickerSheetPreview layout={sheetLayout} sheetDieline={exportDieline} piece={dieline} thumb={stickerThumb} fillColor={fillImage ? null : fillColor} watermark={watermark} />
+                      <div className="imp-result">
+                        <div>
+                          <b>{sheetLayout.count}</b> {t('ดวง/แผ่น', 'per sheet')} · {stickerSheet.id === 'custom' ? t('แผ่นกำหนดเอง', 'Custom sheet') : stickerSheet.nameTh} ({stickerSheet.w}×{stickerSheet.h} {t('มม.', 'mm')})
+                        </div>
+                        <div className="imp-need">
+                          {t(`ผลิต ${qty.toLocaleString('th-TH')} ดวง → ใช้`, `${qty.toLocaleString('en-US')} pcs →`)}{' '}
+                          <b>{sheetsNeeded(qty, sheetLayout.count).toLocaleString(t('th-TH', 'en-US'))}</b> {t('แผ่น', 'sheets')}
+                        </div>
+                      </div>
+                    </>
+                  ) : <p className="hint warn">{t('ดวงใหญ่กว่าแผ่นนี้ — เลือกแผ่นใหญ่ขึ้นหรือลดขนาดดวง', 'The sticker is bigger than this sheet — try a larger sheet or a smaller sticker')}</p>
+                ) : <>
                 <select
                   value={sheetId}
                   disabled={aiBusy}
@@ -8887,6 +8947,7 @@ export default function App({
                     `${DEFAULT_OPT.margin} mm sheet margin all round · compares upright vs 90° and keeps the higher count — a rough estimate that doesn’t mix orientations on one sheet`,
                   )}
                 </p>
+                </>}
               </Group>}
 
               <Group title={t('สำรอง / ย้ายงาน', 'Backup / transfer')} open={groups.backup} onToggle={() => toggleGroup('backup')}>
@@ -9002,7 +9063,7 @@ export default function App({
             ) : (
             <>
             {/* host แถบเครื่องมือ (Canva) — ลอยทับบน dieline (portal มาลงที่นี่เมื่อเลือกชิ้น) */}
-            {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar backgroundColor={fillColor} backgroundGrad={fillGrad} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }}
+            {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar selection={decos.filter((d) => selectedIds.includes(d.id))} backgroundColor={fillColor} backgroundGrad={fillGrad} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }}
               onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' || (selectedIds.length > 0 && decos.every((d) => !selectedIds.includes(d.id) || d.type === 'shape' || d.type === 'path' || d.type === 'image')) ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode('pick')} onMultiConfirm={confirmMultiMode} onMultiDone={finishMultiMode} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
             {isV2 && sideTab === 'artwork' && softProof && <span className="v2-print-mode" role="status">{/* ป้ายเดียวกันทั้งสองภาษา (ผู้ใช้เลือก 9 ธ.ค. 2026) */}Print Mode · CMYK</span>}
             <div className="deco-topbar-host" ref={setDecoBar} />
@@ -9051,9 +9112,7 @@ export default function App({
                       return ds.map((d) => {
                         if (d.id !== id || d.type !== 'text') return d
                         // พิมพ์แก้แล้วความกว้างเปลี่ยน: จัดกลาง = คงกึ่งกลาง, ชิดขวา = คงขอบขวา (ช่องตารางไม่เลื่อนหลุดกลาง)
-                        const next = withTextW({ ...d, text })
-                        const dx = d.align === 'center' ? (d.w - next.w) / 2 : d.align === 'right' ? d.w - next.w : 0
-                        return dx ? { ...next, x: d.x + dx } : next
+                        return reflowText(null, d, withTextW({ ...d, text }))
                       })
                     }),
                   onUndo: undo,
@@ -9166,7 +9225,7 @@ export default function App({
           return <ExportModal
             preview={viewer3D}
             dielinePreview={isBanner ? undefined : <DielineSVG dieline={shownDieline} showDims={showDims} decos={decos} guides={guides}
-              fillColor={fillColor} fillGrad={fillGrad} fillImage={fillImage} lengthUnit={unit} darkMarks={dark}
+              fillColor={fillColor} fillGrad={fillGrad} fillImage={fillImage} lengthUnit={unit} darkMarks={dark} cutouts={cutoutStatus}
               clearFilm={isSticker && !!mat.clear} stock={(isSticker || isCard) && !mat.clear ? stockLook : undefined} watermark={watermark} />}
             name={activeName}
             onRename={(n) => setProjects((prev) => prev.map((p) => (p.id === activeId ? { ...p, name: n } : p)))}
@@ -9188,7 +9247,21 @@ export default function App({
             showBleed={showGuides}
             onShowBleed={isBanner ? undefined : setShowGuides}
             backup={<div className="v2x-row"><span>{t('ไฟล์งาน (.genpkg.json)', 'Project file (.genpkg.json)')}</span><button type="button" className="v2x-link" disabled={aiBusy} onClick={exportProject}>{t('ส่งออกงานนี้', 'Export this project')}</button></div>}
-            production={isBanner || readOnly ? undefined : {
+            production={isBanner || readOnly ? undefined : stickerSheet && sheetLayout ? {
+              // แผ่นสติกเกอร์หลายดวง: ค่าแผ่น/ระยะห่างชุดเดียวกับหน้าโมเดลและไฟล์ที่ส่งออก (T9 รายงาน ai-pilot รอบ 3)
+              qty, onQty: setQty, gutter: sheetGap, gutterRange: [SHEET_GAP, SHEET_GAP_MAX],
+              onGutter: (v) => updateSheet({ sheetGap: v === SHEET_GAP ? undefined : v }),
+              sheets: STICKER_SHEETS.map((s) => ({ id: s.id, label: `${s.nameTh} (${s.w} x ${s.h})` })),
+              sheetId: stickerSheet.id, onSheet: (id) => updateSheet({ sheet: id as StickerCut['sheet'] }),
+              custom: { w: stickerSheet.w, h: stickerSheet.h }, customRange: [CUSTOM_SHEET_MIN, CUSTOM_SHEET_MAX],
+              onCustom: (c) => updateSheet({ sheetW: clamp(c.w, CUSTOM_SHEET_MIN, CUSTOM_SHEET_MAX), sheetH: clamp(c.h, CUSTOM_SHEET_MIN, CUSTOM_SHEET_MAX) }),
+              material: t(mat.nameTh, mat.nameEn),
+              diagram: sheetLayout.count > 0
+                ? <StickerSheetPreview layout={sheetLayout} sheetDieline={exportDieline} piece={dieline} thumb={stickerThumb} fillColor={fillImage ? null : fillColor} watermark={watermark} />
+                : <p className="hint warn">{t('ดวงใหญ่กว่าแผ่นนี้ — เลือกแผ่นใหญ่ขึ้นหรือลดขนาดดวง', 'The sticker is bigger than this sheet — try a larger sheet or a smaller sticker')}</p>,
+              perSheet: sheetLayout.count,
+              sheetsNeeded: sheetsNeeded(qty, sheetLayout.count),
+            } : {
               qty, onQty: setQty, gutter, onGutter: setGutter,
               sheets: SHEET_PRESETS.filter((s) => s.id !== '24x35in').map((s, i) => ({ id: s.id, label: t(s.nameTh.replace(/ \(.*\)$/, '').replace('×', ' x '), s.nameEn.replace(/ \(.*\)$/, '').replace('×', ' x ')), recommended: i === 0 })),
               sheetId, onSheet: setSheetId,

@@ -7,7 +7,7 @@ import { STICKER_RULES, loopArea, type AlphaMask } from './stickerContour'
 //  3) ช่องเจาะ (เส้นตัดด้านใน) ≥2 มม.
 //  4) เส้นตัดไม่หักศอก (รัศมีโค้ง ≥0.5 มม.)
 //  5) ชิ้นเล็กเกินไป (ลอกยาก) / เส้นตัดชนขอบแผ่น
-export type PreflightCode = 'art-edge' | 'gap' | 'hole' | 'corner' | 'tiny' | 'edge' | 'clear-light'
+export type PreflightCode = 'no-art' | 'art-edge' | 'gap' | 'hole' | 'corner' | 'tiny' | 'edge' | 'clear-light'
 export interface PreflightIssue {
   code: PreflightCode
   level: 'error' | 'warn'
@@ -108,11 +108,20 @@ export interface PreflightInput {
   contour?: boolean // ไดคัทตามรูป — เตือนเมื่อเส้นตัดชนขอบแผ่น (สี่เหลี่ยมเต็มแผ่นชนขอบโดยตั้งใจ)
   // ฟิล์มใสไม่รองขาว: สีอ่อน/ขาวในลาย (สัดส่วนจาก art.lightRatio) หรือสีพื้นอ่อน จะจางจนแทบมองไม่เห็น
   clearNoWhite?: { lightFill: boolean }
+  empty?: boolean // ยังไม่มีลาย/สีพื้น/รูปพื้นเลย — แผ่นเปล่าไม่นับว่าผ่าน
 }
 
-export function preflightSticker({ loops, art, sheet, contour = false, clearNoWhite }: PreflightInput): PreflightIssue[] {
+export function preflightSticker({ loops, art, sheet, contour = false, clearNoWhite, empty = false }: PreflightInput): PreflightIssue[] {
   const R = STICKER_RULES
   const issues: PreflightIssue[] = []
+  if (empty) {
+    issues.push({
+      code: 'no-art',
+      level: 'warn',
+      th: 'ยังไม่มีลายบนสติกเกอร์ — เพิ่มข้อความ รูป หรือสีพื้นก่อนส่งผลิต',
+      en: 'No artwork on the sticker yet — add text, an image or a background colour before production',
+    })
+  }
   // แยกเส้นนอก / ช่องเจาะ (loop ที่อยู่ในอีก loop)
   const isHole = loops.map((l, i) => loops.some((o, j) => j !== i && inside(l[0], o)))
 

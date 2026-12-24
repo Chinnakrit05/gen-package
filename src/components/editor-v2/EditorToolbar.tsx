@@ -21,7 +21,31 @@ function useFinePointer(): boolean {
   return fine
 }
 
+// สีที่ปุ่มสีแสดง (T15 รายงาน ai-pilot รอบ 3): สีจริง/ไล่สีจริง, ไม่มีสี = วงขาวขีดแดง, หลายสีในชุดที่เลือก = แบ่งช่องตามสี, ชิ้นที่ไม่มีช่องสีนี้ (รูป) = เทา
+const NO_COLOR = 'linear-gradient(to top right, transparent calc(50% - 1.2px), #e5484d calc(50% - 1.2px), #e5484d calc(50% + 1.2px), transparent calc(50% + 1.2px)), #ffffff'
+const NOT_APPLICABLE = '#dfe5e7'
+const isNone = (c: string | null | undefined) => !c || c === 'none'
+const fillPaint = (d: Deco): string | null => {
+  if (d.type !== 'text' && d.type !== 'shape' && d.type !== 'path') return null
+  if (d.grad && !(d.type === 'shape' && d.shape === 'line')) return gradCss(d.grad)
+  const c = d.type === 'text' ? d.color : d.type === 'shape' && d.shape === 'line' ? d.stroke : d.fill
+  return isNone(c) ? NO_COLOR : c
+}
+export function swatchPaint(items: Deco[]): string {
+  const paints = [...new Set(items.map(fillPaint).filter((p): p is string => !!p))]
+  if (paints.length <= 1) return paints[0] ?? NOT_APPLICABLE
+  // ช่องของวงแบ่งต้องเป็นสีเดียว: ไล่สี/ไม่มีสีแทนด้วยสีแรกของไล่สี/ขาว
+  const solid = [...new Set(items.flatMap((d) => {
+    const p = fillPaint(d)
+    return p === null ? [] : p === NO_COLOR ? ['#ffffff'] : 'grad' in d && d.grad ? [d.grad.from] : [p]
+  }))].slice(0, 6)
+  const step = 100 / solid.length
+  return `conic-gradient(${solid.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`).join(', ')})`
+}
+
 interface Props {
+  /** ชิ้นที่เลือกทั้งหมด — ปุ่มสีแสดงสีจริงแม้เลือกหลายชิ้น */
+  selection: Deco[]
   selected: Deco | undefined
   backgroundColor: string | null
   backgroundGrad?: GradientDef | null
@@ -49,7 +73,7 @@ interface Props {
   onUngroup: () => void
 }
 
-export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onColor, count, disabled, advanced, onAdvanced, onStyle, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiDone, onAlign, grouped, onGroup, onUngroup }: Props) {
+export function EditorToolbar({ selection, selected, backgroundColor, backgroundGrad, onColor, count, disabled, advanced, onAdvanced, onStyle, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiDone, onAlign, grouped, onGroup, onUngroup }: Props) {
   const t = useT()
   const cornered = selected?.type === 'shape' && hasCorners(selected.shape)
   const [popover, setPopover] = useState<Pop | null>(null)
@@ -141,18 +165,16 @@ export function EditorToolbar({ selected, backgroundColor, backgroundGrad, onCol
       </>}
       {!text && <><button type="button" className={`v2-color v2-package-color${cornered ? ' is-square' : ''}`} title={t('สีพื้นบรรจุภัณฑ์', 'Package base color')}
         aria-label={t('สีพื้นบรรจุภัณฑ์', 'Package base color')} disabled={disabled}
-        style={{ background: backgroundGrad ? gradCss(backgroundGrad) : backgroundColor ?? '#154049' }} onClick={() => onColor('background')} />
+        style={{ background: backgroundGrad ? gradCss(backgroundGrad) : isNone(backgroundColor) ? NO_COLOR : backgroundColor! }} onClick={() => onColor('background')} />
       {/* เส้นกั้น: สีพื้นแพ็กเกจ | สีชิ้น/เส้นขอบ/ความทึบ/เลเยอร์/สไตล์ | ทำสำเนา/ล็อก/ลบ (ดีไซน์ผู้ใช้ 4 ธ.ค. 2026) */}
       <span className="v2-toolbar-divider" />
       <button type="button" className="v2-color" title={t('สีองค์ประกอบ', 'Element color')}
         aria-label={t('สีองค์ประกอบ', 'Element color')} disabled={blocked || color === undefined}
-        style={{ background: selected && 'grad' in selected && selected.grad
-          ? gradCss(selected.grad)
-          : color && color !== 'none' ? color : '#00a896' }} onClick={() => onColor('fill')} /></>}
+        style={{ background: swatchPaint(selection) }} onClick={() => onColor('fill')} /></>}
       {!text && (selected?.type === 'shape' || selected?.type === 'path') && (
         <button type="button" className="v2-color v2-stroke-color" title={t('สีเส้นขอบ', 'Stroke color')}
           aria-label={t('สีเส้นขอบ', 'Stroke color')} disabled={blocked}
-          style={{ borderColor: stroke && stroke !== 'none' ? stroke : '#154049' }} onClick={() => onColor('stroke')} />
+          style={isNone(stroke) || selected.strokeW <= 0 ? { borderColor: '#b9c6c9', background: NO_COLOR } : { borderColor: stroke }} onClick={() => onColor('stroke')} />
       )}
       <button type="button" className="v2-opacity" title={t('ความทึบ', 'Opacity')} aria-label={t('ความทึบ', 'Opacity')} aria-expanded={popover === 'opacity'} disabled={blocked} onClick={(e) => togglePop('opacity', e.currentTarget)} />
       {/* รูปทรงที่มีมุม (สี่เหลี่ยม/สามเหลี่ยม/หลายเหลี่ยม/ดาว) ปรับขอบมนได้ — วงรี/เส้นไม่มีปุ่มนี้ (ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) */}

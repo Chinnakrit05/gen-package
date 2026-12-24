@@ -48,14 +48,16 @@ export function DimBadge3D({
   dims,
   lengthUnit,
   variant = 'lines',
+  back = false,
 }: {
   targetRef: React.RefObject<THREE.Object3D | null>
   dims: Dim3D[]
   lengthUnit: LengthUnit
   variant?: 'lines' | 'vessel' | 'tube' | 'badge'
+  back?: boolean // ด้านหน้าหันไปทาง −Z (Viewer3D viewSide)
 }) {
   if (variant === 'badge') return <DimCard targetRef={targetRef} dims={dims} lengthUnit={lengthUnit} />
-  const build = variant === 'vessel' ? buildVessel : variant === 'tube' ? buildTube : buildAuto
+  const build = variant === 'vessel' ? buildVessel : variant === 'tube' ? buildTube : back ? buildAutoBack : buildAuto
   return <DimLines targetRef={targetRef} dims={dims} lengthUnit={lengthUnit} build={build} />
 }
 
@@ -102,6 +104,14 @@ function buildAuto(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: '
     })
   }
   return out
+}
+
+// กล่องที่แผงหน้าหันไปทาง −Z (กล้องอยู่ฝั่งนั้น): หมุนตำแหน่งเส้น 180° รอบแกนตั้งของกล่อง — เส้นอยู่ขอบหน้า/ซ้ายของภาพเหมือนเดิม ไม่ทับกล่อง
+function buildAutoBack(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: 'th' | 'en' = 'th'): Measure[] {
+  const sx = b.min.x + b.max.x
+  const sz = b.min.z + b.max.z
+  const turn = (p: Vec3): Vec3 => [sx - p[0], p[1], sz - p[2]]
+  return buildAuto(b, dims, lengthUnit, lang).map((m) => ({ ...m, p0: turn(m.p0), p1: turn(m.p1), off: [-m.off[0], m.off[1], -m.off[2]] }))
 }
 
 // ภาชนะ/หลอด (ทรงหมุน): ⌀ตัว = เส้นนอนที่ฐาน (เต็มความกว้าง), สูง = เส้นตั้งด้านซ้าย,

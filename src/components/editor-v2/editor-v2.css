@@ -447,6 +447,8 @@
   height: 24px;
   border-radius: 50%;
 }
+/* ขอบบางให้เห็นวงเมื่อเป็นสีขาว/ไม่มีสี */
+.editor-v2 .v2-toolbar .v2-color:not(.v2-stroke-color) { box-shadow: inset 0 0 0 1px #15404938; }
 .editor-v2 .v2-toolbar .v2-stroke-color {
   border: 2px solid var(--v2-ink);
   background: white;

@@ -1,3 +1,5 @@
+import { keepWithPrevious } from './lineBreak'
+import { reanchorBox } from './resizeAnchor'
 import type { Dieline, Vec2 } from './types'
 import { LETTER_SPACING_RANGE, TEXT_STRETCH_RANGE, TEXT_GRAD_PAINT, parseTextFx, textFxPlan, type TextFx, type TextPaint } from './textFx'
 export { TEXT_STROKE_MUL } from './textFx'
@@ -587,6 +589,11 @@ export interface FillImage {
   opacity?: number // ความทึบ 0..1 (ไม่ใส่ = 1 ทึบเต็ม)
 }
 
+/** ขนาดเล็กสุดของชิ้น (มม. ต่อด้าน) — ค่าเดียวทุกชนิด ทั้งพิมพ์ค่าและลาก (T18 รายงาน ai-pilot รอบ 3 เดิม 1/2/3/5 ต่างกัน) */
+export const MIN_ITEM_MM = 1
+/** ขนาดตัวอักษรที่ตั้งได้ (มม.) */
+export const TEXT_SIZE_RANGE: [number, number] = [1, 400]
+
 const LINE = 1.25 // อัตราส่วนความสูงบรรทัดต่อขนาดฟอนต์ (ค่าเริ่มต้น)
 export const elW = (e: Deco) => e.w
 export const elH = (e: Deco) =>
@@ -609,7 +616,7 @@ export const textLinesOf = (e: TextEl): string[] =>
 type WordSegmenter = { segment(s: string): Iterable<{ segment: string }> }
 const WordSegmenterCtor = (Intl as unknown as { Segmenter?: new (loc: string, o: { granularity: 'word' }) => WordSegmenter }).Segmenter
 const wordSegmenter: WordSegmenter | null = WordSegmenterCtor ? new WordSegmenterCtor('th', { granularity: 'word' }) : null
-const words = (s: string): string[] => (wordSegmenter ? Array.from(wordSegmenter.segment(s), (x) => x.segment) : s.split(/(\s+)/).filter(Boolean))
+const words = (s: string): string[] => keepWithPrevious(wordSegmenter ? Array.from(wordSegmenter.segment(s), (x) => x.segment) : s.split(/(\s+)/).filter(Boolean))
 const wrapCache = new Map<string, string[]>()
 
 function wrappedLines(e: TextEl): string[] {
@@ -1291,11 +1298,36 @@ function showFace(dieline: Dieline) {
   })
 }
 
+export type FaceRect = { x0: number; x1: number; y0: number; y1: number }
+
+// แผ่นผืนเดียวที่มีหลายด้าน (ฟิล์มถุงข้างจีบ/ก้นแบน/หลังกลาง, ฉลากพันรอบ, หลอดรอยต่อข้าง) → กรอบของแต่ละด้าน; กล่อง = [] (แผงละด้าน)
+function filmFaces(dieline: Dieline): (FaceRect & { front: boolean })[] {
+  const holder = (x: number) => {
+    const hit = dieline.panels.find((p) => { const b = bbox(p.outline); return x >= b.x0 && x <= b.x1 })
+    return bbox((hit ?? dieline.panels[0]).outline)
+  }
+  if (dieline.faces) {
+    return dieline.faces.map((f) => {
+      const b = holder(f.x)
+      const y = f.h !== undefined ? { y0: f.y - f.h / 2, y1: f.y + f.h / 2 } : { y0: b.y0, y1: b.y1 }
+      return { x0: f.x - f.w / 2, x1: f.x + f.w / 2, ...y, front: f.en === 'Front' }
+    })
+  }
+  if (dieline.frontX === undefined) return []
+  // หลอดรอยต่อข้าง: หน้า = ครึ่งแรก (กึ่งกลาง frontX) หลัง = ที่เหลือ
+  const b = holder(dieline.frontX)
+  const fold = Math.min(b.x1, 2 * dieline.frontX - b.x0)
+  return [{ ...b, x1: fold, front: true }, { ...b, x0: fold, front: false }]
+}
+
+// กรอบของหน้าโชว์: ด้านหน้าของแผ่นหลายด้าน ไม่งั้นกรอบแผงโชว์
+function showRegion(dieline: Dieline): FaceRect {
+  return filmFaces(dieline).find((f) => f.front) ?? bbox(showFace(dieline).outline)
+}
+
 // วางกึ่งกลางหน้าโชว์ ให้กล่องขนาด w×h อยู่กลางแผง
-function centerOnFace(dieline: Dieline, w: number, h: number): Vec2 {
-  const b = bbox(showFace(dieline).outline)
-  // ด้านหน้าไม่อยู่กลางแผง (หลอดรอยต่อข้าง) → วางที่กึ่งกลางด้านหน้าจริง
-  const cx = dieline.frontX ?? (b.x0 + b.x1) / 2
+function centerOnFace(dieline: Dieline, w: number, h: number, b: FaceRect = showRegion(dieline)): Vec2 {
+  const cx = (b.x0 + b.x1) / 2
   // ชิ้นสูงกว่าแผง (เช่น ตารางโภชนาการบนกล่องเตี้ย) → ชิดขอบบนแผงแทนกึ่งกลาง ไม่ให้หัวตารางล้นออกนอกแผ่น
   const y = h > b.y1 - b.y0 ? b.y0 : (b.y0 + b.y1) / 2 - h / 2
   return { x: cx - w / 2, y }
@@ -1305,7 +1337,7 @@ let seq = 0
 export const newId = () => `el-${Date.now().toString(36)}-${(seq++).toString(36)}`
 
 export function makeImageEl(dieline: Dieline, src: string, aspect: number): ImageEl {
-  const b = bbox(showFace(dieline).outline)
+  const b = faceBounds(dieline)
   const w = Math.max(5, Math.min((b.x1 - b.x0) * 0.5, (b.y1 - b.y0) * 0.5 * aspect))
   const h = w / aspect
   const { x, y } = centerOnFace(dieline, w, h)
@@ -1656,7 +1688,7 @@ function drawImagePixels(ctx: CanvasRenderingContext2D, raw: CanvasImageSource, 
 }
 
 export function makeTextEl(dieline: Dieline, text: string): TextEl {
-  const b = bbox(showFace(dieline).outline)
+  const b = faceBounds(dieline)
   const size = Math.max(6, Math.round((b.y1 - b.y0) * 0.12))
   const w = measureText(text, size)
   const { x, y } = centerOnFace(dieline, w, size * LINE)
@@ -1684,7 +1716,7 @@ export function decoLabel(e: Deco, lang: 'th' | 'en' = 'th'): string {
 }
 
 export function makeShapeEl(dieline: Dieline, shape: ShapeKind): ShapeEl {
-  const b = bbox(showFace(dieline).outline)
+  const b = faceBounds(dieline)
   const fw = b.x1 - b.x0
   const fh = b.y1 - b.y0
   if (shape === 'line') {
@@ -1703,33 +1735,87 @@ export function makeShapeEl(dieline: Dieline, shape: ShapeKind): ShapeEl {
   return shape === 'star' ? { ...base, sides: 5 } : shape === 'polygon' ? { ...base, sides: 6 } : base
 }
 
-// จัดองค์ประกอบให้กลับไปกลางหน้าโชว์ (คงขนาด/มุมเดิม) — เผื่อลากหลุด
+// จัดองค์ประกอบให้อยู่กลางด้านที่มันอยู่ (คงขนาด/มุมเดิม) — หลุดนอกแผ่น = กลับมากลางหน้าโชว์
 export function recenter(dieline: Dieline, e: Deco): Deco {
-  const { x, y } = centerOnFace(dieline, elW(e), elH(e))
-  return { ...e, x, y }
+  const f = frameRect(e)
+  const p = centerOnFace(dieline, f.w, f.h, sideOf(dieline, e))
+  return { ...e, x: e.x + p.x - f.x, y: e.y + p.y - f.y }
 }
 
-// ขอบเขต (bbox) ของหน้าโชว์ — ใช้เป็น "อาร์ตบอร์ด" อ้างอิงตอนจัดแนว
-export function faceBounds(dieline: Dieline): { x0: number; x1: number; y0: number; y1: number } {
-  return bbox(showFace(dieline).outline)
+// กรอบอ้างอิงขนาดของชิ้นใหม่: กึ่งกลางหน้าโชว์ กว้างเท่าที่ขยายสองข้างได้ในแผงเดียวกัน — ชิ้นที่คิดขนาดจากกรอบนี้จึงไม่ล้นออกนอกแผ่น
+export function faceBounds(dieline: Dieline): FaceRect {
+  const r = showRegion(dieline)
+  const b = bbox(showFace(dieline).outline)
+  const cx = (r.x0 + r.x1) / 2
+  const half = Math.min(cx - b.x0, b.x1 - cx)
+  return half > 0 ? { x0: cx - half, x1: cx + half, y0: r.y0, y1: r.y1 } : r
+}
+
+// ด้านที่ชิ้นอยู่ (T4 รายงาน ai-pilot รอบ 3 — เดิมจัดแนวเทียบแผงโชว์เสมอ ชิ้นบนด้านหลังจึงข้ามไปหน้า):
+// กึ่งกลางชิ้นตกบนด้าน/แผงไหนใช้อันนั้น → ไม่ตกบนแผงใด = แผงที่กรอบชิ้นทับมากสุด → อยู่นอกแผ่น = หน้าโชว์
+export function sideOf(dieline: Dieline, e: Deco): FaceRect {
+  const f = frameRect(e)
+  const cx = f.x + f.w / 2
+  const cy = f.y + f.h / 2
+  const boxes = dieline.panels.map((p) => bbox(p.outline))
+  if (boxes.some((b) => cy >= b.y0 && cy <= b.y1)) {
+    const face = filmFaces(dieline).find((r) => cx >= r.x0 && cx <= r.x1)
+    if (face) return face
+  }
+  const at = dieline.panels.findIndex((p) => pointInRing({ x: cx, y: cy }, p.outline))
+  if (at >= 0) return boxes[at]
+  let best: FaceRect | null = null
+  let area = 0
+  for (const b of boxes) {
+    const a = Math.max(0, Math.min(b.x1, f.x + f.w) - Math.max(b.x0, f.x)) * Math.max(0, Math.min(b.y1, f.y + f.h) - Math.max(b.y0, f.y))
+    if (a > area) { area = a; best = b }
+  }
+  return best ?? showRegion(dieline)
+}
+
+function pointInRing(p: Vec2, ring: Vec2[]): boolean {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]
+    const b = ring[j]
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
 }
 
 export type AlignMode = 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom'
 
-// จัดแนวชิ้นเทียบขอบหน้าโชว์ (แบบ Illustrator "Align to Artboard") — คงขนาด/มุมเดิม
+// จัดแนวชิ้นเทียบขอบของด้านที่ชิ้นอยู่ (`sideOf`; แบบ Illustrator "Align to Artboard") — คงขนาด/มุมเดิม
 // อ้าง bbox ที่ยังไม่หมุน (x,y,w,h) เหมือน snap/recenter เพื่อให้ผลตรงกันทั้งระบบ
 export function alignToFace(dieline: Dieline, e: Deco, mode: AlignMode): Deco {
-  const b = faceBounds(dieline)
-  const w = elW(e)
-  const h = elH(e)
-  let { x, y } = e
+  const b = sideOf(dieline, e)
+  const { w, h, ...from } = frameRect(e)
+  let { x, y } = from
   if (mode === 'left') x = b.x0
   else if (mode === 'hcenter') x = (b.x0 + b.x1) / 2 - w / 2
   else if (mode === 'right') x = b.x1 - w
   else if (mode === 'top') y = b.y0
   else if (mode === 'vcenter') y = (b.y0 + b.y1) / 2 - h / 2
   else if (mode === 'bottom') y = b.y1 - h
-  return { ...e, x, y }
+  return { ...e, x: e.x + x - from.x, y: e.y + y - from.y }
+}
+
+// ขนาดข้อความเปลี่ยน (ขนาดตัวอักษร/ฟอนต์/น้ำหนัก/ระยะห่าง/พิมพ์แก้) → วางใหม่ให้จุดยึดไม่เลื่อน (T7 รายงาน ai-pilot รอบ 3)
+// จัดกลาง = คงกึ่งกลาง, ชิดขวา = คงขอบขวา, ชิดซ้าย = คงขอบซ้าย; ชิ้นที่อยู่กึ่งกลางด้านของมันพอดี (เช่นเพิ่งเพิ่ม) = คงกึ่งกลางทุกแบบ
+// แนวตั้งคงขอบบน (บรรทัดใหม่งอกลงล่าง) ยกเว้นอยู่กึ่งกลางด้าน/ช่องตาราง/อักษรโค้ง — ส่ง dieline = null ตอนพิมพ์แก้ ไม่ดูกึ่งกลางด้าน
+const CENTERED_TOL = 0.5
+export function reflowText(dieline: Dieline | null, prev: TextEl, next: TextEl): TextEl {
+  if (next.x !== prev.x || next.y !== prev.y || next.rot !== prev.rot || next.boxW !== prev.boxW) return next
+  const from = { x: prev.x, y: prev.y, w: prev.w, h: elH(prev) }
+  const to = { w: next.w, h: elH(next) }
+  if (Math.abs(from.w - to.w) < 1e-9 && Math.abs(from.h - to.h) < 1e-9) return next
+  const side = dieline ? sideOf(dieline, prev) : null
+  const near = (a: number, b: number) => Math.abs(a - b) < CENTERED_TOL
+  const curved = isCurvedText(next)
+  const midX = curved || next.align === 'center' || (!!side && near(from.x + from.w / 2, (side.x0 + side.x1) / 2))
+  const midY = curved || (!!side && (!!prev.cell || near(from.y + from.h / 2, (side.y0 + side.y1) / 2)))
+  const pos = reanchorBox(from, to, prev.rot, { sx: midX ? 0 : next.align === 'right' ? 1 : -1, sy: midY ? 0 : -1 })
+  return { ...next, x: pos.x, y: pos.y }
 }
 
 // --- เลือกหลายชิ้น + จัดกลุ่ม ---
@@ -1760,21 +1846,95 @@ export function selectionBounds(
   for (const e of decos) {
     if (!sel.has(e.id)) continue
     n++
-    const w = elW(e)
-    const h = elH(e)
-    x0 = Math.min(x0, e.x)
-    x1 = Math.max(x1, e.x + w)
-    y0 = Math.min(y0, e.y)
-    y1 = Math.max(y1, e.y + h)
+    const f = frameRect(e)
+    x0 = Math.min(x0, f.x)
+    x1 = Math.max(x1, f.x + f.w)
+    y0 = Math.min(y0, f.y)
+    y1 = Math.max(y1, f.y + f.h)
   }
   return n ? { x0, x1, y0, y1 } : null
 }
 
+// กรอบของเส้นวาดตามเส้นโค้งจริง (สัดส่วนของ w,h — จุดสุดขอบของเบซิเยร์ ไม่ใช่แค่ตำแหน่งจุด)
+export function pathCurveBounds(e: Pick<PathEl, 'anchors' | 'closed' | 'subpaths'>): FaceRect {
+  const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity }
+  const add = (x: number, y: number) => {
+    b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x)
+    b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y)
+  }
+  const at = (p: number, q: number, r: number, s: number, t: number) => {
+    const u = 1 - t
+    return u * u * u * p + 3 * u * u * t * q + 3 * u * t * t * r + t * t * t * s
+  }
+  // t ใน (0,1) ที่อนุพันธ์ของเบซิเยร์กำลังสามเป็นศูนย์
+  const extremes = (p: number, q: number, r: number, s: number): number[] => {
+    const A = -p + 3 * q - 3 * r + s
+    const B = 2 * (p - 2 * q + r)
+    const C = q - p
+    const roots = Math.abs(A) < 1e-12 ? (Math.abs(B) < 1e-12 ? [] : [-C / B]) : (() => {
+      const D = B * B - 4 * A * C
+      return D < 0 ? [] : [(-B + Math.sqrt(D)) / (2 * A), (-B - Math.sqrt(D)) / (2 * A)]
+    })()
+    return roots.filter((t) => t > 0 && t < 1)
+  }
+  const ring = (a: PathAnchor[], closed: boolean) => {
+    for (const p of a) add(p.nx, p.ny)
+    for (let i = closed ? 0 : 1; i < a.length; i++) {
+      const p = a[(i - 1 + a.length) % a.length]
+      const q = a[i]
+      const out = p.ox != null && p.oy != null
+      const into = q.ix != null && q.iy != null
+      if (!out && !into) continue
+      const X = [p.nx, out ? p.ox! : p.nx, into ? q.ix! : q.nx, q.nx] as const
+      const Y = [p.ny, out ? p.oy! : p.ny, into ? q.iy! : q.ny, q.ny] as const
+      for (const t of [...extremes(...X), ...extremes(...Y)]) add(at(...X, t), at(...Y, t))
+    }
+  }
+  ring(e.anchors, e.closed)
+  if (e.closed) for (const r of e.subpaths ?? []) ring(r, true)
+  return b
+}
+
+// กรอบที่ตาเห็นของชิ้น (กรอบเลือก/มือจับ/ดูดเข้าแนว/จัดแนว/ขนาดในแผง): ส่วนใหญ่ = x,y,w,h ของชิ้น
+// เส้นวาด = ครอบส่วนโค้งที่พองออกนอกจุด, อักษรโค้ง = ครอบตัวอักษรจริง (T16/T17 รายงาน ai-pilot รอบ 3) — คำนวณตอนใช้ ไม่แก้ข้อมูลงาน
+// localFrame = เทียบกึ่งกลางชิ้น ก่อนหมุน (รวมพลิก); frameRect = พิกัดแผ่นแบบกรอบที่หมุนรอบ "กึ่งกลางของกรอบเอง" ด้วย e.rot
+export function localFrame(e: Deco): { x: number; y: number; w: number; h: number } {
+  let b: { x: number; y: number; w: number; h: number }
+  if (e.type === 'text' && isCurvedText(e)) b = textLocalBounds(e)
+  else if (e.type === 'path') {
+    const u = pathCurveBounds(e)
+    // เส้นตรงแนวนอน/ตั้งไม่มีความหนากรอบ → อย่างน้อย 1 มม. ให้จับได้
+    b = { x: (u.x0 - 0.5) * e.w, y: (u.y0 - 0.5) * e.h, w: Math.max(1, (u.x1 - u.x0) * e.w), h: Math.max(1, (u.y1 - u.y0) * e.h) }
+  } else {
+    const w = elW(e)
+    const h = elH(e)
+    return { x: -w / 2, y: -h / 2, w, h }
+  }
+  return { ...b, x: e.flipX ? -b.x - b.w : b.x, y: e.flipY ? -b.y - b.h : b.y }
+}
+export function frameRect(e: Deco): { x: number; y: number; w: number; h: number } {
+  if (e.type !== 'path' && !(e.type === 'text' && isCurvedText(e))) return { x: e.x, y: e.y, w: elW(e), h: elH(e) }
+  const b = localFrame(e)
+  const c = elCenter(e)
+  const r = (e.rot * Math.PI) / 180
+  const dx = b.x + b.w / 2
+  const dy = b.y + b.h / 2
+  return { x: c.x + dx * Math.cos(r) - dy * Math.sin(r) - b.w / 2, y: c.y + dx * Math.sin(r) + dy * Math.cos(r) - b.h / 2, w: b.w, h: b.h }
+}
+
+// ชุดที่เลือกหลุดออกนอกแผ่นทั้งชุด (มองไม่เห็นบนแบบ เช่นพิมพ์ X = 1750) → ระยะที่ต้องเลื่อนให้กลับเข้าแผ่น; ยังเห็นอยู่ = null
+export function offSheet(sheet: { width: number; height: number }, decos: Deco[], ids: Iterable<string>): { dx: number; dy: number } | null {
+  const b = rotatedSelectionBounds(decos, ids)
+  if (!b || (b.x1 > 0 && b.y1 > 0 && b.x0 < sheet.width && b.y0 < sheet.height)) return null
+  const back = (a: number, z: number, size: number) => (z - a >= size ? (size - z - a) / 2 : a < 0 ? -a : z > size ? size - z : 0)
+  return { dx: back(b.x0, b.x1, sheet.width), dy: back(b.y0, b.y1, sheet.height) }
+}
+
 // มุมทั้งสี่ของชิ้นหลังหมุน (พิกัดแผ่นคลี่) — ใช้หากรอบรวมที่ครอบชิ้นเอียงได้จริง
 export function decoCorners(e: Deco): Vec2[] {
-  const w = elW(e)
-  const h = elH(e)
-  const c = elCenter(e)
+  const f = frameRect(e)
+  const { w, h } = f
+  const c = { x: f.x + w / 2, y: f.y + h / 2 }
   const r = (e.rot * Math.PI) / 180
   const cos = Math.cos(r)
   const sin = Math.sin(r)
@@ -1915,16 +2075,15 @@ export function alignInSelection(decos: Deco[], ids: Iterable<string>, mode: Ali
   const sel = new Set(ids)
   return decos.map((e) => {
     if (!sel.has(e.id)) return e
-    const w = elW(e)
-    const h = elH(e)
-    let { x, y } = e
+    const { w, h, ...from } = frameRect(e)
+    let { x, y } = from
     if (mode === 'left') x = b.x0
     else if (mode === 'hcenter') x = (b.x0 + b.x1) / 2 - w / 2
     else if (mode === 'right') x = b.x1 - w
     else if (mode === 'top') y = b.y0
     else if (mode === 'vcenter') y = (b.y0 + b.y1) / 2 - h / 2
     else if (mode === 'bottom') y = b.y1 - h
-    return { ...e, x, y }
+    return { ...e, x: e.x + x - from.x, y: e.y + y - from.y }
   })
 }
 
@@ -2612,7 +2771,7 @@ function drawPathBody(ctx: CanvasRenderingContext2D, e: PathEl, s: number, paint
 // ================= ตารางข้อมูลโภชนาการ (อย.) =================
 // ค่าเริ่มต้นแบบมาตรฐานไทย (ตัวเลขตัวอย่าง ให้ผู้ใช้แก้)
 export function makeNutritionEl(dieline: Dieline): NutritionEl {
-  const b = bbox(showFace(dieline).outline)
+  const b = faceBounds(dieline)
   const w = Math.max(40, Math.min(70, (b.x1 - b.x0) * 0.55))
   const el: NutritionEl = {
     id: newId(),
