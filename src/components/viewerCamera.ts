@@ -9,8 +9,10 @@ export interface ViewerCameraFit {
   dir: readonly [number, number, number] // ทิศจากจุดเล็งไปกล้อง (ไม่ต้อง normalize)
 }
 
+// ขวด/หลอดเปิดมาหน้าตรงแบบเดียวกับถุงตั้ง ชื่อแบรนด์กลางฉลากจึงอยู่กลางภาพ (U2 รายงานขวด 24 ธ.ค. 2026 — เดิมเฉียงขวา ชื่อไปชิดขอบขวด);
+// ตัวคูณ 2.5 = ระยะจริงเท่ามุมเดิม ขวดจึงใหญ่เท่าเดิม
 export function vesselCameraFit(v: { H: number; labelR: number; tube?: unknown }): ViewerCameraFit {
-  return { shape: v.tube ? 'tube' : 'bottle', dist: Math.max(v.H, v.labelR * 4) * 2.2, dir: [0.45, 0.3, 1] }
+  return { shape: v.tube ? 'tube' : 'bottle', dist: Math.max(v.H, v.labelR * 4) * 2.5, dir: [0, 0.12, 1] }
 }
 
 // ถุงตั้ง/ก้น K เปิดมาหน้าตรง (แบบภาพ mockup) ให้สองข้างสมดุล — มุมเฉียงขวาเห็นความหนาด้านขวาข้างเดียว;

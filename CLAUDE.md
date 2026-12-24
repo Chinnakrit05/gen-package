@@ -69,6 +69,9 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
   `mitredSlabGeometry` แทน ExtrudeGeometry เฉพาะแผงที่มีขอบร่น (ร่นแล้วรูปเพี้ยน = แผ่นตรงเดิม);
   ตรวจผิวร่วมระนาบทั้ง template ได้ด้วยสคริปต์แบบ `tmp/coplanar.ts` (ปลายแผงที่ไม่ใช่แม่-ลูกตกบนผิวนอกแผงอื่น ≥ 3 จุด) — ที่เหลือ: ลิ้นล็อก roll→ฐาน (ลอดช่อง ตั้งใจ),
   bottle-carrier flap-b-left→handle-b, tapered-lid-box back→side, lid-box/slide-box (บางวัสดุ)
+- ระยะกล้องกล่องตามจังหวะพับ (U8 รายงาน ai-pilot รอบ 3, 24 ธ.ค. 2026): `src/core/boxCamera.ts` `foldTrack` — คลี่ = เห็นทั้งแผ่น, พับเสร็จ = กล่องเต็มพื้นที่ (`BOX_MARGIN` และไม่ใกล้กว่าทรงกลมครอบกล่อง หมุนแล้วจึงไม่ล้น), ระหว่างทางเข้าใกล้อย่างเดียวและทุกแผงอยู่ในจอ;
+  FitCamera ปรับเฉพาะ**ระยะ**ตามสัดส่วน (มุม/การซูมของผู้ใช้คงอยู่) เมื่อพับ ขยายจอ หรือเปิดเส้นขนาด; `foldedCenter` เลื่อนกล่องที่พับแล้วมากลางภาพ; นามบัตร/สติกเกอร์/แบนเนอร์/โปสเตอร์ (`isFoldable` เท็จ) ใช้ `flatDistance` เดิม; `scenePoints` ต้องใช้ transform เดียวกับ FoldedModel — เทสต์ `boxCamera.test` ไล่ทุก template
+- ขวด/หลอดเปิด 3D มาหน้าตรงแบบถุงตั้ง (`vesselCameraFit`; U2 รายงานขวด 24 ธ.ค. 2026)
 - `VesselViewer3D`/`PouchViewer3D` จัดกล้องด้วย `FitViewerCamera` + `src/components/viewerCamera.ts` (pure): prop `camera` ของ `<Canvas>`
   มีผลแค่ตอน mount — สลับขวด↔หลอด/รูปแบบถุงใช้ Canvas เดิม กล้องจึงค้างระยะของทรงก่อน (หลอดดูเล็ก ข้อความเหมือนถูกตัด จนกว่าจะสลับแท็บ);
   จัดใหม่เมื่อทรงเปลี่ยนหรือระยะต่าง ≥ `REFIT_RATIO` 18% (กฎเดียวกับ FitCamera) — ปรับขนาดเล็กน้อยไม่ดึงมุมที่ผู้ใช้หมุนไว้;

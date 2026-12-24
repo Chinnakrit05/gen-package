@@ -30,6 +30,8 @@ import {
   type GradientDef,
 } from '../core/artwork'
 import { computeMatrices, rollBeads } from '../core/fold'
+import { foldedCenter, foldTrack, isFoldable, trackDistance, type FoldPose } from '../core/boxCamera'
+import { REFIT_RATIO } from './viewerCamera'
 import { assignOuterFaceGroups, dropHingeEdges } from '../core/panelFaces'
 import { mitredSlabGeometry, slabInsets } from '../core/panelMitre'
 import { DimBadge3D, type Dim3D } from './DimBadge3D'
@@ -178,59 +180,93 @@ function isCardDieline(dieline: Dieline): boolean {
 // ฝั่งที่แผงหน้าหันไป (+1 = +Z, −1 = −Z เมื่อแผงรากคือแผงหน้า) — กล้องเริ่มต้นและเส้นบอกขนาดใช้ร่วมกัน
 const viewSide = (dieline: Dieline): 1 | -1 => (dieline.panels[0].id === 'front' && dieline.panels.length > 1 ? -1 : 1)
 
-function FitCamera({ dieline, previewDepth }: { dieline: Dieline; previewDepth?: number }) {
+// ระยะที่เห็นแผ่นคลี่ทั้งใบ (แผ่นแบน/กล่องที่ยังไม่พับ)
+function flatDistance(dieline: Dieline, tanV: number, aspect: number): number {
+  // ฉากถูกจัดกึ่งกลางที่แผงหน้า (root ของ fold tree) ไม่ใช่กึ่งกลางแผ่น
+  // จึงต้องวัดจากส่วนของแผ่นที่ยื่นไกลจากจุดเล็งมากที่สุด
+  const front = dieline.panels[0]
+  const xs = front.outline.map((p) => p.x)
+  const ys = front.outline.map((p) => p.y)
+  // นามบัตร: 3D เป็นการ์ดใบเดียวจัดกึ่งกลางที่ origin จึงเล็งจากครึ่งหนึ่งของขนาดหน้าเดียว
+  // (ไม่ใช่ทั้งแผ่นสองหน้า ไม่งั้นกล้องถอยไกลเกินไปเพราะแผ่นกว้างเป็นสองเท่า)
+  const card = isCardDieline(dieline)
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2
+  const exX = card ? (Math.max(...xs) - Math.min(...xs)) / 2 : Math.max(cx, dieline.width - cx)
+  const exY = card ? (Math.max(...ys) - Math.min(...ys)) / 2 : Math.max(cy, dieline.height - cy)
+
+  // แผ่นแบนแผงเดียว (สติกเกอร์/แบนเนอร์/โปสเตอร์) มองเฉียงทั้งแผ่น มุมใกล้กล้องขยายตามมุมมองภาพ → เผื่อขอบมากกว่ากล่อง
+  // (แบนเนอร์/โปสเตอร์ใหญ่กว่าระยะขั้นต่ำ 320 จึงล้นจอถ้าใช้ 1.25 เท่ากล่อง)
+  const margin = dieline.panels.length === 1 ? 1.75 : 1.25
+  const distV = (exY * margin) / tanV
+  const distH = (exX * margin) / (tanV * aspect)
+  return Math.max(distV, distH, 320)
+}
+
+function FitCamera({ dieline, previewDepth, fold, tilt, spin, depth, dims }: { dieline: Dieline; previewDepth?: number; fold: number; dims: boolean } & FoldPose) {
   const camera = useThree((s) => s.camera)
   const controls = useThree((s) => s.controls) as { target?: THREE.Vector3; update?: () => void } | null
   const size = useThree((s) => s.size)
   const lastDiag = useRef(0)
   const lastPreview = useRef(false)
   const lastSide = useRef(0)
+  const lastRadius = useRef(0)
+  const lastDieline = useRef<Dieline | null>(null)
+  const applied = useRef(0) // ระยะตามจังหวะพับที่ใช้กับกล้องอยู่ (0 = ไม่ตามการพับ)
+
+  const aspect = size.width / Math.max(1, size.height)
+  // กล่องพับ: ระยะกล้องตามจังหวะพับ (boxCamera.ts) — คลี่เห็นทั้งแผ่น พับเสร็จกล่องเต็มพื้นที่ (U8 รายงาน ai-pilot รอบ 3)
+  const track = useMemo(() => {
+    if (!isFoldable(dieline) || !(aspect > 0)) return null
+    const tanV = Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360)
+    const side = viewSide(dieline)
+    return foldTrack(dieline, { tilt, spin, depth }, { dir: [0.5 * side, 0.42, side], tanV, aspect, flat: flatDistance(dieline, tanV, aspect), dims })
+  }, [dieline, tilt, spin, depth, aspect, dims, camera])
+  const dist = track ? trackDistance(track, fold) : 0
 
   useLayoutEffect(() => {
+    if (!(size.width > 0 && size.height > 0)) return
     const diag = Math.hypot(dieline.width, dieline.height)
     const preview = previewDepth !== undefined
     // แผงรากพิมพ์หันไปทาง −Z: template ที่รากคือแผงหน้า กล้องต้องอยู่ฝั่งนั้น ไม่งั้นเปิดมาเห็นด้านหลังกล่อง
     // (T10 รายงาน ai-pilot รอบ 3); ชุดไฟหมุนตามกล้อง แสงจึงเหมือนเดิม
     const side = viewSide(dieline)
-    if (lastSide.current === side && lastPreview.current === preview && lastDiag.current && Math.abs(diag - lastDiag.current) / lastDiag.current < 0.18) return
+    const near = (now: number, last: number) => last > 0 && Math.abs(now - last) / last < REFIT_RATIO
+    const sameDieline = lastDieline.current === dieline
+    lastDieline.current = dieline
+    if (lastSide.current === side && lastPreview.current === preview && near(diag, lastDiag.current) && (!track || near(track.radius, lastRadius.current))) {
+      // มุมกล้องเดิม: พับ/คลี่ ขยายจอ หรือเปิดเส้นขนาด = ขยับเฉพาะระยะตามสัดส่วน (มุมและการซูมของผู้ใช้คงอยู่); ปรับขนาดกล่องเล็กน้อย = ไม่ขยับ
+      if (track && !preview && applied.current && sameDieline && dist !== applied.current) {
+        const target = controls?.target ?? new THREE.Vector3()
+        camera.position.sub(target).multiplyScalar(dist / applied.current).add(target)
+        controls?.update?.()
+      }
+      if (track && !preview) applied.current = dist
+      return
+    }
+    lastRadius.current = track?.radius ?? 0
+    applied.current = track && !preview ? dist : 0
     lastPreview.current = preview
     lastSide.current = side
     lastDiag.current = diag
 
-    // ฉากถูกจัดกึ่งกลางที่แผงหน้า (root ของ fold tree) ไม่ใช่กึ่งกลางแผ่น
-    // จึงต้องวัดจากส่วนของแผ่นที่ยื่นไกลจากจุดเล็งมากที่สุด
-    const front = dieline.panels[0]
-    const xs = front.outline.map((p) => p.x)
-    const ys = front.outline.map((p) => p.y)
-    // นามบัตร: 3D เป็นการ์ดใบเดียวจัดกึ่งกลางที่ origin จึงเล็งจากครึ่งหนึ่งของขนาดหน้าเดียว
-    // (ไม่ใช่ทั้งแผ่นสองหน้า ไม่งั้นกล้องถอยไกลเกินไปเพราะแผ่นกว้างเป็นสองเท่า)
-    const card = isCardDieline(dieline)
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2
-    const cy = (Math.min(...ys) + Math.max(...ys)) / 2
-    const exX = card ? (Math.max(...xs) - Math.min(...xs)) / 2 : Math.max(cx, dieline.width - cx)
-    const exY = card ? (Math.max(...ys) - Math.min(...ys)) / 2 : Math.max(cy, dieline.height - cy)
-
     const persp = camera as THREE.PerspectiveCamera
     const tanV = Math.tan((persp.fov * Math.PI) / 360)
-    const aspect = size.width / Math.max(1, size.height)
-    // แผ่นแบนแผงเดียว (สติกเกอร์/แบนเนอร์/โปสเตอร์) มองเฉียงทั้งแผ่น มุมใกล้กล้องขยายตามมุมมองภาพ → เผื่อขอบมากกว่ากล่อง
-    // (แบนเนอร์/โปสเตอร์ใหญ่กว่าระยะขั้นต่ำ 320 จึงล้นจอถ้าใช้ 1.25 เท่ากล่อง)
-    const margin = dieline.panels.length === 1 ? 1.75 : 1.25
-    const distV = (exY * margin) / tanV
-    const distH = (exX * margin) / (tanV * aspect)
     if (previewDepth !== undefined) {
       // The root panel prints toward -Z. Fit the folded carton on the Copilot
       // stage, leaving the normal whole-sheet framing for the fold animation.
+      const front = dieline.panels[0]
+      const xs = front.outline.map((p) => p.x)
+      const ys = front.outline.map((p) => p.y)
       const radius = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), previewDepth) / 2
-      const dist = radius * 1.32 / Math.sin(Math.atan(tanV * Math.min(1, aspect)))
-      camera.position.set(-0.46, 0.26, side).normalize().multiplyScalar(dist)
+      camera.position.set(-0.46, 0.26, side).normalize().multiplyScalar(radius * 1.32 / Math.sin(Math.atan(tanV * Math.min(1, aspect))))
     } else {
-      camera.position.set(0.5 * side, 0.42, side).normalize().multiplyScalar(Math.max(distV, distH, 320))
+      camera.position.set(0.5 * side, 0.42, side).normalize().multiplyScalar(track ? dist : flatDistance(dieline, tanV, aspect))
     }
     camera.lookAt(0, 0, 0)
     controls?.target?.set(0, 0, 0)
     controls?.update?.()
-  }, [dieline, camera, controls, size, previewDepth])
+  }, [dieline, camera, controls, size, aspect, previewDepth, track, dist])
 
   return null
 }
@@ -444,6 +480,7 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
   const cy = (Math.min(...ys) + Math.max(...ys)) / 2
 
   const modelRef = useRef<THREE.Group>(null)
+  const center = useMemo(() => foldedCenter(dieline, { tilt, spin, depth }), [dieline, tilt, spin, depth])
 
   // เอียงโมเดลตามจังหวะพับ (เช่น mailer พับเสร็จแล้วฐานควรอยู่ล่าง)
   // scale x=-1: พลิกให้กล้องมอง "ฝั่งพิมพ์/ด้านนอก" ตำแหน่งลาย ซ้าย-ขวา จึงตรงกับ blueprint
@@ -453,6 +490,7 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
           (รวมกับ scale x=-1 ได้ภาพลายอ่านถูกด้าน); เดิมกล้องเห็นด้านหลังเปล่า */}
       <group
         ref={modelRef}
+        position={[-center.x * fold, -center.y * fold, -center.z * fold]}
         scale={[-1, 1, 1]}
         rotation={[tilt * fold, dieline.panels.every((p) => !p.hingeA) ? Math.PI : 0, spin * fold]}
       >
@@ -594,7 +632,8 @@ export function Viewer3D(props: ModelProps) {
       <SceneLighting mode={props.lightMode ?? 'soft'} />
       {card ? <CardModel {...props} /> : <FoldedModel {...props} />}
       <OrbitControls makeDefault enableDamping />
-      <FitCamera dieline={props.dieline} previewDepth={props.artworkPreview && props.fold === 1 ? props.depth : undefined} />
+      <FitCamera dieline={props.dieline} previewDepth={props.artworkPreview && props.fold === 1 ? props.depth : undefined}
+        fold={props.fold} tilt={props.tilt} spin={props.spin} depth={props.depth} dims={!!props.dims?.length} />
       {props.extra}
     </Canvas>
   )

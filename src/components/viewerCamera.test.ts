@@ -7,8 +7,8 @@ describe('viewer camera refit (ภาชนะ/ถุง)', () => {
   const tube = { H: 130, labelR: 15, tube: {} } // หลอด 50 มล.
 
   it('ตำแหน่งแรกเท่ากับที่ Canvas เคยตั้งเอง (ไม่เปลี่ยนภาพตอนเปิดหน้า 3D)', () => {
-    const d = Math.max(130, 15 * 4) * 2.2
-    expect(cameraPosition(vesselCameraFit(tube))).toEqual([d * 0.45, d * 0.3, d])
+    const d = Math.max(130, 15 * 4) * 2.5
+    expect(cameraPosition(vesselCameraFit(tube))).toEqual([0, d * 0.12, d]) // หน้าตรง (U2 รายงานขวด)
     const p = Math.max(215, 140) * 2.6
     // ถุงตั้ง/ก้น K เปิดหน้าตรง, แบบอื่นมุมเฉียงเห็นจีบข้าง
     expect(cameraPosition(pouchCameraFit({ H: 215, W: 140 }, 'stand'))).toEqual([0, p * 0.12, p])
