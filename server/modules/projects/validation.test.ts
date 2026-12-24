@@ -52,6 +52,13 @@ describe('cloud project validation', () => {
     expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), decos: [{ ...shape, edge: { kind: 'zigzag', n: 24, depth: 50, extra: 1 } }] }).success).toBe(false)
   })
 
+  it('ช่องตาราง: รับความสูงแถวที่ตั้งไว้ และปฏิเสธค่าผิด', () => {
+    const cell = { id: 'c1', type: 'shape', shape: 'rect', fill: '#ffffff', stroke: '#000000', strokeW: 0.3, w: 20, h: 9, x: 0, y: 0, rot: 0, groupId: 'g' }
+    const ok = (c: unknown) => cloudProjectDocumentSchema.safeParse({ ...validDocument(), decos: [{ ...cell, cell: c }] }).success
+    expect([ok({ r: 0, c: 0 }), ok({ r: 0, c: 0, h: 5.5 })]).toEqual([true, true])
+    expect([ok({ r: 0, c: 0, h: 0 }), ok({ r: 0, c: 0, h: '5' }), ok({ r: 0, c: 0, x: 1 })]).toEqual([false, false, false])
+  })
+
   it('rejects unknown fields, unsupported registry values, and out-of-range dimensions', () => {
     expect(cloudProjectDocumentSchema.safeParse({ ...validDocument(), hiddenPayload: true }).success).toBe(false)
     expect(cloudProjectDocumentSchema.safeParse({

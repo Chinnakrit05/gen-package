@@ -34,7 +34,7 @@ export interface BaseEl {
   locked?: boolean // ล็อก = ลาก/หมุน/ลบบน canvas ไม่ได้ (กันเผลอ)
   name?: string // ชื่อที่ผู้ใช้ตั้งเอง (โชว์ในแผงเลเยอร์แทนป้ายอัตโนมัติ)
   groupId?: string // ชิ้นที่ groupId เดียวกัน = กลุ่มเดียวกัน (เลือก/ย้ายพร้อมกัน)
-  cell?: { r: number; c: number } // ช่องของตารางแบบปกติ (แถว/คอลัมน์ นับจาก 0; groupId = ตาราง) — tableOps.ts, PROJECT_FILE_VERSION 42
+  cell?: { r: number; c: number; h?: number } // h = ความสูงแถวที่ตั้งไว้ (มม.) เมื่อแถวถูกข้อความดันให้สูงกว่านั้น — ข้อความสั้นลงแล้วหดกลับถึงค่านี้; ช่องของตารางแบบปกติ (แถว/คอลัมน์ นับจาก 0; groupId = ตาราง) — tableOps.ts, PROJECT_FILE_VERSION 42
   flipX?: boolean // พลิกแนวนอน (สะท้อนรอบแกนตั้งผ่านจุดกึ่งกลาง)
   flipY?: boolean // พลิกแนวตั้ง
   opacity?: number // ความทึบ 0..1 (ไม่ใส่ = 1 ทึบเต็ม)
@@ -1992,6 +1992,7 @@ const scaleImage = (e: ImageEl, k: number): Partial<ImageEl> => ({
   ...(e.radius !== undefined ? { radius: e.radius * k } : {}),
   ...(e.border ? { border: { ...e.border, w: clampNum(Math.round(e.border.w * k * 100) / 100, IMAGE_BORDER_RANGE[0], IMAGE_BORDER_RANGE[1]) } } : {}),
 })
+const scaleCell = (e: Deco, k: number) => (e.cell?.h !== undefined ? { cell: { ...e.cell, h: e.cell.h * k } } : {})
 function scaleOne(e: Deco, k: number): Deco {
   switch (e.type) {
     case 'image':
@@ -2006,7 +2007,7 @@ function scaleOne(e: Deco, k: number): Deco {
       }
     case 'shape':
     case 'path':
-      return { ...e, w: e.w * k, h: e.h * k, strokeW: e.strokeW * k }
+      return { ...e, ...scaleCell(e, k), w: e.w * k, h: e.h * k, strokeW: e.strokeW * k }
     case 'nutrition':
       return { ...e, w: e.w * k }
   }
@@ -3152,7 +3153,7 @@ export function scaleDecos(decos: Deco[], k: number): Deco[] {
         }
       case 'shape':
       case 'path':
-        return { ...e, ...base, w: e.w * k, h: e.h * k, strokeW: e.strokeW * k }
+        return { ...e, ...base, ...scaleCell(e, k), w: e.w * k, h: e.h * k, strokeW: e.strokeW * k }
       case 'nutrition':
         return { ...e, ...base, w: e.w * k }
     }
@@ -3228,6 +3229,7 @@ function parsePanelAnchor(value: unknown): ArtworkPanelAnchor | undefined {
   return { panelId, panelW, panelH, u, v, scale }
 }
 
+const cellFloor = (h: unknown) => (typeof h === 'number' && Number.isFinite(h) && h > 0 && h <= 1000 ? { h } : {})
 function parseBase(o: Record<string, unknown>): Omit<BaseEl, 'id'> {
   // กันเหนียว: พิกัด/มุมที่เพี้ยน (NaN/Infinity/หาย) → 0 แทนที่จะทิ้งทั้งชิ้นหรือปล่อยให้เรนเดอร์พัง
   const panelAnchor = parsePanelAnchor(o.panelAnchor)
@@ -3241,7 +3243,7 @@ function parseBase(o: Record<string, unknown>): Omit<BaseEl, 'id'> {
     ...(typeof o.groupId === 'string' && o.groupId ? { groupId: o.groupId.slice(0, 40) } : {}),
     ...(o.cell && typeof o.cell === 'object' && Number.isInteger((o.cell as { r?: unknown }).r) && Number.isInteger((o.cell as { c?: unknown }).c)
       && (o.cell as { r: number }).r >= 0 && (o.cell as { c: number }).c >= 0 && (o.cell as { r: number }).r < 200 && (o.cell as { c: number }).c < 200
-      ? { cell: { r: (o.cell as { r: number }).r, c: (o.cell as { c: number }).c } } : {}),
+      ? { cell: { r: (o.cell as { r: number }).r, c: (o.cell as { c: number }).c, ...cellFloor((o.cell as { h?: unknown }).h) } } : {}),
     ...(o.flipX === true ? { flipX: true } : {}),
     ...(o.flipY === true ? { flipY: true } : {}),
     ...(Number.isFinite(Number(o.opacity)) && Number(o.opacity) < 1

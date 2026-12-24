@@ -31,7 +31,7 @@ const baseFields = {
   locked: z.boolean().optional(),
   name: z.string().max(120).optional(),
   groupId: shortId.optional(),
-  cell: z.object({ r: z.number().int().min(0).max(199), c: z.number().int().min(0).max(199) }).strict().optional(), // ช่องตาราง (tableOps.ts)
+  cell: z.object({ r: z.number().int().min(0).max(199), c: z.number().int().min(0).max(199), h: finite.gt(0).max(1000).optional() }).strict().optional(), // ช่องตาราง (tableOps.ts)
   flipX: z.boolean().optional(),
   flipY: z.boolean().optional(),
   opacity: finite.min(0).max(1).optional(),

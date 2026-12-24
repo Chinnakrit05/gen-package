@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeTableGroup } from './editorElements'
-import { addTableCol, addTableRow, removeTableCol, removeTableRow, selectedTable, setTableColWidth, setTableRowHeight, setTableText, tableGrid } from './tableOps'
-import { elCenter, type Deco } from './artwork'
+import { addTableCol, addTableRow, removeTableCol, removeTableRow, refitTable, selectedTable, setTableColWidth, setTableRowHeight, setTableText, tableGrid } from './tableOps'
+import { elCenter, parseDecos, scaleDecos, type Deco } from './artwork'
 import { TEMPLATES } from './templates'
 import { getMaterial } from './materials'
 
@@ -124,5 +124,48 @@ describe('ตารางแบบปกติ (tableOps)', () => {
       expect(tc.x).toBeCloseTo(rc.x, 6)
       expect(tc.y).toBeCloseTo(rc.y, 6)
     }
+  })
+
+  describe('แถวหดกลับเมื่อข้อความสั้นลง (T26)', () => {
+    const long = 'ข้อความยาวมาก ๆ ที่ต้องตัดบรรทัดหลายบรรทัดในช่องแคบ ๆ ของตาราง'
+    const write = (ds: Deco[], text: string, r = 1, c = 0) => setTableText(ds, grid(ds), r, c, text)
+
+    it('กลับถึงความสูงเดิมพอดี แถวล่างเลื่อนกลับ และไม่เหลือค่าค้าง', () => {
+      const ds = make(2, 3)
+      const back = write(write(ds, long), 'สั้น')
+      expect(grid(write(ds, long)).rect(1, 0)!.cell?.h).toBeCloseTo(grid(ds).rect(1, 0)!.h, 6)
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
+        expect(grid(back).rect(r, c)!.h).toBeCloseTo(grid(ds).rect(r, c)!.h, 6)
+        expect(grid(back).rect(r, c)!.y).toBeCloseTo(grid(ds).rect(r, c)!.y, 6)
+        expect(grid(back).rect(r, c)!.cell).toEqual({ r, c })
+      }
+    })
+
+    it('ไม่เตี้ยกว่าความสูงที่ผู้ใช้ตั้ง — ทั้งตั้งก่อนพิมพ์ยาวและตั้งระหว่างที่ข้อความยาวอยู่', () => {
+      const ds = make(2, 3)
+      const tall = setTableRowHeight(ds, grid(ds), 1, 14)
+      expect(grid(write(tall, 'สั้น')).rect(1, 0)!.h).toBe(14)
+      expect(grid(write(write(tall, long), 'สั้น')).rect(1, 0)!.h).toBeCloseTo(14, 6)
+      const grown = write(ds, long)
+      const set = refitTable(setTableRowHeight(grown, grid(grown), 1, 9), grid(grown).groupId)
+      expect(grid(set).rect(1, 0)!.h).toBeCloseTo(grid(grown).rect(1, 0)!.h, 6) // ข้อความยังต้องการสูงกว่า 9
+      expect(grid(write(set, 'สั้น')).rect(1, 0)!.h).toBeCloseTo(9, 6)
+    })
+
+    it('หดเท่าที่ช่องอื่นในแถวยังต้องการ, ขยายคอลัมน์แล้วหดด้วย, ย่อทั้งตารางแล้วค่าที่ตั้งไว้ย่อตาม', () => {
+      const ds = make(2, 3)
+      const both = write(write(ds, long), long + long, 1, 1)
+      const one = write(both, 'สั้น', 1, 1)
+      expect(grid(one).rect(1, 0)!.h).toBeCloseTo(grid(write(ds, long)).rect(1, 0)!.h, 6)
+      expect(grid(setTableColWidth(one, grid(one), 0, 300)).rect(1, 0)!.h).toBeCloseTo(grid(ds).rect(1, 0)!.h, 6)
+      const half = scaleDecos(one, 0.5)
+      expect(grid(half).rect(1, 0)!.cell?.h).toBeCloseTo(grid(ds).rect(1, 0)!.h / 2, 6)
+    })
+
+    it('บันทึกแล้วเปิดใหม่ยังรู้ความสูงที่ตั้งไว้', () => {
+      const grown = write(make(2, 3), long)
+      const loaded = parseDecos(JSON.parse(JSON.stringify(grown)))
+      expect(grid(loaded).rect(1, 0)!.cell).toEqual(grid(grown).rect(1, 0)!.cell)
+    })
   })
 })

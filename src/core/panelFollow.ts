@@ -50,6 +50,7 @@ const geometryOf = (d: Deco) => ({
   ...('strokeW' in d && d.strokeW !== undefined ? { strokeW: d.strokeW } : {}),
   ...(d.type === 'image' && d.border ? { border: d.border } : {}),
   ...(d.type === 'text' ? { size: d.size, boxW: d.boxW } : {}),
+  ...(d.cell ? { cell: d.cell } : {}),
 })
 // ความกว้างข้อความถูกวัดใหม่จากฟอนต์จริงหลังวาด (คลาดไม่ถึง 1%) ไม่ใช่การแก้ของผู้ใช้
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol

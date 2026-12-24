@@ -44,7 +44,7 @@ const along = (rot: number, u: number, v: number) => {
   return { x: u * Math.cos(a) - v * Math.sin(a), y: u * Math.sin(a) + v * Math.cos(a) }
 }
 const shift = <T extends Deco>(d: T, dx: number, dy: number): T => ({ ...d, x: d.x + dx, y: d.y + dy })
-const withCell = <T extends Deco>(d: T, r: number, c: number): T => ({ ...d, cell: { r, c } })
+const withCell = <T extends Deco>(d: T, r: number, c: number): T => ({ ...d, cell: { ...d.cell, r, c } })
 
 export interface TableLabels { head: (col: number) => string; cell: string }
 
@@ -141,26 +141,33 @@ export function setTableColWidth(decos: Deco[], g: TableGrid, col: number, width
 export const TABLE_ROW_MIN = 2 // มม.
 export const TABLE_ROW_MAX = 400
 
-/** ตั้งความสูงแถว r (มม.): ขอบบนคงที่ แถวล่างเลื่อนตาม ข้อความในแถวอยู่กึ่งกลางช่องใหม่ */
+/** ตั้งความสูงแถว r (มม.): ขอบบนคงที่ แถวล่างเลื่อนตาม ข้อความในแถวอยู่กึ่งกลางช่องใหม่ — ค่านี้คือความสูงต่ำสุดที่แถวจะหดกลับมา */
 export function setTableRowHeight(decos: Deco[], g: TableGrid, row: number, height: number): Deco[] {
   const ref = g.rect(row, 0)
   if (!ref) return decos
   const h = Math.min(TABLE_ROW_MAX, Math.max(TABLE_ROW_MIN, Math.round(height * 10) / 10))
+  return resizeRow(decos, g, row, h)
+}
+
+// floor = ความสูงที่ตั้งไว้ เมื่อแถวถูกข้อความดันให้สูงกว่านั้น (ไม่ใส่ = ความสูงปัจจุบันคือค่าที่ตั้งไว้)
+function resizeRow(decos: Deco[], g: TableGrid, row: number, h: number, floor?: number): Deco[] {
+  const ref = g.rect(row, 0)!
   const delta = h - ref.h
-  if (Math.abs(delta) < 1e-9) return decos
+  if (Math.abs(delta) < 1e-9 && ref.cell?.h === floor) return decos
   const half = along(g.rot, 0, delta / 2)
   const full = along(g.rot, 0, delta)
   return decos.map((d) => {
     if (d.groupId !== g.groupId || !d.cell) return d
     if (d.cell.r > row) return shift(d, full.x, full.y)
     if (d.cell.r < row) return d
-    if (d.type === 'shape') return { ...d, h, x: d.x + half.x, y: d.y + half.y - delta / 2 }
+    if (d.type === 'shape') return { ...d, h, x: d.x + half.x, y: d.y + half.y - delta / 2, cell: { r: d.cell.r, c: d.cell.c, ...(floor !== undefined ? { h: floor } : {}) } }
     return shift(d, half.x, half.y)
   })
 }
 
 // ---- ตัดบรรทัดอัตโนมัติ (ผู้ใช้ขอ 9 ธ.ค. 2026): ข้อความทุกช่องเป็นกล่องกว้างคงที่ (TextEl.boxW) = กว้างช่อง − ขอบใน
-// จัดกึ่งกลางทั้งสองแกน; ข้อความสูงเกินแถว → แถวสูงขึ้นเอง (ไม่ลดเอง — ปรับเองได้ถึงความสูงของข้อความ)
+// จัดกึ่งกลางทั้งสองแกน; ข้อความสูงเกินแถว → แถวสูงขึ้นเอง
+// ข้อความสั้นลง → หดกลับ แต่ไม่ต่ำกว่าความสูงที่ตั้งไว้ (`cell.h`; ผู้ใช้ตัดสินใจ 24 ธ.ค. 2026)
 export const TABLE_CELL_PAD_X = 1.2 // มม. ต่อข้าง
 export const TABLE_CELL_PAD_Y = 0.8
 
@@ -172,7 +179,7 @@ export function fitCellText(tx: TextEl, rect: ShapeEl): TextEl {
   return { ...t, x: c.x - t.w / 2, y: c.y - elH(t) / 2 }
 }
 
-/** จัดข้อความทุกช่องของตารางใหม่ + ขยายแถวที่ข้อความสูงเกิน */
+/** จัดข้อความทุกช่องของตารางใหม่ + ปรับความสูงแถวตามข้อความ (ไม่ต่ำกว่าความสูงที่ตั้งไว้) */
 export function refitTable(decos: Deco[], groupId: string): Deco[] {
   let g = tableGrid(decos, groupId)
   if (!g) return decos
@@ -182,8 +189,10 @@ export function refitTable(decos: Deco[], groupId: string): Deco[] {
     g = tableGrid(out, groupId)!
     let need = 0
     for (let c = 0; c < g.cols; c++) { const tx = g.text(r, c); if (tx) need = Math.max(need, elH(tx) + 2 * TABLE_CELL_PAD_Y) }
-    const h = g.rect(r, 0)!.h
-    if (need > h + 1e-6) out = setTableRowHeight(out, g, r, Math.ceil(need * 10) / 10)
+    const row = g.rect(r, 0)!
+    const floor = Math.min(row.h, row.cell?.h ?? row.h)
+    const grown = need > floor + 1e-6
+    out = resizeRow(out, g, r, grown ? Math.min(TABLE_ROW_MAX, Math.ceil(need * 10) / 10) : floor, grown ? floor : undefined)
   }
   return out
 }
