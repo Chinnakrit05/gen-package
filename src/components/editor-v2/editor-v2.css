@@ -67,6 +67,9 @@
 .editor-v2 .project-gallery-chevron { display: none; }
 .editor-v2 .project-gallery-trigger-icon { width: 24px; height: 24px; background: none; border: 0; }
 .editor-v2 .v2-project-name { width: auto; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; font-size: 13px; font-weight: 500; padding: 8px 4px 8px 0; }
+.editor-v2 button.v2-project-name:not(:disabled) { cursor: text; }
+.editor-v2 button.v2-project-name:hover:not(:disabled) { text-decoration: underline dotted; text-underline-offset: 4px; }
+.editor-v2 .v2-project-name-input { height: 32px; min-width: 0; margin: 0 0 0 -9px; padding: 0 8px; border: 1px solid #00a896; border-radius: 8px; outline: none; box-shadow: 0 0 0 2px #00a89633; background: var(--v2-paper); color: var(--v2-ink); font: inherit; font-size: 13px; font-weight: 500; }
 .editor-v2 .proj-new { display: inline-flex; align-items: center; gap: 4px; width: auto; margin-left: 20px; border: 0; background: none; color: var(--v2-ink); font-size: 13px; font-weight: 500; padding: 8px 4px 8px 0; }
 /* ไอคอน + (Figma 24px) วาดเครื่องหมายที่ 5–19 → ดึงซ้าย 5px + ไม่มี padding ซ้าย ให้ + ชิดขอบซ้ายของปุ่ม;
    gap 4px + ที่ว่างขวาในไอคอน 5px = ข้อความห่าง + ~9px */
@@ -720,6 +723,7 @@
 [data-theme='dark'] .v2-ts-note.v2-ts-warn { color: #f0a07a; }
 [data-theme='dark'] .v2-ts-tabs { background: #29424a; }
 [data-theme='dark'] .editor-v2 .v2-ts-grid button { border-color: var(--border); }
+[data-theme='dark'] .editor-v2 .sticker-shape.active { color: #e7f4f7; } /* accent-ink เข้มเกินบนพื้นมืด อ่านชื่อรูปทรงที่เลือกไม่ออก */
 [data-theme='dark'] .editor-v2 .v2-ts-grid button:is([aria-checked='true'], [aria-pressed='true']) { border-color: #00a896; background: #214d4a; }
 [data-theme='dark'] .v2-ts-grid button svg { background: #f3f6f7; border-radius: 6px; padding: 2px 4px; }
 /* แถบเครื่องมือรูปทรงที่มีมุม: สวอทช์แรกเป็นสี่เหลี่ยม + ปุ่มขอบมน */

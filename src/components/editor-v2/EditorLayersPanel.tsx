@@ -3,10 +3,11 @@ import { rangeFill } from './rangeFill'
 import { flushSync } from 'react-dom'
 import { EyeOff, LockKeyhole, Ungroup, X } from 'lucide-react'
 import {
-  decoLabel, drawDecoPreview, frameRect, isCurvedText, MIN_ITEM_MM, offSheet, rotatedSelectionBounds, elH, elW, ensureThaiFont, expandGroups, fontCss,
+  decoLabel, drawDecoPreview, frameRect, gradStops, isCurvedText, MIN_ITEM_MM, offSheet, rotatedSelectionBounds, elH, elW, ensureThaiFont, expandGroups, fontCss,
   layerRows, selectionBounds, transformSelection, withTextW,
   type AlignMode, type Deco, type PathEl,
 } from '../../core/artwork'
+import { colorsTone, pixelsTone, type PreviewTone } from '../../core/previewTone'
 import { useLang, useT } from '../../i18n'
 import gripIcon from '../../assets/editor-v2/layers/6ec36.svg'
 import visibleIcon from '../../assets/editor-v2/layers/6d2bd.svg'
@@ -305,7 +306,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
                   }}><img src={gripIcon} alt="" /></button>
                 <button type="button" className="v2-layer-preview" aria-label={t(`เลือก ${label}`, `Select ${label}`)}
                   aria-pressed={chosen} onClick={(event) => props.onSelectOnly(deco.id, event.shiftKey || event.ctrlKey || event.metaKey)}>
-                  {deco.type === 'text' ? <span className="v2-layer-text-preview" style={{ color: deco.color, fontFamily: fontCss(deco.font), fontWeight: deco.weight, fontStyle: deco.italic ? 'italic' : undefined, transform: deco.rot ? `rotate(${deco.rot}deg)` : undefined }}>{deco.text}</span> : <LayerPreview deco={deco} />}
+                  {deco.type === 'text' ? <span className="v2-layer-text-preview" data-tone={colorsTone(deco.grad ? gradStops(deco.grad).map((stop) => stop.color) : [deco.color])} style={{ color: deco.color, fontFamily: fontCss(deco.font), fontWeight: deco.weight, fontStyle: deco.italic ? 'italic' : undefined, transform: deco.rot ? `rotate(${deco.rot}deg)` : undefined }}>{deco.text}</span> : <LayerPreview deco={deco} />}
                 </button>
                 <div className="v2-layer-toggles">
                   <button type="button" disabled={props.disabled} aria-pressed={!deco.hidden}
@@ -418,6 +419,7 @@ function LayerName({ deco, disabled, selected, onSelect, onRename }: { onSelect:
 
 function LayerPreview({ deco }: { deco: Deco }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const [tone, setTone] = useState<PreviewTone>('mid') // สีอ่อน/เข้มของภาพย่อ → พื้นที่ตัดกัน (U38)
   useEffect(() => {
     let active = true
     const element = canvas.current
@@ -430,7 +432,7 @@ function LayerPreview({ deco }: { deco: Deco }) {
         await image.decode()
       }
       if (!active || !element) return
-      const context = element.getContext('2d')
+      const context = element.getContext('2d', { willReadFrequently: true })
       if (!context) return
       // หมุนตามชิ้นจริง: ย่อให้กรอบรวมหลังหมุนพอดีช่อง (T28)
       const normalized = { ...deco, x: 0, y: 0 }
@@ -441,9 +443,14 @@ function LayerPreview({ deco }: { deco: Deco }) {
       context.translate(40 - ((box.x0 + box.x1) / 2) * scale, 40 - ((box.y0 + box.y1) / 2) * scale)
       drawDecoPreview(context, normalized, scale, () => image)
       context.restore()
+      try {
+        setTone(pixelsTone(context.getImageData(0, 0, 80, 80).data))
+      } catch {
+        setTone('mid') // รูปต่างโดเมนอ่านพิกเซลไม่ได้ — ใช้พื้นเดิม
+      }
     }
     void draw().catch(() => { if (active) canvas.current?.getContext('2d')?.clearRect(0, 0, 80, 80) })
     return () => { active = false }
   }, [deco])
-  return <canvas ref={canvas} width={80} height={80} aria-hidden="true" />
+  return <canvas ref={canvas} width={80} height={80} data-tone={tone} aria-hidden="true" />
 }

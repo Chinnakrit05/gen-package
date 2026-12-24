@@ -3,13 +3,14 @@ import { P, fmt, roundedRectPts, roundedRectPath } from './shared'
 import { loopPath, type StickerBasicShape } from '../stickerContour'
 
 // รูปทรงพื้นฐานของสติกเกอร์ (ไม่รวม 'contour' = ตามรูป ซึ่งคำนวณจากลาย) — ทุกแบบพอดีกรอบ W×H
-export const STICKER_BASIC_SHAPES: { id: StickerBasicShape; nameTh: string; nameEn: string }[] = [
-  { id: 'rect', nameTh: 'สี่เหลี่ยมมุมมน', nameEn: 'Rounded' },
-  { id: 'square', nameTh: 'สี่เหลี่ยม', nameEn: 'Rectangle' },
-  { id: 'ellipse', nameTh: 'วงกลม/วงรี', nameEn: 'Circle/oval' },
-  { id: 'hexagon', nameTh: 'หกเหลี่ยม', nameEn: 'Hexagon' },
-  { id: 'star', nameTh: 'ดาว', nameEn: 'Star' },
-  { id: 'heart', nameTh: 'หัวใจ', nameEn: 'Heart' },
+// linesTh/linesEn = ชื่อบนปุ่มเล็ก แบ่งคำด้วย | — ตัดบรรทัดได้เฉพาะตรงนั้น (เบราว์เซอร์เคยตัดกลางคำ "มุมมน", U39)
+export const STICKER_BASIC_SHAPES: { id: StickerBasicShape; nameTh: string; nameEn: string; linesTh: string; linesEn: string }[] = [
+  { id: 'rect', nameTh: 'สี่เหลี่ยมมุมมน', nameEn: 'Rounded', linesTh: 'สี่เหลี่ยม|มุมมน', linesEn: 'Rounded' },
+  { id: 'square', nameTh: 'สี่เหลี่ยม', nameEn: 'Rectangle', linesTh: 'สี่เหลี่ยม', linesEn: 'Rectangle' },
+  { id: 'ellipse', nameTh: 'วงกลม/วงรี', nameEn: 'Circle/oval', linesTh: 'วงกลม/|วงรี', linesEn: 'Circle/|oval' },
+  { id: 'hexagon', nameTh: 'หกเหลี่ยม', nameEn: 'Hexagon', linesTh: 'หกเหลี่ยม', linesEn: 'Hexagon' },
+  { id: 'star', nameTh: 'ดาว', nameEn: 'Star', linesTh: 'ดาว', linesEn: 'Star' },
+  { id: 'heart', nameTh: 'หัวใจ', nameEn: 'Heart', linesTh: 'หัวใจ', linesEn: 'Heart' },
 ]
 
 // รัศมีมุมขั้นต่ำของเส้นตัด (กติกาไดคัท ≥0.5 มม. — เผื่อเป็น 1)

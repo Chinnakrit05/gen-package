@@ -44,6 +44,44 @@ export function filterGalleryItems(items: readonly GalleryItem[], query: string)
   return needle ? items.filter((item) => item.name.toLocaleLowerCase('th').includes(needle)) : [...items]
 }
 
+/** ชื่องานบนแถบบน V2: คลิก = ช่องแก้ชื่อตรงนั้น (Enter/ออกจากช่อง = บันทึก, Esc = คืนชื่อเดิม) — เดิมเปิดหน้าต่าง ดับเบิลคลิกแล้วปิดเองทันที (U40) */
+function ProjectNameField({ name, disabled, onRename }: { name: string; disabled: boolean; onRename: (name: string) => void }) {
+  const t = useT()
+  const [draft, setDraft] = useState<string | null>(null)
+  const cancelled = useRef(false)
+  const refocus = useRef(false)
+  const button = useRef<HTMLButtonElement>(null)
+  // จบด้วยคีย์บอร์ด → โฟกัสกลับมาที่ชื่อ (ออกจากช่องด้วยเมาส์ไม่ดึงโฟกัสกลับ)
+  useEffect(() => {
+    if (draft !== null || !refocus.current) return
+    refocus.current = false
+    button.current?.focus()
+  }, [draft])
+  if (draft === null) {
+    return <button ref={button} type="button" className="v2-project-name" disabled={disabled} title={t('คลิกเพื่อแก้ชื่องาน', 'Click to rename')}
+      aria-label={t(`ชื่องาน ${name} — คลิกเพื่อแก้`, `Project name: ${name} — click to rename`)}
+      onClick={() => { cancelled.current = false; setDraft(name) }}>{name}</button>
+  }
+  return <input className="v2-project-name-input" value={draft} maxLength={60} autoFocus spellCheck={false} disabled={disabled}
+    aria-label={t('ชื่องาน', 'Project name')}
+    style={{ width: `clamp(120px, ${Math.max(4, draft.length + 2)}ch, 220px)` }}
+    onFocus={(event) => event.currentTarget.select()}
+    onChange={(event) => setDraft(event.target.value)}
+    onKeyDown={(event) => {
+      if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
+      event.preventDefault()
+      event.stopPropagation()
+      cancelled.current = event.key === 'Escape'
+      refocus.current = true
+      event.currentTarget.blur()
+    }}
+    onBlur={() => {
+      const next = draft.trim()
+      if (!cancelled.current && next && next !== name) onRename(next)
+      setDraft(null)
+    }} />
+}
+
 interface ProjectGalleryProps {
   variant?: 'classic' | 'studio'
   items: readonly ProjectItem[]
@@ -56,6 +94,8 @@ interface ProjectGalleryProps {
   onCreate: () => void
   onSwitch: (id: string) => void
   onRename: () => void
+  // แก้ชื่องานที่เปิดอยู่ตรงแถบบนได้เลย (V2) — ไม่ส่ง = กดชื่อแล้วเปิดหน้าต่างตั้งชื่อ
+  onRenameTo?: (name: string) => void
   onDelete: (id: string) => void
   // cloud: id ของแบบที่ซื้อแล้ว/ได้สิทธิ์ดาวน์โหลด → ป้าย "ซื้อแล้ว" บนการ์ดและปุ่มเลือกงาน
   licensedIds?: ReadonlySet<string>
@@ -118,7 +158,7 @@ function ProjectThumb({ project, shot, metaKind }: { project?: Project; shot?: s
 
 export function ProjectGallery({
   variant = 'classic', items, activeId, activeProject, busy, readOnly = false, createDisabled, deleteDisabled,
-  onCreate, onSwitch, onRename, onDelete, licensedIds, thumbUrl, onNeedThumbs, onOpenList,
+  onCreate, onSwitch, onRename, onRenameTo, onDelete, licensedIds, thumbUrl, onNeedThumbs, onOpenList,
 }: ProjectGalleryProps) {
   const t = useT()
   const lang = useLang()
@@ -225,7 +265,9 @@ export function ProjectGallery({
       </button>
       {variant === 'studio' && (readOnly
         ? <span className="v2-project-name">{current?.name ?? t('ชื่อชิ้นงาน', 'Project name')}</span>
-        : <button type="button" className="v2-project-name" onClick={onRename} disabled={busy} title={t('ตั้งชื่องาน', 'Rename project')}>{current?.name ?? t('ชื่อชิ้นงาน', 'Project name')}</button>)}
+        : onRenameTo
+          ? <ProjectNameField key={activeId} name={current?.name ?? t('ชื่อชิ้นงาน', 'Project name')} disabled={busy} onRename={onRenameTo} />
+          : <button type="button" className="v2-project-name" onClick={onRename} disabled={busy} title={t('ตั้งชื่องาน', 'Rename project')}>{current?.name ?? t('ชื่อชิ้นงาน', 'Project name')}</button>)}
       {!readOnly && <button className="proj-new" disabled={createDisabled} onClick={onCreate} title={t('สร้างงานใหม่', 'New project')}>
         {variant === 'studio' ? <img src={studioAssets.imgIconButton9} alt="" /> : <Plus size={17} aria-hidden="true" />}<span>{variant === 'studio' ? t('สร้างงานใหม่', 'New project') : t('สร้างงาน', 'New')}</span>
       </button>}

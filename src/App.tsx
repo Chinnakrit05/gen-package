@@ -18,6 +18,7 @@ import { rangeFill } from './components/editor-v2/rangeFill'
 import { NutritionEditor } from './components/editor-v2/NutritionEditor'
 import { ExportModal, type ExportFormatOption } from './components/editor-v2/ExportModal'
 import { TableEditor } from './components/editor-v2/TableEditor'
+import { colorsTone } from './core/previewTone'
 import { addTableCol, addTableRow, removeTableCol, removeTableRow, refitTable, selectedTable, setTableColWidth, setTableRowHeight, setTableText, type TableGrid } from './core/tableOps'
 import { OUTLINE_WIDTH_RANGE, OUTLINE_WIDTH_STEP, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
@@ -115,6 +116,7 @@ import { rotatedSelectionBounds, layerRows, isWholeGroup, transformSelection, ty
   gradKind,
   gradWithKind,
   isCutout,
+  gradStops,
 } from './core/artwork'
 import { DECO_CLIP_MIME, decodeDecoClip, decoClipText, encodeDecoClip, pasteCopies } from './core/decoClipboard'
 import { applyCutouts, CUTOUT_MARGIN, CUTOUT_MIN, type CutoutStatus } from './core/cutouts'
@@ -883,6 +885,7 @@ function TextFxPreview({ base, fx }: { base: TextEl; fx: TextFx | undefined }) {
   const m = textFxReach(sample) + 2
   return (
     <svg
+      data-tone={colorsTone(base.grad ? gradStops(base.grad).map((s) => s.color) : [base.color])}
       viewBox={`${-m} ${-m} ${sample.w + 2 * m} ${h + 2 * m}`}
       aria-hidden="true"
       dangerouslySetInnerHTML={{ __html: textInnerSVG(sample) }}
@@ -2594,6 +2597,8 @@ export default function App({
       tip.style.left = `${r.left + r.width / 2}px`
       tip.style.top = `${r.bottom + 8}px`
       cur = el
+      // ป๊อปอัปของแถบเปิดอยู่: ถอด title ไว้เฉย ๆ ไม่โชว์กล่อง — ไม่งั้นทับช่องที่กำลังแก้ (U33)
+      if (document.querySelector('.field-pop-menu, .tool-pop-menu')) return
       void tip.offsetHeight // บังคับ reflow ให้ transition ทำงาน (ไม่พึ่ง requestAnimationFrame)
       tip.classList.add('on')
     }
@@ -2607,8 +2612,13 @@ export default function App({
     const out = (e: MouseEvent) => {
       if (cur && !cur.contains(e.relatedTarget as Node)) hide()
     }
+    // กดปุ่มแล้ว = ซ่อนกล่องทันที (title ยังถอดไว้จนเมาส์ออก จึงไม่เด้งกลับระหว่างใช้ป๊อปอัปที่เพิ่งเปิด)
+    const press = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') tip?.classList.remove('on')
+    }
     document.addEventListener('mouseover', over)
     document.addEventListener('mouseout', out)
+    document.addEventListener('pointerdown', press, true)
 
     // จอสัมผัส (ไม่มี hover): แตะค้าง ~0.45 วิ = โชว์ tooltip เดียวกัน แล้วกันไม่ให้ปุ่มถูกกดจริง
     let pressTimer = 0
@@ -3702,17 +3712,19 @@ export default function App({
     if (id === activeId) openProject(rest[rest.length - 1])
   }
 
+  const renameActive = (name: string) => {
+    const n = name.trim().slice(0, 60)
+    if (!n || aiBusy) return
+    setProjects((prev) => prev.map((p) => (p.id === activeId ? { ...p, name: n } : p)))
+  }
+
   const renameProject = () => {
     if (aiBusy) return
     const cur = projects.find((p) => p.id === activeId)
     setNameModal({
       title: t('ตั้งชื่องาน', 'Rename project'),
       value: cur?.name ?? '',
-      onOk: (name) => {
-        const n = name.slice(0, 60)
-        if (!n) return
-        setProjects((prev) => prev.map((p) => (p.id === activeId ? { ...p, name: n } : p)))
-      },
+      onOk: renameActive,
     })
   }
 
@@ -5297,7 +5309,7 @@ export default function App({
                   <svg viewBox="-3 -3 36 36" aria-hidden="true">
                     <path d={`M ${pts.map((p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' L ')} Z`} />
                   </svg>
-                  <span>{t(sh.nameTh, sh.nameEn)}</span>
+                  <span>{t(sh.linesTh, sh.linesEn).split('|').map((word) => <span key={word} className="word">{word}</span>)}</span>
                 </button>
               )
             })}
@@ -5386,7 +5398,7 @@ export default function App({
 
       {isSticker && (
         <Group title={t('แผ่นสติกเกอร์', 'Sticker sheet')} open={groups.label} onToggle={() => toggleGroup('label')}>
-          <div className="unit-toggle sticker-seg" role="group" aria-label={t('ขนาดแผ่น', 'Sheet size')}>
+          <div className="sticker-sheets" role="group" aria-label={t('ขนาดแผ่น', 'Sheet size')}>
             <button
               type="button"
               className={!stickerCut.sheet ? 'active' : ''}
@@ -5928,6 +5940,7 @@ export default function App({
           onCreate={newProject}
           onSwitch={(id) => void switchProject(id)}
           onRename={renameProject}
+          onRenameTo={renameActive}
           onDelete={deleteProject}
           licensedIds={cloud ? licensed : undefined}
           thumbUrl={(id) => thumbCache.url(id)}

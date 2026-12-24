@@ -96,6 +96,11 @@
 .v2-layers-panel .v2-layer-preview {flex: 0 1 75px; min-width: 0; min-height: 40px; padding: 0}
 .v2-layer-preview canvas {display: block; width: 40px; height: 40px; pointer-events: none}
 .v2-layer-text-preview {display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px}
+/* สีอ่อนบนการ์ดขาว / สีเข้มบนการ์ดโหมดมืด มองไม่เห็น → รองพื้นที่ตัดกัน (U38) */
+.v2-layers-panel .v2-layer-preview > [data-tone='light'] {border-radius: 5px; background: #2b4147}
+[data-theme='dark'] .v2-layers-panel .v2-layer-preview > [data-tone='light'] {background: none}
+[data-theme='dark'] .v2-layers-panel .v2-layer-preview > [data-tone='dark'] {border-radius: 5px; background: #f3f6f7}
+.v2-layer-preview > .v2-layer-text-preview {padding: 2px 6px}
 .v2-layer-toggles {display: flex; align-items: center; gap: 4px; flex: none}
 .v2-layers-panel .v2-layer-toggles button {width: 24px; min-height: 28px}
 .v2-layer-toggles button:hover {background: #1540490b}

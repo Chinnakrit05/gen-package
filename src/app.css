@@ -1641,6 +1641,15 @@ main {
   height: 34px;
   overflow: visible;
 }
+/* ตัวอย่างใช้สีจริงของข้อความ: สีอ่อนรองพื้นเข้ม / สีเข้มในโหมดมืดรองพื้นสว่าง ไม่งั้นมองไม่เห็น (U38) */
+.fx-tile svg[data-tone='light'] {
+  border-radius: 5px;
+  background: #2b4147;
+}
+[data-theme='dark'] .fx-tile svg[data-tone='dark'] {
+  border-radius: 5px;
+  background: #f3f6f7;
+}
 .fx-tile:hover:not(:disabled) {
   border-color: var(--accent-border);
 }
@@ -2159,6 +2168,9 @@ button[aria-disabled='true'] {
   min-height: 0;
   padding: 10px;
   touch-action: none;
+  /* ลากคลุม/ดับเบิลคลิกบนแบบไม่ไฮไลต์ตัวเลขขนาดเป็นข้อความ (U34) — ช่องพิมพ์ข้อความอยู่นอก SVG จึงยังเลือกได้ */
+  -webkit-user-select: none;
+  user-select: none;
 }
 .dieline-svg.zoomed {
   cursor: grab;
@@ -3809,6 +3821,37 @@ aside .art-actions .file-pick:only-child {
 .sticker-seg button {
   flex: 1;
 }
+/* ขนาดแผ่นสติกเกอร์: 3 คอลัมน์สองแถว (เดิม 6 ปุ่มแถวเดียว ช่องละ ~41px ชื่อไทยถูกตัดสองบรรทัด — U39) */
+.sticker-sheets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.sticker-sheets button {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface-solid);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sticker-sheets button.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.sticker-sheets button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 /* รูปทรงไดคัทสติกเกอร์: ปุ่มไอคอนรูปทรง 4 คอลัมน์ */
 .sticker-shapes {
   display: grid;
@@ -3832,6 +3875,10 @@ aside .art-actions .file-pick:only-child {
   line-height: 1.15;
   text-align: center;
   cursor: pointer;
+}
+.sticker-shape .word {
+  display: block;
+  white-space: nowrap;
 }
 .sticker-shape svg {
   width: 26px;
