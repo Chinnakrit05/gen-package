@@ -9,9 +9,9 @@ import {
   pouchAnchorPanels,
   previewLegacyArtworkMatches,
   refreshArtworkPanelAnchors,
-  resizePanelArtwork,
 } from './artworkResize'
 import { getMaterial } from './materials'
+import { followPanels, type FollowMemory, type FollowRegion } from './panelFollow'
 import { generatePouch } from './pouch'
 import { generateTuckEndBox } from './templates/tuckEnd'
 import type { Panel } from './types'
@@ -19,7 +19,10 @@ import { bottleSectionPoint, generateVessel } from './vessel'
 
 const panels = (W = 80, D = 30, H = 120) => panelBoxes(generateTuckEndBox({ W, D, H }, getMaterial('carton-300')))
 
-describe('resizePanelArtwork', () => {
+const anchorRegions = (list: readonly { id: string; x0: number; x1: number; y0: number; y1: number; sourcePanelId?: string }[]): FollowRegion[] =>
+  list.map(({ id, x0, x1, y0, y1, sourcePanelId }) => ({ id, x0, x1, y0, y1, tile: !sourcePanelId }))
+
+describe('followPanels: ลายจาก AI', () => {
   it('keeps a logo and side artwork on their own tuck-end panels as the sheet moves', () => {
     const source = panels()
     const target = panels(80, 85)
@@ -36,18 +39,18 @@ describe('resizePanelArtwork', () => {
       w: 10, h: 8, x: side.x0 + side.w * 0.6 - 5, y: side.y0 + side.h / 2 - 4, rot: 0,
     }
     const manual = { ...band, id: 'manual' }
-    const [resizedLogo, resizedBand, retainedManual] = resizePanelArtwork([
+    const [resizedLogo, resizedBand, retainedManual] = followPanels([
       captureArtworkPanelAnchor(logo, front),
       captureArtworkPanelAnchor(band, side),
       manual,
-    ], target, 3)
+    ], anchorRegions(source), anchorRegions(target))
 
     expect(elCenter(resizedLogo).x).toBeCloseTo(nextFront.x0 + nextFront.w / 2)
     expect(elCenter(resizedLogo).y).toBeCloseTo(nextFront.y0 + nextFront.h / 4)
     expect(resizedLogo).toMatchObject({ w: expect.closeTo(24, 9), h: expect.closeTo(12, 9), aspect: 2, panelAnchor: { panelId: 'front' } })
     expect(elCenter(resizedBand).x).toBeCloseTo(nextSide.x0 + nextSide.w * 0.6)
     expect(elCenter(resizedBand).y).toBeCloseTo(nextSide.y0 + nextSide.h / 2)
-    expect(retainedManual).toBe(manual)
+    expect(elCenter(retainedManual).x).toBeCloseTo(elCenter(resizedBand).x) // ชิ้นที่วางเองตามแผงเหมือนลาย AI
   })
 
   it('recovers original placement and size after repeated narrow/large resizes', () => {
@@ -62,13 +65,13 @@ describe('resizePanelArtwork', () => {
 
     let artwork = [logo]
     for (let cycle = 0; cycle < 10; cycle++) {
-      artwork = resizePanelArtwork(artwork, target, 3)
+      artwork = followPanels(artwork, anchorRegions(source), anchorRegions(target))
       const reduced = artwork[0] as ImageEl
       expect(reduced.w).toBeLessThan(logo.w)
       expect(reduced.w / reduced.h).toBeCloseTo(2)
       expect(elCenter(reduced).x).toBeGreaterThan(nextFront.x0)
       expect(elCenter(reduced).x).toBeLessThan(nextFront.x1)
-      artwork = resizePanelArtwork(artwork, source, 3)
+      artwork = followPanels(artwork, anchorRegions(target), anchorRegions(source))
     }
     const restored = artwork[0] as ImageEl
     expect(restored.x).toBeCloseTo(logo.x, 8)
@@ -85,7 +88,7 @@ describe('resizePanelArtwork', () => {
       w: 6, h: 6, x: front.x0 + 10, y: front.y0 + 10, rot: 0,
     }, front)
     const artwork = [decal]
-    expect(resizePanelArtwork(artwork, panels(80, 85).filter((panel) => panel.id !== 'front'))).toBe(artwork)
+    expect(followPanels(artwork, anchorRegions(source), anchorRegions(panels(80, 85).filter((panel) => panel.id !== 'front')))).toBe(artwork)
   })
 })
 
@@ -101,7 +104,7 @@ describe('refreshArtworkPanelAnchors', () => {
     const moved = { ...decal, x: back.x0 + back.w / 2 - 3, y: back.y0 + back.h / 2 - 3 }
     const target = panels(110, 85)
     const nextBack = target.find((panel) => panel.id === 'back')!
-    const [resized] = resizePanelArtwork(refreshArtworkPanelAnchors([decal], [moved], source), target)
+    const [resized] = followPanels(refreshArtworkPanelAnchors([decal], [moved], source), anchorRegions(source), anchorRegions(target))
     expect(resized.panelAnchor?.panelId).toBe('back')
     expect(elCenter(resized).x).toBeCloseTo(nextBack.x0 + nextBack.w / 2)
     expect(elCenter(resized).y).toBeCloseTo(nextBack.y0 + nextBack.h / 2)
@@ -127,9 +130,10 @@ describe('hexagonal bottle artwork', () => {
     const wide = { ...logo, id: 'wrap-art', x: sourceLabel.x0 + 12, w: sourceLabel.w - 24 }
     const anchoredLogo = captureArtworkPanelAnchor(logo, sourceLabel, source)
     const anchoredWide = captureArtworkPanelAnchor(wide, sourceLabel, source)
-    const [resized, resizedWide] = resizePanelArtwork([anchoredLogo, anchoredWide], target, 3)
+    const memory: FollowMemory = new Map()
+    const [resized, resizedWide] = followPanels([anchoredLogo, anchoredWide], anchorRegions(source), anchorRegions(target), memory)
     const nextLogo = resized as ImageEl
-    const [restored] = resizePanelArtwork([resized], source, 3)
+    const [restored] = followPanels([resized], anchorRegions(target), anchorRegions(source), memory)
 
     expect(sourceZone.x1 - sourceZone.x0).toBeCloseTo(41)
     expect(sourceLabel.w).toBeCloseTo(wrap.circ)
@@ -137,7 +141,8 @@ describe('hexagonal bottle artwork', () => {
     expect(anchoredLogo.panelAnchor?.panelId).toBe('label-front-face')
     expect(anchoredWide.panelAnchor?.panelId).toBe('label')
     expect(resizedWide.panelAnchor?.panelId).toBe('label')
-    expect(elCenter(nextLogo).x).toBeCloseTo(28 * 0.65)
+    // ตามสัดส่วนคือ 18.2 แต่ขอบขวาจะเหลือ < 3 มม. → เลื่อนเข้าให้พ้นขอบปลอดภัย
+    expect(elCenter(nextLogo).x).toBeCloseTo(28 - 3 - 8)
     expect(elCenter(nextLogo).y).toBeCloseTo(80 / 3)
     expect(nextLogo.w / nextLogo.h).toBeCloseTo(2)
     expect(nextLogo.x).toBeGreaterThanOrEqual(0)
@@ -170,7 +175,7 @@ describe('pouch artwork regions', () => {
     const artwork = [sample('front'), sample('back')]
     expect(artwork.map((deco) => deco.panelAnchor?.panelId)).toEqual(['pouch-front-body', 'pouch-back-body'])
     expect(resized.label.height).toBeGreaterThan(initial.label.height)
-    expect(resizePanelArtwork(artwork, target, 3)).toBe(artwork)
+    expect(followPanels(artwork, anchorRegions(source), anchorRegions(target))).toBe(artwork)
   })
 
   it('keeps art on the correct half of a pillow pouch back and leaves seam-spanning art tied to the film', () => {
@@ -186,7 +191,7 @@ describe('pouch artwork regions', () => {
     }
     const spanning = { ...mark, id: 'span', x: film.x0 + 4, w: film.w - 8 }
     const artwork = [captureArtworkPanelAnchor(mark, film, source), captureArtworkPanelAnchor(spanning, film, source)]
-    const [nextMark, nextSpan] = resizePanelArtwork(artwork, target, 3)
+    const [nextMark, nextSpan] = followPanels(artwork, anchorRegions(source), anchorRegions(target))
     const nextLeft = resized.backRectL!
     expect(nextMark.panelAnchor?.panelId).toBe('pouch-back-left-body')
     expect(elCenter(nextMark).x).toBeCloseTo(nextLeft.x + nextLeft.w / 2)
@@ -231,12 +236,13 @@ describe('legacy artwork panel matching', () => {
     expect(confirmed.slice(1)).toEqual(decos.slice(1))
     expect(confirmed[2]).toBe(other)
 
-    const resized = resizePanelArtwork(confirmed, panels(80, 85), 3)
+    const resized = followPanels(confirmed, anchorRegions(panels()), anchorRegions(panels(80, 85)))
     const nextFront = panels(80, 85).find((panel) => panel.id === 'front')!
     expect(elCenter(resized[0]).x).toBeCloseTo(nextFront.x0 + nextFront.w / 2)
     expect(elCenter(resized[0]).y).toBeCloseTo(nextFront.y0 + nextFront.h / 3)
     expect(resized[0]).toMatchObject({ w: expect.closeTo(16, 9), h: expect.closeTo(8, 9), aspect: 2, panelAnchor: { panelId: 'front' } })
-    expect(resized[2]).toBe(other)
+    const nextBack = panels(80, 85).find((panel) => panel.id === 'back')!
+    expect((elCenter(resized[2]).x - nextBack.x0) / nextBack.w).toBeCloseTo((elCenter(other).x - back.x0) / back.w) // ชิ้นที่ไม่มีจุดยึดก็ตามแผง
   })
 
   it('does not fall back to the whole film for layers spanning physical pouch or bottle faces', () => {

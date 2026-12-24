@@ -3,7 +3,7 @@ import { compileArtworkPlan, type ArtElement, type ArtworkPlan } from './aiArtwo
 import { elCenter, elH, rotatedSelectionBounds } from './artwork'
 import { artworkContext } from './artworkContext'
 import { artworkOrientation } from './artworkOrientation'
-import { resizePanelArtwork } from './artworkResize'
+import { followPanels } from './panelFollow'
 import { reviewArtwork } from './artworkReview'
 import { getMaterial } from './materials'
 import { getTemplate } from './templates'
@@ -48,7 +48,8 @@ describe('Copilot folded reading direction', () => {
     expect(word.panelAnchor?.v).toBeCloseTo(1 - 34.125 / 50.8)
     expect(front).toBe(compiled.decos[2])
     expect(compiled.decos[0].rot).toBe(0)
-    expect(resizePanelArtwork([badge, word], layout.sheetPanels, 3)).toEqual([badge, word])
+    const sheet = layout.sheetPanels.map(({ id, x0, x1, y0, y1 }) => ({ id, x0, x1, y0, y1, tile: true }))
+    expect(followPanels([badge, word], sheet, sheet)).toEqual([badge, word])
   })
 
   it.each(['side-left', 'side-right'])('maps asymmetric copy, holes and existing print back and forth on %s', panel => {

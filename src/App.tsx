@@ -40,7 +40,8 @@ import { TEMPLATES, getTemplate, templateMaxD, templateSizeRange } from './core/
 import { BANNER_DPI, BANNER_PRESETS, POSTER_PRESETS, bannerMm, bannerPx, isPrintMedia, matchPreset } from './core/templates/printMedia'
 import { TAPERED_LID_BOX_ID, taperedLidWidth } from './core/templates/taperedLidBox'
 import type { BoxParams, Dieline, Vec2 } from './core/types'
-import { ART_SAFE_MM, panelBoxes } from './core/aiArtwork'
+import { panelBoxes } from './core/aiArtwork'
+import { followPanels, followRegions, type FollowMemory, type FollowRegion } from './core/panelFollow'
 import {
   applyLegacyArtworkMatches,
   hexLabelAnchorPanels,
@@ -48,7 +49,6 @@ import {
   pouchAnchorPanels,
   previewLegacyArtworkMatches,
   refreshArtworkPanelAnchors,
-  resizePanelArtwork,
   type LegacyArtworkMatch,
 } from './core/artworkResize'
 import type { AiBoxSpec, ArtworkRequestInput, ArtworkResponse, CurrentSpec } from './core/ai'
@@ -182,7 +182,7 @@ import { isLetterKey } from './core/hotkey'
 import { placeInView } from './core/placeInView'
 import { DROP_MAX_FILES, isSvgFile, pickImageFiles, placeDropped } from './core/fileDrop'
 import { LegacyArtworkMatchDialog } from './components/LegacyArtworkMatchDialog'
-import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type VesselShape } from './core/vessel'
+import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type Vessel, type VesselShape } from './core/vessel'
 import {
   generatePouch,
   POUCH_STYLES,
@@ -193,8 +193,7 @@ import {
   type SpoutCorner,
   type TearStyle,
   notchInTopSeal,
-  resolveTear,
-} from './core/pouch'
+  resolveTear, type Pouch } from './core/pouch'
 import { pouchZipIssues } from './core/pouchPreflight'
 import { boxVolumeMl, pouchVolumeMl, vesselVolumeMl, tubeVolumeMl, formatCapacity } from './core/capacity'
 import {
@@ -2484,6 +2483,8 @@ export default function App({
           changed = true
           return { ...d, w: width }
         })
+        // วัดใหม่จากฟอนต์จริงไม่ใช่การแก้ของผู้ใช้ — ถ้าไม่มีการแก้ค้างรอลง undo อยู่ ห้ามกลายเป็นก้าว undo (ลากแถบขนาดกล่องเคยถูกหั่นเป็นสองก้าว)
+        if (changed && lastSnap.current?.decos === current) skipCapture.current = true
         return changed ? measured : current
       })
     })
@@ -2538,7 +2539,7 @@ export default function App({
     setFillImage(nextFillImage)
     const id = `art-${Date.now().toString(36)}`
     setArtSnapshots((s) => [...s, {
-      id, label: t(`แบบ ${s.length + 1}`, `Design ${s.length + 1}`), decos: nextDecos, fillColor: nextFill, fillImage: nextFillImage, fillGrad: nextGrad, explanation: r.explanation, at: Date.now(),
+      id, label: t(`แบบ ${s.length + 1}`, `Design ${s.length + 1}`), decos: nextDecos, fillColor: nextFill, fillImage: nextFillImage, fillGrad: nextGrad, explanation: r.explanation, at: Date.now(), regions: artRegions,
       model: r.model, usage: r.usage, seconds: r.seconds,
     }])
     setArtCurrentId(id)
@@ -2546,7 +2547,7 @@ export default function App({
   const pickArtSnapshot = (id: string) => {
     const s = artSnapshots.find((x) => x.id === id)
     if (!s) return
-    setDecos(artworkAnchorPanels ? resizePanelArtwork(s.decos, artworkAnchorPanels, ART_SAFE_MM) : s.decos)
+    setDecos(s.regions ? followPanels(s.decos, s.regions, artRegions) : s.decos) // แบบที่ออกแบบไว้ตอนกล่องคนละขนาด
     setFillColor(s.fillColor)
     setFillImage(s.fillImage)
     setFillGrad(s.fillGrad ?? null)
@@ -2799,6 +2800,7 @@ export default function App({
   const skipCapture = useRef(false)
   const lastSnap = useRef<EditSnapshot | null>(null)
   const resizingArtwork = useRef(false)
+  const followMemory = useRef<FollowMemory>(new Map()) // ขนาดเดิมของลายก่อนถูกย่อตามแผง (panelFollow.ts)
   const raf = useRef(0)
 
   const template = getTemplate(templateId)
@@ -2910,14 +2912,22 @@ export default function App({
     if (hexFaceWidth !== undefined) return hexLabelAnchorPanels(panels, hexFaceWidth)
     return pouch ? pouchAnchorPanels(panels, pouch) : panels
   }, [artworkFollowsPanels, dieline, hexFaceWidth, pouch])
-  const hasAnchoredArtwork = artworkFollowsPanels && decos.some((deco) => deco.panelAnchor)
   const canPreviewLegacyArtwork = !readOnly && artworkAnchorPanels !== undefined && decos.some(isLegacyAiArtwork)
   const showingLegacyArtworkPreview = !readOnly && legacyArtworkPreview?.dieline === dieline
-  const resizeArtworkForBox = (box: BoxParams, material = mat) => {
-    if (!hasAnchoredArtwork) return
-    const next = template.generate(box, material)
-    setDecos(resizePanelArtwork(decos, panelBoxes(next), ART_SAFE_MM))
+  // ลายตามแผง (T3): ทุกปุ่ม/ช่องที่ทำให้แผ่นคลี่เปลี่ยนต้องเรียก resizeArtworkFor… คู่กับการตั้งค่า — แผ่นใหม่คำนวณจากค่าที่กำลังจะตั้ง
+  // สติกเกอร์อิงแผ่นออกแบบ W×H (เส้นไดคัทตามรูปสร้างจากลายเอง ใช้เป็นแผงอ้างอิงไม่ได้)
+  const sheetRegion = (w: number, h: number): FollowRegion[] => [{ id: 'sheet', tile: true, x0: 0, y0: 0, x1: w, y1: h }]
+  const vesselRegions = (v: Vessel) => followRegions(v.label, v.rect?.polygon ? hexLabelAnchorPanels(panelBoxes(v.label), v.rect.a) : [])
+  const pouchRegions = (p: Pouch) => followRegions(p.label, pouchAnchorPanels(panelBoxes(p.label), p))
+  const artRegions = useMemo(
+    () => (isSticker ? sheetRegion(W, H) : vessel ? vesselRegions(vessel) : pouch ? pouchRegions(pouch) : followRegions(baseDieline)),
+    [isSticker, W, H, vessel, pouch, baseDieline],
+  )
+  const followArtwork = (next: FollowRegion[]) => {
+    if (decos.length) setDecos(followPanels(decos, artRegions, next, followMemory.current))
   }
+  const resizeArtworkForBox = (box: BoxParams, material = mat) =>
+    followArtwork(isSticker ? sheetRegion(box.W, box.H) : followRegions(template.generate(box, material)))
   // ไดคัทตามรูปไม่ใช้เส้นเผื่อตัด 3 มม. แบบกล่อง — สติกเกอร์ใช้กติกาเผื่อสี/ระยะห่างของตัวเอง (ตรวจด้านล่าง)
   const guides = useMemo(
     () => (showGuides && dieline && !(isSticker && stickerLoops) ? computeGuides(dieline, bleed) : null),
@@ -3249,7 +3259,7 @@ export default function App({
   })
 
   const endSizeEdit = () => { resizingArtwork.current = false }
-  const sizeEditBoundary = hasAnchoredArtwork ? endSizeEdit : undefined
+  const sizeEditBoundary = decos.length ? endSizeEdit : undefined
   const recordEditUndo = () => {
     const before = snapshot()
     const recorded = lastSnap.current
@@ -3260,6 +3270,7 @@ export default function App({
     skipCapture.current = true
   }
   const recordArtworkSizeEdit = () => {
+    if (!decos.length) return
     if (!resizingArtwork.current) {
       recordEditUndo()
       resizingArtwork.current = true
@@ -3279,19 +3290,19 @@ export default function App({
     recordEditUndo()
     setDecos(next)
   }
-  const resizeArtworkForVessel = (box: BoxParams, shape: VesselShape = {}, style = labelStyle) => {
-    if (!hasAnchoredArtwork || hexFaceWidth === undefined) return
-    const next = generateVessel(box, mat, style, {
+  const resizeArtworkForVessel = (box: BoxParams, shape: VesselShape = {}, style = labelStyle, material = mat) => {
+    if (!decos.length) return
+    const next = generateVessel(box, material, style, {
       neckH, shoulderH, shoulderStyle, label: labelNoRot, capStyle, rectDepth, polygon: vesselPolygon, ...shape,
     })
     recordArtworkSizeEdit()
-    setDecos(resizePanelArtwork(decos, hexLabelAnchorPanels(panelBoxes(next.label), next.rect!.a), ART_SAFE_MM))
+    followArtwork(vesselRegions(next))
   }
   const resizeArtworkForPouch = (box: BoxParams, addons = pouchAddons) => {
-    if (!hasAnchoredArtwork || kind !== 'pouch') return
+    if (!decos.length || kind !== 'pouch') return
     const next = generatePouch(box, mat, { style: pouchStyle, zipper, addons })
     recordArtworkSizeEdit()
-    setDecos(resizePanelArtwork(decos, pouchAnchorPanels(panelBoxes(next.label), next), ART_SAFE_MM))
+    followArtwork(pouchRegions(next))
   }
   const changeDimension = (axis: 'W' | 'D' | 'H', value: number) => {
     const box = { W, D, H, handle }
@@ -3299,7 +3310,7 @@ export default function App({
     const next = { ...box, [axis]: value }
     if (kind === 'vessel') resizeArtworkForVessel(next)
     else if (kind === 'pouch') resizeArtworkForPouch(next)
-    else if (hasAnchoredArtwork) {
+    else {
       recordArtworkSizeEdit()
       resizeArtworkForBox(next)
     }
@@ -3310,12 +3321,12 @@ export default function App({
   // แบนเนอร์/โปสเตอร์: ตั้งกว้าง+สูงพร้อมกัน (ขนาดสำเร็จรูป/สลับแนว) — ลายที่ยึดแผงย่อ/ขยายตามแบบเดียวกับ changeDimension
   const changeSize = (nextW: number, nextH: number) => {
     if (nextW === W && nextH === H) return
-    if (hasAnchoredArtwork) {
-      recordArtworkSizeEdit()
-      resizeArtworkForBox({ W: nextW, D, H: nextH, handle })
-    }
+    endSizeEdit()
+    recordArtworkSizeEdit()
+    resizeArtworkForBox({ W: nextW, D, H: nextH, handle })
     setW(nextW)
     setH(nextH)
+    endSizeEdit()
   }
   // ปรับสูงตัวโดยตรึงคอ หรือปรับสูงคอโดยตรึงตัว
   const changeVesselHeight = (height: number, neck: number) => {
@@ -3337,6 +3348,17 @@ export default function App({
     endSizeEdit()
     resizeArtworkForVessel({ W, D, H, handle }, { shoulderStyle: style })
     setShoulderStyle(style)
+    endSizeEdit()
+  }
+  const changeRectDepth = (value: number | undefined, polygon = vesselPolygon) => {
+    if (rectDepth === value && vesselPolygon === polygon) return
+    resizeArtworkForVessel({ W, D, H, handle }, { rectDepth: value, polygon })
+    setRectDepth(value)
+    setVesselPolygon(polygon)
+  }
+  const pickBodyShape = (shape: 'round' | 'rect' | 'polygon') => {
+    endSizeEdit()
+    changeRectDepth(shape === 'rect' ? rectDepth ?? defaultRectDepth(W, D) : undefined, shape === 'polygon')
     endSizeEdit()
   }
   const changeLabel = (label: LabelBox | undefined, style = labelStyle, discrete = false) => {
@@ -3429,6 +3451,11 @@ export default function App({
     applySnapshot(next)
   }
 
+  // ขนาดจากประวัติ/AI ของกล่องแบบเดิม → ลายตามแผงเหมือนปรับช่องขนาดเอง
+  const followSpec = (s: CurrentSpec) => {
+    const m = getMaterial(s.materialId)
+    if (kind === 'box' && s.template === templateId && packKind(m) === 'box') resizeArtworkForBox({ W: s.W, D: s.D, H: s.H, handle: s.handle }, m)
+  }
   const applySpec = (spec: AiBoxSpec, label: string) => {
     const applied: CurrentSpec = {
       template: spec.template,
@@ -3465,6 +3492,7 @@ export default function App({
       ),
     )
 
+    followSpec(applied)
     setSpec(applied)
     if (getMaterial(applied.materialId).foldable) play()
     else setFold(1)
@@ -3475,6 +3503,7 @@ export default function App({
     if (!v || aiBusy) return
     cancelAnimationFrame(raf.current)
     setHistIdx(i)
+    followSpec(v.spec)
     setSpec(v.spec)
     setFold(1)
   }
@@ -3523,6 +3552,7 @@ export default function App({
     cancelAnimationFrame(raf.current)
     endSizeEdit()
     setLegacyArtworkPreview(null)
+    followMemory.current.clear()
     // สลับงาน = ไม่ใช่การแก้ที่ควร undo — ล้างสแตกและข้ามการบันทึกครั้งนี้
     skipCapture.current = true
     setUndoStack([])
@@ -3761,8 +3791,10 @@ export default function App({
     cancelAnimationFrame(raf.current)
     // สลับวัสดุภาชนะ (PET ↔ แก้ว ↔ กระป๋อง) ตอนยังไม่เริ่มงาน → ขนาดมาตรฐานของวัสดุนั้น (ขวด 500 มล. ≠ กระป๋อง 330 มล.)
     const m = getMaterial(id)
-    if (hasAnchoredArtwork && kind === 'box' && id !== materialId && packKind(m) === 'box') {
-      resizeArtworkForBox({ W, D, H, handle }, m)
+    if (kind === 'box' && id !== materialId && packKind(m) === 'box') resizeArtworkForBox({ W, D, H, handle }, m)
+    else if (kind === 'vessel' && id !== materialId && !isTube && packKind(m) === 'vessel' && m.form !== 'tube') {
+      const box = canRectBottle(id)
+      resizeArtworkForVessel({ W, D, H, handle }, box ? {} : { rectDepth: undefined, polygon: false }, labelStyle, m)
     }
     if (id !== materialId && kind === 'vessel' && !isTube && packKind(m) === 'vessel' && m.form !== 'tube') {
       applyStdSize(standardSizeFor(id, pouchStyle, 'vessel'))
@@ -4301,11 +4333,12 @@ export default function App({
 
   // อัปเดตจุดอ้างอิงแผงเมื่อผู้ใช้ย้ายหรือปรับขนาดเลเยอร์ด้วยมือ
   const editDecos = (edit: (current: Deco[]) => Deco[]) => {
-    if (!hasAnchoredArtwork) {
+    if (!decos.some((deco) => deco.panelAnchor)) {
       setDecos(edit)
       return
     }
-    setDecos((current) => refreshArtworkPanelAnchors(current, edit(current), artworkAnchorPanels!))
+    const panels = artworkAnchorPanels ?? panelBoxes(dieline)
+    setDecos((current) => refreshArtworkPanelAnchors(current, edit(current), panels))
   }
 
   // แก้เฉพาะชิ้นที่เลือก (ชิ้นเดียว) ผ่านฟังก์ชันแปลง (คงชนิด image/text ไว้)
@@ -5533,10 +5566,6 @@ export default function App({
     </>
   )
 
-  const pickBottleShape = (shape: 'round' | 'rect' | 'polygon') => {
-    setVesselPolygon(shape === 'polygon')
-    setRectDepth(shape === 'rect' ? rectDepth ?? defaultRectDepth(W, D) : undefined)
-  }
   const v2LabelSettings = v2Model && vessel && !isTube && (() => {
     const short = labelStyle === 'band' || labelStyle === 'neck'
     const height = Math.round((vessel.labelY1 - vessel.labelY0) * 2) / 2
@@ -5640,7 +5669,7 @@ export default function App({
                 ['rect', t('ทรงเหลี่ยม', 'Rectangular'), modelSizeAssets.rectangle, !vesselPolygon && rectDepth !== undefined],
                 ['polygon', t('ทรงหลายเหลี่ยม', 'Hexagonal'), modelSizeAssets.polygon, vesselPolygon],
               ] as const).map(([id, title, image, selected]) => (
-                <ModelTile key={id} title={title} image={image} selected={selected} disabled={modelBusy} onClick={() => pickBottleShape(id)} />
+                <ModelTile key={id} title={title} image={image} selected={selected} disabled={modelBusy} onClick={() => pickBodyShape(id)} />
               ))}
             </div>
           </section>}
@@ -5657,7 +5686,7 @@ export default function App({
             <DimField compact lengthUnit={unit} label={t('ความยาว', 'Body height')} value={bodyH} min={Math.max(BODY_MIN, 30 - neckEff)}
               max={300 - neckEff} disabled={modelBusy} onChange={setBodyH} onEditBoundary={sizeEditBoundary} />
             {vessel.rect && !vesselPolygon && <DimField compact lengthUnit={unit} label={t('ความลึก', 'Body depth')}
-              value={Math.round(vessel.rect.b * 4) / 2} min={rectDepthMin(D)} max={RECT_DEPTH_MAX} disabled={modelBusy} onChange={setRectDepth} />}
+              value={Math.round(vessel.rect.b * 4) / 2} min={rectDepthMin(D)} max={RECT_DEPTH_MAX} disabled={modelBusy} onChange={(v) => changeRectDepth(v)} onEditBoundary={sizeEditBoundary} />}
             <h3>{t('คอขวด', 'Bottle neck')}</h3>
             <DimField compact lengthUnit={unit} label={t('ความกว้างคอขวด', 'Neck width')} value={D} min={20} max={150}
               disabled={modelBusy} onChange={(value) => changeDimension('D', value)} onEditBoundary={sizeEditBoundary} />
@@ -6661,7 +6690,7 @@ export default function App({
                     className={rectDepth === undefined && !vesselPolygon ? 'active' : ''}
                     aria-pressed={rectDepth === undefined && !vesselPolygon}
                     disabled={aiBusy}
-                    onClick={() => { setRectDepth(undefined); setVesselPolygon(false) }}
+                    onClick={() => pickBodyShape('round')}
                   >
                     {t('กลม', 'Round')}
                   </button>
@@ -6670,7 +6699,7 @@ export default function App({
                     className={rectDepth !== undefined && !vesselPolygon ? 'active' : ''}
                     aria-pressed={rectDepth !== undefined && !vesselPolygon}
                     disabled={aiBusy}
-                    onClick={() => { setVesselPolygon(false); setRectDepth((d) => d ?? defaultRectDepth(W, D)) }}
+                    onClick={() => pickBodyShape('rect')}
                   >
                     {t('เหลี่ยม', 'Rectangular')}
                   </button>
@@ -6685,7 +6714,8 @@ export default function App({
                 min={rectDepthMin(D)}
                 max={RECT_DEPTH_MAX}
                 disabled={aiBusy}
-                onChange={setRectDepth}
+                onChange={(v) => changeRectDepth(v)}
+                onEditBoundary={sizeEditBoundary}
               />
             )}
             {showNeck && (
@@ -6800,7 +6830,10 @@ export default function App({
                   type="checkbox"
                   checked={handle}
                   disabled={aiBusy}
-                  onChange={(e) => setHandle(e.target.checked)}
+                  onChange={(e) => {
+                    resizeArtworkForBox({ W, D, H, handle: e.target.checked })
+                    setHandle(e.target.checked)
+                  }}
                 />
                 {t('เจาะรูหิ้ว (die-cut handle)', 'Die-cut handle')}
               </label>

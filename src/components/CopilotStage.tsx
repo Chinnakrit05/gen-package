@@ -1,5 +1,6 @@
 // เวที 3D: โอเวอร์เลย์เต็มจอพื้นมืด ให้กล่องเป็นพระเอก — ดูผลงานที่ AI ออกแบบ สลับระหว่างแบบที่เคยได้ในรอบนี้
 // (snapshot ของ decos/สีพื้น/รูปพื้น) แล้วกลับไปแก้ต่อใน blueprint; viewer คือ JSX มุมมอง 3D ชุดเดียวกับหน้าหลัก
+import type { FollowRegion } from '../core/panelFollow'
 import { useEffect, type ReactNode } from 'react'
 import { aiModelLabel, type AiUsageReport } from '../../shared/contracts/aiModels'
 import { approxThb, formatTokens, formatUsd } from '../core/aiUsage'
@@ -13,6 +14,7 @@ export interface ArtworkSnapshot {
   fillColor: string | null
   fillImage: FillImage | null
   fillGrad?: GradientDef | null
+  regions?: FollowRegion[] // แผงตอนออกแบบ — เลือกแบบนี้หลังเปลี่ยนขนาดกล่อง ลายจึงตามแผงได้
   explanation: string
   at: number
   // ช่วงพัฒนา: รุ่นที่ตอบ + โทเคน/ค่าใช้จ่าย + เวลา — ไทล์บอกราคาต่อแบบ ให้เทียบรุ่นบนเวทีเดียวกันได้

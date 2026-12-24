@@ -1301,7 +1301,7 @@ function showFace(dieline: Dieline) {
 export type FaceRect = { x0: number; x1: number; y0: number; y1: number }
 
 // แผ่นผืนเดียวที่มีหลายด้าน (ฟิล์มถุงข้างจีบ/ก้นแบน/หลังกลาง, ฉลากพันรอบ, หลอดรอยต่อข้าง) → กรอบของแต่ละด้าน; กล่อง = [] (แผงละด้าน)
-function filmFaces(dieline: Dieline): (FaceRect & { front: boolean })[] {
+export function filmFaces(dieline: Dieline): (FaceRect & { front: boolean; name: string })[] {
   const holder = (x: number) => {
     const hit = dieline.panels.find((p) => { const b = bbox(p.outline); return x >= b.x0 && x <= b.x1 })
     return bbox((hit ?? dieline.panels[0]).outline)
@@ -1310,14 +1310,14 @@ function filmFaces(dieline: Dieline): (FaceRect & { front: boolean })[] {
     return dieline.faces.map((f) => {
       const b = holder(f.x)
       const y = f.h !== undefined ? { y0: f.y - f.h / 2, y1: f.y + f.h / 2 } : { y0: b.y0, y1: b.y1 }
-      return { x0: f.x - f.w / 2, x1: f.x + f.w / 2, ...y, front: f.en === 'Front' }
+      return { x0: f.x - f.w / 2, x1: f.x + f.w / 2, ...y, front: f.en === 'Front', name: f.en }
     })
   }
   if (dieline.frontX === undefined) return []
   // หลอดรอยต่อข้าง: หน้า = ครึ่งแรก (กึ่งกลาง frontX) หลัง = ที่เหลือ
   const b = holder(dieline.frontX)
   const fold = Math.min(b.x1, 2 * dieline.frontX - b.x0)
-  return [{ ...b, x1: fold, front: true }, { ...b, x0: fold, front: false }]
+  return [{ ...b, x1: fold, front: true, name: 'Front' }, { ...b, x0: fold, front: false, name: 'Back' }]
 }
 
 // กรอบของหน้าโชว์: ด้านหน้าของแผ่นหลายด้าน ไม่งั้นกรอบแผงโชว์
