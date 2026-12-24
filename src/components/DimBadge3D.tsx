@@ -45,12 +45,14 @@ interface Measure {
 // variant 'badge'  = ป้ายรวมลอย (สำรองไว้)
 export function DimBadge3D({
   targetRef,
+  bodyRef,
   dims,
   lengthUnit,
   variant = 'lines',
   back = false,
 }: {
   targetRef: React.RefObject<THREE.Object3D | null>
+  bodyRef?: React.RefObject<THREE.Object3D | null> // ตัวขวดไม่รวมฝา — กว้าง/สูงวัดจากส่วนนี้ (ค่า H คือก้นถึงปากขวด)
   dims: Dim3D[]
   lengthUnit: LengthUnit
   variant?: 'lines' | 'vessel' | 'tube' | 'badge'
@@ -58,7 +60,7 @@ export function DimBadge3D({
 }) {
   if (variant === 'badge') return <DimCard targetRef={targetRef} dims={dims} lengthUnit={lengthUnit} />
   const build = variant === 'vessel' ? buildVessel : variant === 'tube' ? buildTube : back ? buildAutoBack : buildAuto
-  return <DimLines targetRef={targetRef} dims={dims} lengthUnit={lengthUnit} build={build} />
+  return <DimLines targetRef={targetRef} bodyRef={bodyRef} dims={dims} lengthUnit={lengthUnit} build={build} />
 }
 
 // จับคู่ขนาด (W/D/H) เข้ากับแกนของทรงตามช่วงที่ใกล้ที่สุด แล้ววาดตามขอบจริง (กล่อง/ถุง)
@@ -117,8 +119,9 @@ function buildAutoBack(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lan
 // ภาชนะ/หลอด (ทรงหมุน): ⌀ตัว = เส้นนอนที่ฐาน (เต็มความกว้าง), สูง = เส้นตั้งด้านซ้าย,
 // ⌀ปาก = เส้นนอนสั้น ๆ ที่ยอด ยาวเท่าค่า ⌀ปากจริง (ไม่ใช่เต็มลำตัว) จัดกึ่งกลาง
 // dims เรียง [⌀ตัว(W), ⌀ปาก(D), สูง(H)] ตามที่ App ส่งมา
-function buildVessel(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: 'th' | 'en' = 'th'): Measure[] {
-  const { min, max } = b
+// กว้าง/สูงวัดจากตัวขวด (`body`) — ฝาสูง/หัวปั๊มยื่นไม่นับ; ⌀ปากอยู่เหนือยอดจริงรวมฝา ไม่พาดทับฝา
+export function buildVessel(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: 'th' | 'en' = 'th', body: THREE.Box3 = b): Measure[] {
+  const { min, max } = body
   const span = [max.x - min.x, max.y - min.y, max.z - min.z]
   const off = Math.max(10, Math.max(span[0], span[1], span[2]) * 0.13)
   const cx = (min.x + max.x) / 2
@@ -143,8 +146,8 @@ function buildVessel(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang:
   // ⌀ปาก — เส้นนอนสั้นที่ยอด ยาวเท่า ⌀ปากจริง จัดกึ่งกลาง ยื่นขึ้น
   if (dims[1]) {
     out.push({
-      p0: [cx - mouth / 2, max.y, max.z],
-      p1: [cx + mouth / 2, max.y, max.z],
+      p0: [cx - mouth / 2, b.max.y, max.z],
+      p1: [cx + mouth / 2, b.max.y, max.z],
       off: [0, off * 0.5, 0], // ชิดยอด ไม่ชนแถบปุ่มบนจอ (T10 รายงานขวด)
       label: `${dims[1].label} ${fmtDim(dims[1].mm, lengthUnit, lang)}`,
     })
@@ -192,14 +195,16 @@ function buildTube(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: '
 // ---- วาดเส้นบอกขนาด (CAD) จากรายการ Measure ----
 function DimLines({
   targetRef,
+  bodyRef,
   dims,
   lengthUnit,
   build,
 }: {
   targetRef: React.RefObject<THREE.Object3D | null>
+  bodyRef?: React.RefObject<THREE.Object3D | null>
   dims: Dim3D[]
   lengthUnit: LengthUnit
-  build: (b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: 'th' | 'en') => Measure[]
+  build: (b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: 'th' | 'en', body?: THREE.Box3) => Measure[]
 }) {
   const lang = useLang()
   const dark = useV2DarkScene()
@@ -215,6 +220,7 @@ function DimLines({
   const labelGroups = [g0, g1, g2]
   const labelEls = [e0, e1, e2]
   const box = useRef(new THREE.Box3())
+  const bodyBox = useRef(new THREE.Box3())
 
   useFrame(() => {
     const target = targetRef.current
@@ -226,7 +232,8 @@ function DimLines({
     if (b.isEmpty() || !Number.isFinite(b.min.x)) return
     const biggest = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z)
     const arr = Math.max(4, biggest * 0.03) // ความยาวหัวลูกศร
-    const measures = build(b, dims, lengthUnit, lang)
+    const body = bodyRef?.current ? bodyBox.current.setFromObject(bodyRef.current) : b
+    const measures = build(b, dims, lengthUnit, lang, body.isEmpty() ? b : body)
 
     const data = posAttr.array as Float32Array
     let s = 0

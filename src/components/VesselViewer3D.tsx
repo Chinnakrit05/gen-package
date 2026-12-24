@@ -379,6 +379,7 @@ function VesselModel({
   const capMetal = capStyle === 'foil' ? 0.65 : capStyle === 'crown' ? 0.7 : 0.02
 
   const modelRef = useRef<THREE.Group>(null)
+  const bodyRef = useRef<THREE.Mesh>(null)
 
   return (
     <>
@@ -386,7 +387,7 @@ function VesselModel({
     <group ref={modelRef} position={[0, -vesselTop(vessel, capStyle) / 2, 0]}>
       {/* ตัวภาชนะทรงหมุน — หลอดครีมไม่ใช้ (ฝา+ลำตัวเป็นชิ้นแยก) */}
       {!isTube && (
-        <mesh geometry={body}>
+        <mesh ref={bodyRef} geometry={body}>
           <meshStandardMaterial
             color={mat.color}
             roughness={mat.roughness ?? (metal ? 0.3 : 0.12)}
@@ -449,7 +450,7 @@ function VesselModel({
         </>
       )}
     </group>
-    {dims && dims.length > 0 && <DimBadge3D targetRef={modelRef} dims={dims} lengthUnit={lengthUnit ?? 'mm'} variant={tube ? 'tube' : 'vessel'} />}
+    {dims && dims.length > 0 && <DimBadge3D targetRef={modelRef} bodyRef={bodyRef} dims={dims} lengthUnit={lengthUnit ?? 'mm'} variant={tube ? 'tube' : 'vessel'} />}
     </>
   )
 }
