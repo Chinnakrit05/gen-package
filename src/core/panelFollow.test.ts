@@ -195,3 +195,64 @@ describe('จำขนาดเดิมข้ามการย้อน', () =
     expect(elW(back)).toBeCloseTo(70, 9)
   })
 })
+
+describe('ย่อจนลายล้นแผงแล้วขยายกลับ (T1 รายงานขวด)', () => {
+  const squash = (rs: FollowRegion[], kx: number, ky: number) => rs.map((r) => ({ ...r, x0: r.x0 * kx, x1: r.x1 * kx, y0: r.y0 * ky, y1: r.y1 * ky }))
+  const same = (a: Deco[], b: Deco[]) => a.forEach((d, i) => {
+    expect(elCenter(d).x, d.id).toBeCloseTo(elCenter(b[i]).x, 6)
+    expect(elCenter(d).y, d.id).toBeCloseTo(elCenter(b[i]).y, 6)
+    expect(elW(d), d.id).toBeCloseTo(elW(b[i]), 6)
+    expect(elH(d), d.id).toBeCloseTo(elH(b[i]), 6)
+  })
+  // ทุกแผง: ข้อความหลายแถวเต็มแผง + แท่งบาร์โค้ด ให้ย่อถึงขั้นต่ำ 1 มม. แล้วยังล้น
+  const fill = (rs: FollowRegion[]): Deco[] => rs.filter((r) => r.tile && r.x1 - r.x0 > 20 && r.y1 - r.y0 > 20).flatMap((r) => {
+    const w = r.x1 - r.x0
+    const h = r.y1 - r.y0
+    return [
+      ...[0.1, 0.35, 0.6].map((v, n) => text(`${r.id}-t${n}`, r.x0 + w * 0.15, r.y0 + h * v, 2.6, w * 0.6)),
+      ...[0, 1, 2].map((n) => shape(`${r.id}-b${n}`, r.x0 + w * 0.2 + n * 2, r.y0 + h * 0.8, 1, h * 0.12)),
+    ]
+  })
+
+  it.each(packs)('%s: ผ่านหลายขนาดรวมเตี้ย/แคบสุดขั้ว แล้วกลับที่เดิมทุกชิ้น', (_, make) => {
+    const [from] = make()
+    const decos = fill(from)
+    expect(decos.length).toBeGreaterThan(0)
+    const memory: FollowMemory = new Map()
+    let now = decos
+    let regions = from
+    for (const [kx, ky] of [[1, 0.6], [1, 0.05], [0.9, 0.3], [0.06, 1], [0.1, 0.1], [1.4, 1.2]]) {
+      const next = squash(from, kx, ky)
+      now = followPanels(now, regions, next, memory)
+      regions = next
+    }
+    same(followPanels(now, regions, from, memory), decos)
+  })
+
+  it('ฉลากขวด: ไหล่สูงจนฉลากเหลือไม่กี่มม. แล้วลดกลับ', () => {
+    const label = (shoulderH: number) => followRegions(generateVessel({ W: 66, D: 38, H: 165 }, getMaterial('glass'), 'body',
+      { neckH: 22, shoulderH, shoulderStyle: 'round', label: { y: 13, h: 92 } }).label)
+    const from = label(30)
+    // แถวข้อความถี่แบบฉลากจริง — ย่อถึงขั้นต่ำแล้วยังสูงกว่าฉลาก
+    const decos: Deco[] = from.filter((r) => r.tile && r.x1 - r.x0 > 20).flatMap((r) =>
+      Array.from({ length: 12 }, (_, n) => text(`${r.id}-${n}`, r.x0 + 5, 5 + n * 6.5, 2.6, 30)))
+    const memory: FollowMemory = new Map()
+    const tiny = label(130)
+    expect(at(tiny, 'label').y1).toBeLessThan(10)
+    const small = followPanels(decos, from, tiny, memory)
+    expect(small.some((d) => d.y > at(tiny, 'label').y1)).toBe(true) // ล้นออกนอกฉลากจริง
+    same(followPanels(small, tiny, from, memory), decos)
+  })
+
+  it('แก้ชิ้นเดียวระหว่างที่ย่อ: แผงนั้นยึดตามที่เห็น แผงอื่นยังคืนที่เดิม', () => {
+    const from = tuck(80, 50, 120)
+    const decos = fill(from)
+    const tiny = squash(from, 1, 0.3)
+    const memory: FollowMemory = new Map()
+    const small = followPanels(decos, from, tiny, memory)
+    const edited = small.map((d) => (d.id === 'front-b0' ? { ...d, w: 9 } as Deco : d))
+    const back = followPanels(edited, tiny, from, memory)
+    expect(elW(back.find((d) => d.id === 'front-b0')!)).toBe(9)
+    same(back.filter((d) => d.id.startsWith('back-')), decos.filter((d) => d.id.startsWith('back-')))
+  })
+})

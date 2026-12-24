@@ -243,36 +243,64 @@ export function followPanels(
   safeMargin = 3,
 ): Deco[] {
   const target = new Map(to.map((r) => [r.id, r]))
-  // แบ่งชิ้นเป็นชุดต่อแผง — กลุ่มที่ทั้งกลุ่มอยู่ในแผง/โซนเดียวไม่ถูกแยก
-  const groupIds = new Map<string, string[]>()
-  for (const g of new Set(decos.map((d) => d.groupId).filter((g) => g !== undefined))) {
-    const boxes = decos.filter((d) => d.groupId === g).map(frame).filter((b) => b !== null)
-    const ids = boxes.length ? regionIds(unite(boxes), from, target) : []
-    if (ids.length === 1) groupIds.set(g, ids)
-  }
-  const blocks = new Map<string, { ids: string[]; at: number[] }>()
-  decos.forEach((d, i) => {
-    const box = frame(d)
-    const ids = (d.groupId && groupIds.get(d.groupId)) || (box ? regionIds(box, from, target) : [])
-    if (!ids.length) return
-    const key = ids.join('|')
-    const block = blocks.get(key)
-    if (block) block.at.push(i)
-    else blocks.set(key, { ids, at: [i] })
+  // ชิ้นที่จำต้นทางไว้: หาแผงจากตำแหน่ง "ก่อนถูกย่อ" — แผงเตี้ยมากจนตัวอักษรย่อถึงขั้นต่ำ ลายจะล้นออกนอกแผง
+  // ถ้าดูจากตำแหน่งปัจจุบัน ชิ้นที่ล้นจะถูกข้าม/ไปรวมผิดชุด ขยายกลับแล้วไม่คืนที่เดิม (T1 รายงานขวด 24 ธ.ค. 2026)
+  interface Origin { box: Rect | null; regions: readonly FollowRegion[]; base: Deco | null }
+  const current: Origin[] = decos.map((d) => ({ box: frame(d), regions: from, base: null }))
+  const origins = decos.map((d, i): Origin => {
+    const m = memory.get(d.id)?.find((b) => sameGeometry(b.last, d))
+    if (!m) return current[i]
+    const base = { ...d, ...geometryOf(m.deco) } as Deco
+    const box = frame(base)
+    return box && regionIds(box, m.regions, target).length ? { box, regions: m.regions, base } : current[i]
   })
+  const split = () => {
+    const members = new Map<string, number[]>()
+    decos.forEach(({ groupId: g }, i) => {
+      if (g !== undefined) members.set(g, [...(members.get(g) ?? []), i])
+    })
+    // กลุ่มที่ทั้งกลุ่มอยู่ในแผง/โซนเดียวไม่ถูกแยก
+    const groupIds = new Map<string, string[]>()
+    for (const [g, at] of members) {
+      const own = at.map((i) => origins[i]).filter((o) => o.box !== null)
+      if (!own.length) continue
+      const mixed = own.some((o) => o.regions !== own[0].regions)
+      const boxes = (mixed ? at.map((i) => current[i]) : own).map((o) => o.box).filter((b) => b !== null)
+      const ids = regionIds(unite(boxes), mixed ? from : own[0].regions, target)
+      if (ids.length === 1) groupIds.set(g, ids)
+    }
+    const blocks = new Map<string, { ids: string[]; at: number[] }>()
+    decos.forEach((d, i) => {
+      const { box, regions } = origins[i]
+      const ids = (d.groupId && groupIds.get(d.groupId)) || (box ? regionIds(box, regions, target) : [])
+      if (!ids.length) return
+      const key = ids.join('|')
+      const block = blocks.get(key)
+      if (block) block.at.push(i)
+      else blocks.set(key, { ids, at: [i] })
+    })
+    return [...blocks.values()]
+  }
+  // แผงที่มีชิ้นใหม่/ชิ้นที่ผู้ใช้แก้ปน = เริ่มอ้างอิงใหม่ทั้งแผงจากที่เห็นอยู่ (ชิ้นอาจย้ายไปชุดอื่น จึงแบ่งซ้ำจนนิ่ง)
+  let blocks = split()
+  for (;;) {
+    const mixed = blocks.filter(({ ids, at }) => at.some((i) => origins[i].base)
+      && at.some((i) => !origins[i].base || origins[i].regions !== origins[at[0]].regions || !ids.every((id) => origins[i].regions.some((r) => r.id === id))))
+    if (!mixed.length) break
+    for (const { at } of mixed) for (const i of at) origins[i] = current[i]
+    blocks = split()
+  }
 
   let changed = false
   const out = [...decos]
-  for (const { ids, at } of blocks.values()) {
+  for (const { ids, at } of blocks) {
     const now = at.map((i) => decos[i])
-    const saved = now.map((d) => memory.get(d.id)?.find((b) => sameGeometry(b.last, d)))
-    const known = saved[0]?.regions
     const anchor = now[0].panelAnchor
     let base = now
     let source = from
-    if (known && saved.every((s) => s?.regions === known) && ids.every((id) => known.some((r) => r.id === id))) {
-      base = now.map((d, i) => ({ ...d, ...geometryOf(saved[i]!.deco) }) as Deco)
-      source = known
+    if (at.every((i) => origins[i].base)) {
+      base = at.map((i) => origins[i].base!)
+      source = origins[at[0]].regions
     } else if (anchor && anchor.scale < 1 && ids.length === 1 && now.every(({ panelAnchor: a }) => a && a.panelId === ids[0]
       && a.panelW === anchor.panelW && a.panelH === anchor.panelH && a.scale === anchor.scale)) {
       // ลาย AI ที่เคยถูกย่อแล้วบันทึกไว้: ขนาดต้นทางอยู่ในจุดยึดของชิ้น
