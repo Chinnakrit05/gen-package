@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { DIM_FIRST_LANE_PX, layoutDims } from './dimLayout'
+import { DIM_FIRST_LANE_PX, FILE_DIM_PAD, dimLabelWidth, fileDimBox, layoutDims, layoutFileDims, type Box } from './dimLayout'
 import { TEMPLATES } from './templates'
 import { getMaterial } from './materials'
 import { generatePouch, POUCH_STYLES } from './pouch'
+import { dimTextSize } from './templates/shared'
+import { localizeDieline } from './dimLabelI18n'
 import type { Dieline } from './types'
 
 const PPM = 1.6 // ~ซูมพอดีจอของแผ่นใหญ่
@@ -52,10 +54,64 @@ describe('layoutDims — เส้นบอกขนาดบน blueprint', () 
   })
 
   it('เส้นในกรอบแผ่นไม่ย้าย', () => {
-    const d = generatePouch({ W: 140, D: 80, H: 215 }, getMaterial('pouch-foil'), { style: 'stand', zipper: true }).label
+    const d = generatePouch({ W: 140, D: 80, H: 215 }, getMaterial('pouch-foil'), { style: 'stand', addons: { valve: true } }).label
     const laid = layoutDims(d.dims, d.width, d.height, PPM)
     laid.forEach((l, i) => {
       if (l.side === undefined) expect(l.dim).toBe(d.dims[i])
+    })
+  })
+})
+
+// ถุงทุกรูปแบบ × ตัวเลือกเสริม × ขนาด
+function pouches(): [string, Dieline][] {
+  const mat = getMaterial('pouch-foil')
+  const sizes = [{ W: 140, D: 80, H: 215 }, { W: 80, D: 60, H: 210 }, { W: 100, D: 30, H: 150 }, { W: 200, D: 100, H: 300 }, { W: 60, D: 30, H: 90 }]
+  const opts = [
+    {},
+    { zipper: true },
+    { zipper: true, addons: { hangHole: true, valve: true, tinTie: true } },
+    { addons: { tear: 'notch' as const } },
+    { addons: { tear: 'zigzag' as const, hangHole: true } },
+    { zipper: true, addons: { tear: 'zigzag' as const, valve: true } },
+    { addons: { spoutAt: 'left' as const } },
+  ]
+  return POUCH_STYLES.flatMap((st) => sizes.flatMap((z) => opts.map((o, k): [string, Dieline] => [`${st.id} ${z.W}×${z.H} ตัวเลือก ${k}`, generatePouch(z, mat, { style: st.id, ...o }).label])))
+}
+
+describe('layoutFileDims — เส้นบอกขนาดในไฟล์ PDF/SVG (T24)', () => {
+  const problems = (d: Dieline): string[] => {
+    const fs = dimTextSize(d.width, d.height)
+    const f = layoutFileDims(d.dims, d.width, d.height, fs)
+    const boxes = f.dims.map((m): Box => fileDimBox(m, fs, dimLabelWidth(m.label, fs)))
+    const out: string[] = []
+    for (const e of f.ext) {
+      const mid = { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }
+      const i = boxes.findIndex((b) => mid.x > b.x0 + 0.1 && mid.x < b.x1 - 0.1 && mid.y > b.y0 + 0.1 && mid.y < b.y1 - 0.1)
+      if (i >= 0 && f.dims[i].a.x !== e.b.x && f.dims[i].a.y !== e.b.y) out.push(`เส้นต่อพาดป้าย: ${f.dims[i].label}`)
+    }
+    boxes.forEach((b, i) => {
+      if (Math.min(b.x0, b.y0) < -f.pad || b.x1 > d.width + f.pad || b.y1 > d.height + f.pad) out.push(`ล้น: ${f.dims[i].label}`)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const q = boxes[j]
+        if (b.x0 < q.x1 - 0.1 && q.x0 < b.x1 - 0.1 && b.y0 < q.y1 - 0.1 && q.y0 < b.y1 - 0.1) out.push(`ทับ: ${f.dims[i].label} / ${f.dims[j].label}`)
+      }
+    })
+    return out
+  }
+
+  it('ถุงทุกแบบทุกตัวเลือก: ป้าย/เส้นไม่ทับกันและไม่ล้นหน้ากระดาษ ทั้งไทยและอังกฤษ', () => {
+    const bad = pouches().flatMap(([id, d]) => [...problems(d), ...problems(localizeDieline(d, 'en'))].map((p) => `${id} → ${p}`))
+    expect(bad).toEqual([])
+  })
+
+  it.each(dielines())('%s: ป้ายไม่ล้นหน้ากระดาษ และค่าที่วัดไม่เปลี่ยน', (_id, d) => {
+    expect(problems(d).filter((p) => p.startsWith('ล้น'))).toEqual([])
+    const f = layoutFileDims(d.dims, d.width, d.height, dimTextSize(d.width, d.height))
+    expect(f.pad).toBeGreaterThanOrEqual(FILE_DIM_PAD)
+    f.dims.forEach((m, i) => {
+      const o = d.dims[i]
+      expect(m.label).toBe(o.label)
+      expect(Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y)).toBeCloseTo(Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y), 6)
     })
   })
 })

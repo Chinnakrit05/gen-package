@@ -2,6 +2,7 @@ import type { Dieline, Vec2 } from './types'
 import { pathToPolylines } from './dxf'
 import type { Guides } from './guides'
 import { dimTextSize } from './templates/shared'
+import { fileDimGap, fileDimTick, layoutFileDims } from './dimLayout'
 import { hexToCmyk } from './designColors'
 
 // Export dieline เป็น PDF สเกล 1:1 สำหรับพิมพ์ตรวจและส่งโรงงาน
@@ -117,7 +118,10 @@ export function dielinePDFBytes(
   // เพลตงานพิมพ์พิเศษ (ฟอยล์/Spot UV/ปั๊ม): สี spot ต่อชนิด ทึบ 100% ตั้ง overprint (ไม่ลบหมึก CMYK ข้างใต้)
   spots?: PdfSpotPlate[] | null,
 ): Uint8Array {
-  const pad = withDims ? 26 : 5
+  const dimSize = dimTextSize(d.width, d.height)
+  // ป้ายหลบกัน + ขอบกระดาษพอดีป้าย (ลำดับเส้นเดิม จึงยังตรงกับ dimMasks)
+  const laid = withDims ? layoutFileDims(d.dims, d.width, d.height, dimSize, dimMasks?.map((m) => m?.widthMm)) : null
+  const pad = laid ? laid.pad : 5
   const pageW = (d.width + pad * 2) * K
   const pageH = (d.height + pad * 2) * K
 
@@ -154,10 +158,11 @@ export function dielinePDFBytes(
   let dimsBody = ''
   if (withDims) {
     const parts: string[] = []
-    const size = dimTextSize(d.width, d.height)
-    const tk = size * 0.42
-    const gap = size / 3
-    for (const m of d.dims) {
+    const size = dimSize
+    const tk = fileDimTick(size)
+    const gap = fileDimGap(size)
+    for (const e of laid!.ext) parts.push(`${n(tx(e.a.x))} ${n(ty(e.a.y))} m\n${n(tx(e.b.x))} ${n(ty(e.b.y))} l`)
+    for (const m of laid!.dims) {
       const vert = Math.abs(m.a.x - m.b.x) < 0.001
       const ax = tx(m.a.x)
       const ay = ty(m.a.y)
@@ -175,7 +180,7 @@ export function dielinePDFBytes(
     }
     const strokes = parts.length ? parts.join('\n') + '\nS' : ''
 
-    const labels = d.dims
+    const labels = laid!.dims
       .map((m, i) => {
         const vert = Math.abs(m.a.x - m.b.x) < 0.001
         const mx = tx((m.a.x + m.b.x) / 2)

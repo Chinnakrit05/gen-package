@@ -644,7 +644,7 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
     // ที่รัดปาก (tin-tie) — แถบลวดพาดขวางหน้า+หลัง ใกล้ปากถุง
     const ty = st + TINTIE_INSET
     segments.push(crease(`M 0 ${ty} L ${Wp} ${ty}`), crease(`M 0 ${ty + 6} L ${Wp} ${ty + 6}`))
-    dims.push({ a: P(0, ty + 3), b: P(Wp, ty + 3), label: 'ที่รัดปาก (tin-tie)' })
+    dims.push({ a: P(-12, ty), b: P(-12, ty + 6), label: 'ที่รัดปาก (tin-tie)' })
   }
 
   const tearNotches: Vec2[][] = []
@@ -652,10 +652,7 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
     // แนวซิปล็อกพาดขวางหน้า+หลัง (แผงแยก: ระหว่างซีลข้างของแต่ละแผง)
     if (two) for (const x0 of [0, W]) segments.push(crease(`M ${x0 + pss} ${zipY} L ${x0 + W - pss} ${zipY}`))
     else segments.push(crease(`M 0 ${zipY} L ${Wp} ${zipY}`))
-    dims.push(
-      { a: P(0, zipY), b: P(Wp, zipY), label: `ซิปล็อก ${fmt(zipY)} (จากขอบบน)` },
-      { a: P(-12, 0), b: P(-12, zipY), label: `ซิป ${fmt(zipY)}` },
-    )
+    dims.push({ a: P(-12, 0), b: P(-12, zipY), label: `ซิปล็อก ${fmt(zipY)}` }) // วัดจากขอบบน นอกแผ่น — ไม่บังลาย/ชนวาล์ว
   }
   if (tear === 'zigzag') dims.push({ a: P(0, -6), b: P(width, -6), label: 'ขอบฟันปลา (รอยฉีก)' })
   if (zigBottom) dims.push({ a: P(0, filmH + 6), b: P(width, filmH + 6), label: 'ขอบฟันปลา (รอยฉีก)' })
@@ -675,7 +672,7 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
         if (Math.abs(X) < 1e-6 || Math.abs(X - W) < 1e-6) segments.push(notch(u, inward))
       }
     }
-    dims.push({ a: P(width + 4, tearY), b: P(width + 10, tearY), label: `รอยฉีก ${fmt(tearY)} (จากขอบบน)` })
+    dims.push({ a: P(-12, 0), b: P(-12, tearY), label: `รอยฉีก ${fmt(tearY)}` }) // วัดจากขอบบนฝั่งเดียวกับซิป (เดิมป้ายยาวนอกแผ่นล้นหน้ากระดาษ)
   }
 
   // ป้ายด้านบน blueprint: ฟิล์มผืนเดียวมีหลายด้าน (แผงแยกหน้า/หลังใช้ id แผงตามเดิม)

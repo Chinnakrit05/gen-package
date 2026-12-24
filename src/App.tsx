@@ -55,6 +55,7 @@ import type { AiBoxSpec, ArtworkRequestInput, ArtworkResponse, CurrentSpec } fro
 import { dielineDXFString } from './core/dxf'
 import { localizeDieline } from './core/dimLabelI18n'
 import { dimTextSize } from './core/templates/shared'
+import { fileDimGap, fileDimTick, layoutFileDims } from './core/dimLayout'
 import { dielinePDFBytes, type PdfSpotPlate } from './core/pdf'
 import { renderDimTextMasks } from './core/pdfDimText'
 import { specSheetPDFBytes } from './core/specSheet'
@@ -1807,11 +1808,13 @@ function dielineSVGString(
   let dimLayer = ''
   let pad = 5
   if (withDims) {
-    pad = 26
     const fs = dimTextSize(d.width, d.height)
-    const tk = fs * 0.42
-    const gap = fs / 3
-    const marks = d.dims
+    const laid = layoutFileDims(d.dims, d.width, d.height, fs)
+    pad = laid.pad
+    const tk = fileDimTick(fs)
+    const gap = fileDimGap(fs)
+    const ext = laid.ext.map((e) => `    <line x1="${e.a.x}" y1="${e.a.y}" x2="${e.b.x}" y2="${e.b.y}"/>\n`).join('')
+    const marks = ext + laid.dims
       .map((m) => {
         const vert = Math.abs(m.a.x - m.b.x) < 0.001
         const mx = (m.a.x + m.b.x) / 2

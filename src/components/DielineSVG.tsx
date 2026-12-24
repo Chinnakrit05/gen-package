@@ -1881,7 +1881,7 @@ export const DielineSVG = memo(function DielineSVG({
   // พิกเซลบนจอ → มม. ของ viewBox (preserveAspectRatio meet = ด้านที่แคบกว่าเป็นตัวกำหนด)
   const pxPerMm = svgPx.w > 0 && svgPx.h > 0 ? Math.min(svgPx.w / vw, svgPx.h / vh) : 0
   const hpx = (n: number) => (pxPerMm > 0 ? n / pxPerMm : n * 0.6)
-  // เส้นบอกขนาดที่วาดบนจอ: เส้นนอกแผ่นจัดเป็นชั้นห่างคงที่เป็นพิกเซล ไม่ชิดแผ่น/ไม่ทับกัน (`layoutDims`) — ไฟล์ส่งออกใช้ตำแหน่งเดิม
+  // เส้นบอกขนาดที่วาดบนจอ: เส้นนอกแผ่นจัดเป็นชั้นห่างคงที่เป็นพิกเซล ไม่ชิดแผ่น/ไม่ทับกัน (`layoutDims`) — ไฟล์ส่งออกใช้ `layoutFileDims`
   const shownDims = layoutDims(dieline.dims, dieline.width, dieline.height, pxPerMm > 0 ? pxPerMm : 1 / 0.6)
   // กึ่งกลางมุมมองพอดีจอ: เลื่อนตามขอบที่ไม่เท่ากัน (ซ้าย/ล่างเว้นที่ไม้บรรทัดมากกว่า)
   const viewCx = center?.x ?? dieline.width / 2 + (fitSides.r - fitSides.l) / 2
