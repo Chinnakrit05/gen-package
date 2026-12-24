@@ -34,6 +34,7 @@ export interface BoxTemplate {
   supportsHandle: boolean
   supportsVents?: boolean // รองรับรูระบายอากาศ (กล่องทรงปิด/ถาดที่มีผนังตั้ง)
   maxD?: number // ลึก D สูงสุด (มม.) เมื่อไม่ใช่ D_MAX ทั่วไป
+  maxW?: number // กว้าง W สูงสุด (มม.) เมื่อไม่ใช่ W_MAX ทั่วไป — ต้อง ≥ defaults.W ไม่งั้นงานหดหลังเปิดใหม่ (เทสต์ sizeLimits)
   foldDepth: (box: BoxParams, mat: Material) => number
   generate: (box: BoxParams, mat: Material) => Dieline
 }
@@ -85,6 +86,7 @@ export const TEMPLATES: BoxTemplate[] = [
     detail: 'กล่องแบรนด์พรีเมียม · ส่งเสื้อผ้า/เครื่องสำอาง · ของขวัญ',
     detailEn: 'Premium brand boxes · clothing/cosmetics shipping · gifts',
     defaults: { W: 250, D: 170, H: 90 }, // กล่องไปรษณีย์ไทยเบอร์ B (17×25×9 ซม.)
+    maxD: 200,
     tilt: -Math.PI / 2,
     supportsHandle: false,
     foldDepth: (b, m) => b.H + m.thickness,
@@ -137,6 +139,8 @@ export const TEMPLATES: BoxTemplate[] = [
     detail: 'ลังขนส่งทั่วไป · สต็อก/กระจายสินค้า · สินค้าจำนวนมาก',
     detailEn: 'General shipping cartons · stock/distribution · bulk goods',
     defaults: { W: 300, D: 200, H: 110 }, // กล่องไปรษณีย์ไทยเบอร์ C (20×30×11 ซม.) — ฝาชน RSC
+    maxW: 300,
+    maxD: 200,
     tilt: 0,
     supportsHandle: false,
     supportsVents: true,
@@ -150,6 +154,7 @@ export const TEMPLATES: BoxTemplate[] = [
     detail: 'เค้ก/เบเกอรี่ · ของฝากถือกลับ · ชุดของขวัญ',
     detailEn: 'Cakes/bakery · take-home gifts · gift sets',
     defaults: { W: 300, D: 150, H: 180 },
+    maxW: 300,
     tilt: 0,
     supportsHandle: false,
     foldDepth: (b, m) => b.D + 2 * m.thickness,
@@ -334,12 +339,13 @@ export function templateMaxD(templateId: string, foldable: boolean): number {
   return TEMPLATES.find((t) => t.id === templateId)?.maxD ?? D_MAX
 }
 
-// ช่วงขนาด W/H (มม.) ต่อ template — สติกเกอร์เล็กได้ถึง 10, แบนเนอร์/โปสเตอร์ใหญ่กว่ากล่อง (printMedia.ts), อื่น ๆ 30..250 × 30..300
+// ช่วงขนาด W/H (มม.) ต่อ template — สติกเกอร์เล็กได้ถึง 10, แบนเนอร์/โปสเตอร์ใหญ่กว่ากล่อง (printMedia.ts), อื่น ๆ 30..W_MAX (template ตั้ง maxW เองได้) × 30..300
+export const W_MAX = 250
 export const W_MAX_ANY = 900 // เพดานรวมทุก template (schema cloud) — ตัวแปลงฝั่ง client ตัดตาม template อีกชั้น
 export const H_MAX_ANY = 900
 export function templateSizeRange(templateId: string): { min: number; maxW: number; maxH: number } {
   if (isPrintMedia(templateId)) { const r = MEDIA_SIZE[templateId]; return { min: r.min, maxW: r.max, maxH: r.max } }
-  return { min: templateId === 'sticker' ? 10 : 30, maxW: 250, maxH: 300 }
+  return { min: templateId === 'sticker' ? 10 : 30, maxW: TEMPLATES.find((t) => t.id === templateId)?.maxW ?? W_MAX, maxH: 300 }
 }
 
 export function getTemplate(id: string): BoxTemplate {

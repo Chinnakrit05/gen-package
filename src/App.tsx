@@ -1,12 +1,13 @@
 // สไตล์/ฟอนต์ของ Editor โหลดพร้อม chunk นี้ — หน้าเบาใช้ shell.css ใน entry
 import './app.css'
 import './editorFonts'
-import { Suspense, createContext, lazy, startTransition, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { FileImage, Image as ImageIcon, ImagePlus, Link2, LogOut, Minus, Plus, Share, X } from 'lucide-react'
 import { EditorVersionSwitch, EDITOR_VERSION_KEY, loadEditorVersion, type EditorVersion } from './components/editor-v2/EditorVersionSwitch'
 import { EditorRail, ElementLibrary, type EditorTool } from './components/editor-v2/EditorSidebar'
 import { EditorToolbar } from './components/editor-v2/EditorToolbar'
+import { useSmoothSlider } from './components/editor-v2/useSmoothSlider'
 import { EditorLayersPanel } from './components/editor-v2/EditorLayersPanel'
 import { ShapeBooleanIcon } from './components/editor-v2/ShapeBooleanIcon'
 import { ShapeEdgeIcon } from './components/editor-v2/ShapeEdgeIcon'
@@ -626,10 +627,11 @@ function DimField({ label, value, min, max, disabled, unit: unitProp, step = 0.5
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false)
     }
-    document.addEventListener('mousedown', onDoc)
+    // pointerdown แบบ capture (ไม่ใช่ mousedown): blueprint กัน default + หยุดเหตุการณ์ไว้ ป๊อปอัปจึงเคยค้างตอนเลือกชิ้นอื่น
+    document.addEventListener('pointerdown', onDoc, true)
     document.addEventListener('keydown', onKey)
     return () => {
-      document.removeEventListener('mousedown', onDoc)
+      document.removeEventListener('pointerdown', onDoc, true)
       document.removeEventListener('keydown', onKey)
     }
   }, [pop, open])
@@ -1053,38 +1055,6 @@ function hexLuma(hex: string): number {
 // จุดสีในแผงสไตล์ → ตัวเลือกสีชุดเดียวกับแผงสี (ไม่ใช่ input color ของเบราว์เซอร์ — ผู้ใช้ขอ 9 ธ.ค. 2026)
 function V2ColorDot({ value, label, disabled, onChange }: { value: string; label: string; disabled: boolean; onChange: (hex: string) => void }) {
   return <ColorDotPicker value={value} label={label} disabled={disabled} onChange={onChange} />
-}
-
-// แถบเลื่อนที่ลื่นแม้งานวาดใหม่หนัก (หลักเดียวกับ SmoothRange ใน EditorToolbar): ปุ่มเลื่อน/ตัวเลขตามค่าร่างทันที
-// ส่วนการแก้งานรวบเหลือเฟรมละครั้งแบบ transition แล้วส่งค่าสุดท้ายตอนปล่อย — อักษรโค้งจัดตำแหน่งทีละตัวอักษร
-// + วาด blueprint/texture 3D ใหม่ทุก patch ถ้าส่งทุก input ปุ่มกระตุก (ผู้ใช้แจ้ง 4 ธ.ค. 2026)
-function useSmoothSlider(value: number, onChange: (v: number) => void) {
-  const [draft, setDraft] = useState<number | null>(null)
-  const pending = useRef<number | null>(null)
-  const frame = useRef(0)
-  const latest = useRef(onChange)
-  latest.current = onChange
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
-  const push = (v: number) => {
-    setDraft(v)
-    pending.current = v
-    if (frame.current) return
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0
-      const p = pending.current
-      pending.current = null
-      if (p !== null) startTransition(() => latest.current(p))
-    })
-  }
-  const commit = () => {
-    cancelAnimationFrame(frame.current)
-    frame.current = 0
-    const p = pending.current
-    pending.current = null
-    if (p !== null) latest.current(p)
-    setDraft(null)
-  }
-  return { shown: draft ?? value, push, commit }
 }
 
 function V2Slider({ label, value, min, max, step = 1, unit = '%', disabled, onChange, compact, zeroMark }: {
@@ -2820,6 +2790,10 @@ export default function App({
   useEffect(() => {
     if (D > dMax) setD(dMax)
   }, [D, dMax])
+  const maxW = packKind(mat) === 'box' ? templateSizeRange(templateId).maxW : templateSizeRange('').maxW
+  useEffect(() => {
+    if (W > maxW) setW(maxW)
+  }, [W, maxW])
   const kind = packKind(mat) // 'box' | 'vessel' | 'pouch' — เลือก path dieline/3D
   // นามบัตร/แบนเนอร์/โปสเตอร์ = box แผ่นแบนบนกระดาษการ์ด นำเสนอเป็น "ประเภทงาน" แยกใน UI (หมวดนามบัตร)
   // isCard = แผ่นพิมพ์แบนทั้งสามแบบ (ไม่มีพับ/ความจุ/ช่อง D, ใช้กระดาษ card-*); isBusinessCard = นามบัตรเท่านั้น
@@ -2860,9 +2834,11 @@ export default function App({
   // สติกเกอร์: alpha ของลาย (ไม่รวมสีพื้น) — ใช้ทั้งไดคัทตามรูปและตรวจไฟล์ตามข้อจำกัดผลิต
   // หน่วงหลังแก้ลาย/ขนาด (raster + distance transform หนัก ไม่ควรทำทุกครั้งที่ state ขยับ)
   const [stickerArt, setStickerArt] = useState<AlphaMask | null>(null)
+  // setState ใน effect ที่ผูกกับ decos ต้องข้ามเมื่อค่าไม่เปลี่ยน: ระหว่างมี transition ค้าง decos เป็นชุดใหม่ทุกรอบ render
+  // สั่งซ้ำทุกรอบ = วนไม่จบ autosave ไม่ทำงาน (T1)
   useEffect(() => {
     if (!isSticker) {
-      setStickerArt(null)
+      if (stickerArt) setStickerArt(null)
       return
     }
     let alive = true
@@ -3046,7 +3022,7 @@ export default function App({
   const [stickerThumb, setStickerThumb] = useState<string | null>(null)
   useEffect(() => {
     if (!sheetOut) {
-      setStickerThumb(null)
+      if (stickerThumb) setStickerThumb(null) // ข้ามเมื่อว่างอยู่แล้ว (เหตุผลเดียวกับ stickerArt ด้านบน)
       return
     }
     let alive = true
@@ -4622,6 +4598,19 @@ export default function App({
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIds, selected, undoStack, redoStack, aiBusy, decos, templateId, materialId, W, D, H, handle, qty, fillColor, readOnly, showingLegacyArtworkPreview, multiMode, penMode, sideTab, bgRemoveId, projectBusy, canEditImages])
+
+  // กดบนแบบขณะพิมพ์ค้างในช่อง (ตัวเลข/สี/ข้อความ) → ออกจากช่องก่อน ค่าจึงลงชิ้นที่กำลังแก้
+  // ไม่งั้นการเลือกเปลี่ยนก่อนช่องเสียโฟกัส แล้วค่าที่พิมพ์ไปลงชิ้นที่เพิ่งเลือก/หายไป (T2 รายงาน ai-pilot รอบ 3)
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const a = document.activeElement
+      const target = e.target as Element | null
+      if (!(a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) || !target || a.contains(target)) return
+      if (target.closest('.dieline-svg')) a.blur()
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    return () => window.removeEventListener('pointerdown', onDown, true)
+  }, [])
 
   // คัดลอก/ตัด/วางชิ้นงาน (Ctrl+C / Ctrl+X / Ctrl+V — ผู้ใช้แจ้ง 8 ธ.ค. 2026): ใช้เหตุการณ์ copy/cut/paste ของเบราว์เซอร์
   // (ไม่ใช่ keydown) จึงเขียน/อ่านคลิปบอร์ดระบบได้โดยไม่ต้องขอสิทธิ์ — ข้ามเมื่อพิมพ์อยู่ในช่อง/กล่องแก้ข้อความ (คัดลอกตัวอักษรตามปกติ)

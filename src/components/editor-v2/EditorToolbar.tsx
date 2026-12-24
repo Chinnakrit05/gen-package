@@ -1,9 +1,10 @@
-import { startTransition, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Bold, FoldVertical, Group, IndentIncrease, Italic, List, SquareRoundCorner, Underline, Ungroup } from 'lucide-react'
 import { FONTS, gradCss, hasCorners, type GradientDef, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
 import { LETTER_SPACING_RANGE } from '../../core/textFx'
 import { useT } from '../../i18n'
 import * as assets from './assets'
+import { useSmoothSlider } from './useSmoothSlider'
 
 // เมาส์ (คอม) — query เดียวกับ CSS ที่ซ่อนปุ่มเลือกหลายรายการบนทัช; ฟังการเปลี่ยน (จอทัชที่ต่อเมาส์)
 const FINE_POINTER = '(hover: hover) and (pointer: fine)'
@@ -322,9 +323,7 @@ function SpacingIcon() {
   </svg>
 }
 
-// แถบเลื่อนที่ลื่นแม้งานวาดใหม่หนัก (blueprint + texture 3D ~60 มส./ครั้ง): ปุ่มเลื่อน/ตัวเลขใช้ค่าร่างในคอมโพเนนต์ทันที
-// แล้วส่งค่าไปแก้งานไม่เกินเฟรมละครั้ง (requestAnimationFrame) แบบ transition ให้ React เลื่อนงานวาดไว้หลังการลาก;
-// ปล่อยเมาส์/คีย์บอร์ด (change) ส่งค่าสุดท้ายทันที
+// แถบเลื่อนของการ์ดในแถบเครื่องมือ — ความลื่น/การส่งค่าอยู่ใน useSmoothSlider (ใช้ร่วมกับ V2Slider)
 function SmoothRange({ label, min, max, step, value, disabled, onChange, format, box }: {
   label: string; min: number; max: number; step: number; value: number; disabled?: boolean; onChange: (v: number) => void; format: (v: number) => string
   /** ช่องตัวเลขพิมพ์ค่าได้แทนป้ายค่า (ช่วงกว้างกว่าแถบได้ เช่น ค่าติดลบ) */
@@ -332,41 +331,17 @@ function SmoothRange({ label, min, max, step, value, disabled, onChange, format,
 }) {
   // ช่วงคร่อม 0 (ระยะห่างตัวอักษร −20..100 — ผู้ใช้ขอ 7 ธ.ค. 2026): ขีดบอก 0 ใต้ราง และแถบสีเติมจาก 0 ไปถึงค่า
   const zero = min < 0 && max > 0 ? (0 - min) / (max - min) : null
-  const [draft, setDraft] = useState<number | null>(null)
-  const pending = useRef<number | null>(null)
-  const frame = useRef(0)
-  const latest = useRef(onChange)
-  latest.current = onChange
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
-  // ค่าจริงตามทันค่าร่างแล้ว (หลัง transition commit) → เลิกใช้ค่าร่าง ไม่งั้นปุ่มเลื่อนเด้งกลับชั่วขณะ
-  useEffect(() => {
-    if (draft !== null && pending.current === null && Math.abs(value - draft) < step / 2) setDraft(null)
-  }, [value, draft, step])
-  const flush = () => {
-    frame.current = 0
-    const v = pending.current
-    pending.current = null
-    if (v !== null) startTransition(() => latest.current(v))
-  }
-  const shown = draft ?? value
+  const { shown, push, commit, set } = useSmoothSlider(value, onChange)
   const fill = max > min ? ((Math.min(max, Math.max(min, shown)) - min) / (max - min)) * 100 : 0
   const fillStyle = zero === null ? { '--fill': `${fill}%` }
     : { '--fill-a': `${Math.min(fill, zero * 100)}%`, '--fill-b': `${Math.max(fill, zero * 100)}%`, '--zero': zero }
   const range = <input type="range" min={min} max={max} step={step} value={Math.min(max, Math.max(min, shown))} disabled={disabled} aria-label={label}
       className={zero === null ? undefined : 'v2-range-zero'} style={fillStyle as CSSProperties}
-      onChange={(e) => {
-        const v = Number(e.target.value)
-        setDraft(v)
-        pending.current = v
-        if (!frame.current) frame.current = requestAnimationFrame(flush)
-      }}
-      onPointerUp={() => { cancelAnimationFrame(frame.current); flush() }}
-      onKeyUp={() => { cancelAnimationFrame(frame.current); flush() }}
-      onBlur={() => { if (pending.current === null) setDraft(null) }} />
+      onChange={(e) => push(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
   return <>
     <div className="v2-slider-head"><span>{label}</span>{box
       ? <NumberBox label={label} value={shown} min={box.min} max={box.max} disabled={disabled} format={format}
-          onCommit={(v) => { pending.current = null; cancelAnimationFrame(frame.current); frame.current = 0; setDraft(v); latest.current(v) }} />
+          onCommit={set} />
       : <output>{format(shown)}</output>}</div>
     {zero === null ? range : <div className="v2-range-zero-wrap" style={{ '--zero': zero } as CSSProperties}>{range}<i className="v2-range-zero-tick" aria-hidden="true" /></div>}
   </>
