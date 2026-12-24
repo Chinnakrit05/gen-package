@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { buildPouchGeometry, getPouchSealColor } from './PouchViewer3D'
-import { brickShape, generatePouch, DOYPACK_FIN, doypackFold, doypackRows, FLAT_SEAL, POUCH_FIN_SEAL, type PouchStyle } from '../core/pouch'
+import { brickRows, brickShape, generatePouch, DOYPACK_FIN, doypackFold, doypackRows, FLAT_SEAL, POUCH_FIN_SEAL, type PouchStyle } from '../core/pouch'
 import { getMaterial } from '../core/materials'
 
 describe('brick pouch seal color', () => {
@@ -111,6 +111,14 @@ describe.each([
     }
     expect(Math.max(...folded.map((i) => uv.getY(i)))).toBeCloseTo(1, 5)
     geometry.dispose()
+  })
+
+  it('จีบข้างกางเต็มที่ก้น: แผ่นก้น/ซีลที่พับใต้ถุงไม่โผล่พ้นจีบ (T25)', () => {
+    const pouch = generatePouch(size, getMaterial('pouch-foil'), { style: 'gusset' })
+    const [floor, ...above] = brickRows(brickShape(pouch), pouch.frontRect.y)
+    expect(floor.y).toBe(0)
+    expect(floor.d).toBeLessThan(0.05)
+    expect(above.every((r) => r.d > floor.d)).toBe(true) // เหนือพื้นจีบหุบเข้าตามเดิม
   })
 
   it('closes the folded skin without open edges or internal caps', () => {

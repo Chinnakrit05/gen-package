@@ -1111,7 +1111,9 @@ export function brickShape(p: Pick<Pouch, 'W' | 'H' | 'depth3D' | 'frontRect' | 
   const a = p.W / 2
   const b0 = p.depth3D
   const finHalf = 0.35 // ซีลเป็นฟิล์มบาง ความหนาไม่เพิ่มตามขนาดถุง
-  const creaseIn = Math.min(a * 0.14, b0 * 0.28)
+  // จีบกางเต็มที่ก้น (หุบเข้าเริ่มเหนือพื้น) — ถ้าหุบเข้าตั้งแต่ก้น แผ่นก้น/ซีลที่พับใต้ถุงกว้างเต็มจะโผล่พ้นจีบ
+  // เห็นเป็นสามเหลี่ยมสว่าง + ขีดดำจากฟิล์มทับกัน (T25); เหลือ 0.02 มม. ไม่ให้จุดใต้ก้นยุบทับกันพอดี
+  const creaseIn = 0.02
   const flatL =
     p.zipY === undefined ? 0 : Math.min(p.H * 0.45, Math.max(0, p.zipY - p.frontRect.y + BRICK_ZIP_BAND / 2 + 1))
   const baseL = Math.min(b0, (p.H - flatL) * 0.25)
