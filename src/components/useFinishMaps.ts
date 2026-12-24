@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { drawSilhouette, isInked, type Deco } from '../core/artwork'
 import { finishDef } from '../core/finish'
 import { hasGrain, paperGrain } from '../core/paperSurface'
+import { isTiled, tileHeights } from '../core/paperTile'
 import type { PaperSurface } from '../core/types'
 
 // แผนที่ผิวของงานพิมพ์พิเศษสำหรับ 3D — วางพิกัดเดียวกับ texture ลาย (แผ่นคลี่/ฉลาก/ฟิล์มถุง ที่ s px/มม.)
@@ -25,10 +26,23 @@ const RELIEF_MM = 0.5
 
 // แผนที่ความสูง (เทา) → normal map: ความชันจากผลต่างกลาง แปลงหน่วยเป็นมม. ตามความละเอียด s px/มม.
 // แกน v ของ texture: flipY = แถวบนของภาพคือ v สูงสุด → ความชันตาม v กลับเครื่องหมายกับแถวภาพ
-export function heightToNormal(src: Uint8ClampedArray, w: number, h: number, s: number, flipY: boolean): Uint8ClampedArray {
+// grain = เนื้อกระดาษ (ระดับเทา ± ทศนิยม) บวกเพิ่ม — เก็บแยกจากภาพ 8 บิต ไม่งั้นลอน/เนื้อตื้น ๆ แตกเป็นขั้น; wrap = แผ่นลายปูซ้ำ ขอบต่อกัน
+export function heightToNormal(
+  src: Uint8ClampedArray | null,
+  w: number,
+  h: number,
+  s: number,
+  flipY: boolean,
+  grain?: Float32Array | null,
+  wrap = false,
+): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(w * h * 4)
   const k = (RELIEF_MM / 127) * (s / 2) // (ระดับเทา → มม.) ÷ ระยะผลต่างกลาง 2 px (มม.)
-  const H = (x: number, y: number) => src[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4]
+  const at = (v: number, n: number) => (wrap ? (v + n) % n : Math.min(n - 1, Math.max(0, v)))
+  const H = (x: number, y: number) => {
+    const i = at(y, h) * w + at(x, w)
+    return (src ? src[i * 4] : 0) + (grain ? grain[i] : 0)
+  }
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const gx = (H(x + 1, y) - H(x - 1, y)) * k
@@ -63,17 +77,21 @@ export function useFinishMaps(opts: {
   // รอยนูนของตัวบรรจุภัณฑ์เอง (เช่นแนวซิปล็อกของถุง) วาดลงแผนที่ bump พิกัดแผ่นคลี่ — ผิวยังเป็นฟิล์มเดิม สี/ลายจึงกลืนกับถุง
   // key = ค่าที่มีผลต่อภาพ (เปลี่ยนแล้ววาดใหม่)
   relief?: { key: string; draw: (ctx: CanvasRenderingContext2D, s: number, w: number) => void } | null
-  // เนื้อกระดาษพิเศษของวัสดุ (คอตตอน/ลินิน/คราฟท์) → นูนต่ำทั้งแผ่นบนแผนที่เดียวกับปั๊ม (`paperGrain`)
+  // เนื้อกระดาษพิเศษของวัสดุ (คอตตอน/ลินิน) → นูนต่ำทั้งแผ่นบนแผนที่เดียวกับปั๊ม (`paperGrain`)
+  // คราฟท์/ลูกฟูกรวมในแผนที่นี้เฉพาะเมื่อมีปั๊มนูน/จม — ไม่มีปั๊ม viewer ใช้แผ่นลายปูซ้ำของ `usePaperTile` แทน
   grain?: PaperSurface
+  grainAcross?: boolean // แนวลอนตามแกนนอนของแผ่นคลี่ (ผังที่หมุนไว้)
 }): FinishMaps {
   const { sheetW, sheetH, decos, baseRough, baseMetal, configure, deps = [], relief: extra = null } = opts
   const grain = hasGrain(opts.grain) ? opts.grain : null
+  const tiled = isTiled(opts.grain) ? opts.grain : null
+  const across = !!opts.grainAcross
   const [maps, setMaps] = useState<FinishMaps>({ orm: null, bump: null })
   const imgCache = useRef(new Map<string, HTMLImageElement>())
   const [imgTick, setImgTick] = useState(0)
   const fin = decos.filter((d) => isInked(d) && d.finish)
   // คีย์เฉพาะสิ่งที่มีผลต่อแผนที่ (ชิ้นงานพิเศษ + ขนาดแผ่น) — แก้ชิ้นอื่นไม่ต้องวาดใหม่
-  const key = JSON.stringify([sheetW, sheetH, baseRough, baseMetal, deps, extra?.key ?? null, grain, fin.map((d) => (d.type === 'image' ? { ...d, src: d.src.length + d.src.slice(-32) } : d))])
+  const key = JSON.stringify([sheetW, sheetH, baseRough, baseMetal, deps, extra?.key ?? null, grain, tiled, across, fin.map((d) => (d.type === 'image' ? { ...d, src: d.src.length + d.src.slice(-32) } : d))])
 
   useEffect(() => {
     let dead = false
@@ -118,6 +136,7 @@ export function useFinishMaps(opts: {
       const oc = orm?.getContext('2d') ?? null
       const relief = fin.filter((d) => finishDef(d.finish)?.relief)
       let bump: HTMLCanvasElement | null = null
+      let paper: Float32Array | null = null // ความสูงเนื้อกระดาษ แยกจากภาพ 8 บิต
       if (oc) {
         oc.fillStyle = `rgb(0,${to255(baseRough)},${to255(baseMetal)})`
         oc.fillRect(0, 0, w, h)
@@ -140,16 +159,8 @@ export function useFinishMaps(opts: {
         if (bc && tc) {
           bc.fillStyle = 'rgb(128,128,128)'
           bc.fillRect(0, 0, w, h)
-          if (grain) {
-            const g = paperGrain(grain, w, h, s)
-            const img = bc.getImageData(0, 0, w, h)
-            for (let i = 0; i < g.length; i++) {
-              img.data[i * 4] += g[i]
-              img.data[i * 4 + 1] += g[i]
-              img.data[i * 4 + 2] += g[i]
-            }
-            bc.putImageData(img, 0, 0)
-          }
+          if (grain) paper = paperGrain(grain, w, h, s)
+          else if (tiled) paper = tileHeights(tiled, w, h, s, across)
           if (extra) {
             bc.save()
             extra.draw(bc, s, w)
@@ -189,6 +200,7 @@ export function useFinishMaps(opts: {
               // ปั๊มจม: แม่พิมพ์อัดเนื้อกระดาษจนเรียบ → เนื้อนูนต่ำ (grain) ในแอ่งจางลงตามความลึก
               const flat = sign < 0 ? 1 - 0.75 * (depth / 127) : 1
               const v = 128 + (H[i - 3] - 128) * flat + sign * depth
+              if (paper) paper[(i - 3) / 4] *= flat
               H[i - 3] = v
               H[i - 2] = v
               H[i - 1] = v
@@ -205,7 +217,7 @@ export function useFinishMaps(opts: {
           const probe = new THREE.CanvasTexture(document.createElement('canvas'))
           configure?.(probe)
           const img = bc.getImageData(0, 0, w, h)
-          img.data.set(heightToNormal(img.data, w, h, s, probe.flipY))
+          img.data.set(heightToNormal(img.data, w, h, s, probe.flipY, paper))
           bc.putImageData(img, 0, 0)
         }
       }

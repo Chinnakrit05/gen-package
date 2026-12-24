@@ -6,9 +6,8 @@ import type { PaperSurface } from './types'
 
 export const GRAIN_AMP = 14
 
-// ผิวที่มีเนื้อนูน (holo = ฟิล์มเรียบ ไม่มีแผนที่นูน)
-export const hasGrain = (s: PaperSurface | undefined): s is 'felt' | 'linen' | 'kraft' =>
-  s === 'felt' || s === 'linen' || s === 'kraft'
+// ผิวที่คำนวณเนื้อนูนทั้งแผ่น (holo = ฟิล์มเรียบ ไม่มีแผนที่นูน; คราฟท์/ลูกฟูก = แผ่นลายปูซ้ำ ดู paperTile.ts)
+export const hasGrain = (s: PaperSurface | undefined): s is 'felt' | 'linen' => s === 'felt' || s === 'linen'
 
 // hash จำนวนเต็ม → [0,1) คงที่ทุกครั้ง (ลายเดิมทุกการวาด ไม่กระพริบเมื่อแก้งาน)
 function hash(x: number, y: number, seed: number): number {
@@ -18,7 +17,7 @@ function hash(x: number, y: number, seed: number): number {
   return (n >>> 0) / 4294967296
 }
 
-// value noise แบบ bilinear + smoothstep ขนาดเซลล์ cx×cy พิกเซล (ยืดแกนได้ — เส้นใยคราฟท์)
+// value noise แบบ bilinear + smoothstep ขนาดเซลล์ cx×cy พิกเซล (ยืดแกนได้)
 function noise(x: number, y: number, cx: number, cy: number, seed: number): number {
   const fx = x / cx
   const fy = y / cy
@@ -38,8 +37,7 @@ function noise(x: number, y: number, cx: number, cy: number, seed: number): numb
 // ความสูงเนื้อกระดาษ (−GRAIN_AMP..GRAIN_AMP) ต่อพิกเซลของภาพ w×h ที่ s px/มม.
 //  felt  = เนื้อฟูเป็นปุยไม่มีทิศ (คอตตอน/เท็กซ์เจอร์) สองขนาดซ้อนกัน
 //  linen = ลายผ้าทอ เส้นนอน-ตั้งสลับกันเป็นตาราง ระยะ ~0.6 มม. + เส้นด้ายไม่สม่ำเสมอเล็กน้อย
-//  kraft = เส้นใยยาวตามแนวนอน (ทิศเยื่อกระดาษ) + เม็ดละเอียด
-export function paperGrain(surface: 'felt' | 'linen' | 'kraft', w: number, h: number, s: number): Float32Array {
+export function paperGrain(surface: 'felt' | 'linen', w: number, h: number, s: number): Float32Array {
   const out = new Float32Array(w * h)
   const mm = (v: number) => Math.max(1, v * s)
   for (let y = 0; y < h; y++) {
@@ -47,7 +45,7 @@ export function paperGrain(surface: 'felt' | 'linen' | 'kraft', w: number, h: nu
       let v: number
       if (surface === 'felt') {
         v = 0.6 * noise(x, y, mm(0.35), mm(0.35), 1) + 0.4 * noise(x, y, mm(1.1), mm(1.1), 2) - 0.5
-      } else if (surface === 'linen') {
+      } else {
         const p = 0.6 // ระยะเส้นด้าย มม.
         const u = x / s / p
         const w2 = y / s / p
@@ -57,8 +55,6 @@ export function paperGrain(surface: 'felt' | 'linen' | 'kraft', w: number, h: nu
         // ทอสลับ: ช่องคู่เส้นนอนอยู่บน ช่องคี่เส้นตั้งอยู่บน
         const over = (Math.floor(u) + Math.floor(w2)) % 2 === 0
         v = 0.5 * (over ? 0.7 * hor + 0.3 * ver : 0.3 * hor + 0.7 * ver) - 0.25 + 0.15 * (noise(x, y, mm(0.3), mm(0.3), 4) - 0.5)
-      } else {
-        v = 0.55 * noise(x, y, mm(1.8), mm(0.22), 5) + 0.3 * noise(x, y, mm(0.6), mm(0.12), 6) + 0.15 * noise(x, y, mm(0.2), mm(0.2), 7) - 0.5
       }
       out[y * w + x] = Math.max(-1, Math.min(1, v * 2)) * GRAIN_AMP
     }

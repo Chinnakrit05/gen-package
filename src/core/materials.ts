@@ -39,6 +39,7 @@ export const MATERIALS: Material[] = [
     processEn: 'Die-cut + fold + glue',
     color: '#b9905d',
     roughness: 0.95,
+    surface: 'kraft',
   },
   {
     id: 'corrugated-e',
@@ -52,6 +53,7 @@ export const MATERIALS: Material[] = [
     processEn: 'Die-cut + fold',
     color: '#c9a06a',
     roughness: 1,
+    surface: 'flute-e',
   },
   {
     id: 'corrugated-b',
@@ -65,6 +67,7 @@ export const MATERIALS: Material[] = [
     processEn: 'Die-cut + fold',
     color: '#c39a63',
     roughness: 1,
+    surface: 'flute-b',
   },
   {
     id: 'pet-sheet',

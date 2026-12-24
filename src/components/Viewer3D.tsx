@@ -3,13 +3,15 @@ import type { LengthUnit } from '../core/units'
 import * as THREE from 'three'
 import { useArtTexture } from './useArtTexture'
 import { useFinishMaps, finishMaterialProps, type FinishMaps } from './useFinishMaps'
+import { usePaperTile, type PaperMaps } from './usePaperTile'
+import { flutePitch } from '../core/paperTile'
 import { finishDef } from '../core/finish'
 import { paintHolo } from '../core/paperSurface'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { safeCanvasEvents } from './safeCanvasEvents'
 import { useT } from '../i18n'
-import type { Dieline, Material } from '../core/types'
+import type { Dieline, Material, Panel } from '../core/types'
 import {
   drawFill,
   drawFillImage,
@@ -90,6 +92,8 @@ function inkOnClearFilm(ctx: CanvasRenderingContext2D, underbase: boolean) {
   ctx.putImageData(img, 0, 0)
 }
 
+const PAPER_THROUGH_INK = 0.35 // ส่วนของลายเยื่อ/แนวลอนที่ยังเห็นบนหมึกพิมพ์
+
 // วาดสีวัสดุ + องค์ประกอบทั้งหมดลงผ้าใบขนาดเท่าแผ่นคลี่ แล้วใช้เป็น texture ผืนเดียวของทุกแผง
 // เพราะ UV ของทุกแผงอ้างพิกัดแผ่นคลี่ร่วมกัน (ดู uv ใน FoldedModel) องค์ประกอบจึงพาด
 // ข้ามรอยพับได้ถูกต้องเหมือนพิมพ์ลงแผ่นจริงแล้วค่อยพับ
@@ -101,6 +105,7 @@ function useSheetTexture(
   fillImage: FillImage | null | undefined,
   watermark: string | null | undefined,
   fillGrad?: GradientDef | null,
+  paper?: PaperMaps | null,
 ) {
   return useArtTexture({
     sheetW: dieline.width,
@@ -111,7 +116,7 @@ function useSheetTexture(
     // ฟิล์มโฮโลแกรม/กระดาษมุก: พื้นรุ้งอยู่ใน texture จึงต้องมีแม้ยังไม่มีลาย
     enabled: decos.length > 0 || !!fillColor || !!fillImage || !!watermark || mat.surface === 'holo' || mat.surface === 'pearl',
     watermark,
-    deps: [fillColor, fillImage, fillGrad, mat.color, mat.id, dieline],
+    deps: [fillColor, fillImage, fillGrad, mat.color, mat.id, dieline, paper],
     draw: (ctx, s, imgOf) => {
       // พื้นสีวัสดุก่อน (ช่องว่าง/ขอบ) แล้วทับด้วยสีพื้นแพ็กเกจเฉพาะพื้นที่แผงจริง
       // ฟิล์มใส: เริ่มจากโปร่งใส — ใส่เนื้อฟิล์มทีหลังใน inkOnClearFilm
@@ -121,6 +126,7 @@ function useSheetTexture(
         ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
         if (mat.surface === 'holo') paintHolo(ctx, ctx.canvas.width, ctx.canvas.height)
         else if (mat.surface === 'pearl') paintHolo(ctx, ctx.canvas.width, ctx.canvas.height, 0.14)
+        paper?.paint(ctx, s, 1 - PAPER_THROUGH_INK)
       }
       // กระดาษสีไม่มีหมึกขาว (ดำ/คราฟท์): หมึกทับสีกระดาษแบบ multiply — ขาวไม่ขึ้น สีอ่อนจางลง (ฟอยล์ยังทึบ)
       ctx.globalCompositeOperation = mat.inkMultiply ? 'multiply' : 'source-over'
@@ -150,6 +156,8 @@ function useSheetTexture(
         }
       }
       ctx.globalCompositeOperation = 'source-over'
+      // เนื้อกระดาษเห็นผ่านหมึกจาง ๆ (กระดาษเปล่ารวมสองรอบ = เต็ม) — ลาย/ตัวอักษรยังอ่านชัด
+      paper?.paint(ctx, s, PAPER_THROUGH_INK)
       if (mat.clear) inkOnClearFilm(ctx, !!mat.underbase)
     },
   })
@@ -242,9 +250,10 @@ interface PanelMeshProps {
   mat: Material
   tex: THREE.CanvasTexture | null
   maps: FinishMaps
+  paper: PaperMaps | null
 }
 
-function PanelMesh({ geometry, edges, matrix, mat, tex, maps }: PanelMeshProps) {
+function PanelMesh({ geometry, edges, matrix, mat, tex, maps, paper }: PanelMeshProps) {
   const ref = useRef<THREE.Mesh>(null!)
   const matRef = useRef<THREE.MeshStandardMaterial>(null!)
   useLayoutEffect(() => {
@@ -256,9 +265,9 @@ function PanelMesh({ geometry, edges, matrix, mat, tex, maps }: PanelMeshProps) 
   // three คอมไพล์ shader ตาม define ตอนสร้าง — การสลับ map ระหว่าง null กับ texture
   // เปลี่ยน define ต้องสั่ง needsUpdate ให้ recompile เอง ไม่งั้น texture ที่เพิ่งใส่จะไม่ขึ้น
   // เช็คเฉพาะ "มี/ไม่มี" (boolean) ไม่ใช่ตัว texture — ตอนลากรูปเดิมถูกใช้ซ้ำ ไม่ควร recompile
-  const hasTex = !!tex
+  const hasTex = !!(tex ?? paper)
   const hasOrm = !!maps.orm
-  const hasBump = !!maps.bump
+  const hasBump = !!(maps.bump ?? paper?.normal)
   useLayoutEffect(() => {
     if (matRef.current) matRef.current.needsUpdate = true
   }, [hasTex, hasOrm, hasBump])
@@ -269,26 +278,34 @@ function PanelMesh({ geometry, edges, matrix, mat, tex, maps }: PanelMeshProps) 
       <meshStandardMaterial
         ref={matRef}
         attach="material-0"
-        map={tex}
+        map={tex ?? paper?.color ?? null}
         // texture มีสีวัสดุอยู่ในตัวแล้ว ถ้าคูณสีซ้ำภาพจะมืดลง
-        color={tex ? '#ffffff' : mat.color}
+        color={tex || paper ? '#ffffff' : mat.color}
         // งานพิมพ์พิเศษ (ฟอยล์/Spot UV/ปั๊ม): แผนที่ผิวพิกัดเดียวกับลาย — ไม่มี = ค่าคงที่ของวัสดุ
         {...finishMaterialProps(maps, mat.roughness ?? 0.8, mat.metalness ?? 0)}
+        normalMap={maps.bump ?? paper?.normal ?? null}
         // ฟิล์มใส: ความโปร่งอยู่ใน alpha ของ texture แล้ว (ไม่มี texture = ฟิล์มเปล่า โปร่งทั้งแผ่น)
         transparent={mat.opacity !== undefined || !!mat.clear}
         opacity={mat.clear ? (tex ? 1 : 0.25) : (mat.opacity ?? 1)}
         side={THREE.DoubleSide}
       />
-      {/* material 1 = ฝาด้านใน + ผนัง สีวัสดุล้วน ไม่พิมพ์ลาย */}
+      {/* material 1 = ฝาด้านใน + ผนัง สีวัสดุล้วน (คราฟท์/ลูกฟูก = มีเนื้อกระดาษ) ไม่พิมพ์ลาย
+          key: สลับวัสดุที่มี/ไม่มีเนื้อกระดาษ = material ใหม่ (define ของ map เปลี่ยน) */}
       <meshStandardMaterial
+        key={paper ? 'paper' : 'plain'}
         attach="material-1"
-        color={mat.color}
+        map={paper?.color ?? null}
+        normalMap={paper?.normal ?? null}
+        color={paper ? '#ffffff' : mat.color}
         roughness={mat.roughness ?? 0.8}
         metalness={0}
         transparent={mat.opacity !== undefined || !!mat.clear}
         opacity={mat.clear ? 0.2 : (mat.opacity ?? 1)}
         side={THREE.DoubleSide}
       />
+      {/* material 2 = ขอบตัดลูกฟูก เห็นลอนในเนื้อ (มี group นี้เฉพาะวัสดุลูกฟูก) — ต้องคงอยู่เสมอ: ถอดออกตอนสลับวัสดุแล้ว
+          mesh.material เหลือช่อง undefined → SceneLighting/three พังทั้งฉาก */}
+      <meshStandardMaterial key={paper?.edge ? 'flute' : 'no-flute'} attach="material-2" map={paper?.edge ?? null} color={paper?.edge ? '#ffffff' : mat.color} roughness={1} metalness={0} side={THREE.DoubleSide} />
       <lineSegments geometry={edges}>
         <lineBasicMaterial color="#4a4032" transparent opacity={0.3} />
       </lineSegments>
@@ -319,8 +336,23 @@ interface ModelProps {
   extra?: ReactNode // ของเสริมใน <Canvas> (เช่นตัวถ่ายภาพย่อแกลเลอรี)
 }
 
+// ผนังที่เป็น "ขอบตัด" จริงของแผง (ไม่ใช่รอยพับที่ต่อกับแผงแม่/ลูก) — ใช้ลงภาพลอนลูกฟูก; รอยพับถูกกดจนลอนแบน ไม่เห็นลอน
+function cutEdgeTest(p: Panel, all: Panel[], pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, d: number) {
+  const hinges = all.filter((q) => (q === p || q.parentId === p.id) && q.hingeA && q.hingeB).map((q) => [q.hingeA!, q.hingeB!])
+  const near = (x: number, y: number, [a, b]: { x: number; y: number }[]) => {
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+    return Math.hypot(x - a.x - dx * t, y - a.y - dy * t) <= d * 1.2
+  }
+  return (i: number) => !hinges.some((h) => [0, 1, 2].every((k) => near(pos.getX(i + k), -pos.getY(i + k), h)))
+}
+
 function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillColor, fillImage, fillGrad, dims, lengthUnit, dimVariant, watermark }: ModelProps) {
-  const tex = useSheetTexture(dieline, mat, decos ?? [], fillColor, fillImage, watermark, fillGrad)
+  // ผังที่ template หมุนไว้บนแผ่น (spin) → ลอนตามแกนนอนของแผ่น จึงตั้งเหมือนกล่องอื่นเมื่อหมุนกลับใน 3D
+  const across = Math.abs(Math.sin(spin)) > 0.5
+  const paper = usePaperTile(mat, dieline.width, dieline.height, across)
+  const tex = useSheetTexture(dieline, mat, decos ?? [], fillColor, fillImage, watermark, fillGrad, paper)
   const maps = useFinishMaps({
     sheetW: dieline.width,
     sheetH: dieline.height,
@@ -328,6 +360,7 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
     baseRough: mat.roughness ?? 0.8,
     baseMetal: mat.metalness ?? 0,
     grain: mat.surface,
+    grainAcross: across,
   })
 
   const geoms = useMemo(() => {
@@ -352,6 +385,8 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
         // ให้ทุกแผงอ้างระบบพิกัดแผ่นคลี่ร่วมกัน (สูตรอยู่ใน sheetUV ซึ่งมีเทสต์คุมไว้)
         const pos = geo.attributes.position
         const uv = new Float32Array(pos.count * 2)
+        const pitch = flutePitch(mat.surface)
+        const isEdge = pitch ? cutEdgeTest(p, dieline.panels, pos, d) : undefined
         for (let i = 0; i < pos.count; i++) {
           const [u, v] = sheetUV(pos.getX(i), pos.getY(i), dieline.width, dieline.height)
           uv[i * 2] = u
@@ -360,7 +395,16 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
         geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
 
         // แยก group เพื่อพิมพ์ลายเฉพาะฝา "ด้านนอก" (สีวัสดุล้วนด้านใน) — ตรรกะเทสต์ใน panelFaces.test.ts
-        assignOuterFaceGroups(geo, d)
+        assignOuterFaceGroups(geo, d, isEdge)
+        // ขอบตัดลูกฟูก: u = ระยะขวางลอน ÷ ระยะลอน (ขอบที่ขนานลอนได้ u คงที่ = เห็นเป็นชั้นตรง), v = ความหนา
+        if (pitch)
+          for (const g of geo.groups) {
+            if (g.materialIndex !== 2) continue
+            for (let i = g.start; i < g.start + g.count; i++) {
+              uv[i * 2] = (across ? pos.getY(i) : pos.getX(i)) / pitch
+              uv[i * 2 + 1] = pos.getZ(i) / d
+            }
+          }
 
         const edges = new THREE.EdgesGeometry(geo, 25)
         if (p.hingeA && p.hingeB) {
@@ -369,7 +413,7 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
         }
         return { geo, edges }
       })
-  }, [dieline, mat.thickness])
+  }, [dieline, mat.thickness, mat.surface, across])
 
   useLayoutEffect(
     () => () =>
@@ -414,6 +458,7 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
               mat={mat}
               tex={tex}
               maps={maps}
+              paper={paper}
             />
           ))}
           {beads.map((bd) => (
@@ -437,7 +482,8 @@ function FoldedModel({ dieline, mat, fold, depth, tilt, spin = 0, decos, fillCol
 // ลายมาจาก texture แผ่นคลี่ผืนเดียวกับ blueprint (หน้าอยู่ช่วง x ซ้าย, หลังอยู่ช่วง x ขวา)
 // จึงคำนวณ UV ของแต่ละหน้าให้ชี้ไปช่วง x ของหน้านั้น ๆ — หลังกลับ (หมุนรอบแกน Y) ให้อ่านถูกด้าน
 function CardModel({ dieline, mat, decos, fillColor, fillImage, fillGrad, dims, lengthUnit, dimVariant, watermark }: ModelProps) {
-  const tex = useSheetTexture(dieline, mat, decos ?? [], fillColor, fillImage, watermark, fillGrad)
+  const paper = usePaperTile(mat, dieline.width, dieline.height)
+  const tex = useSheetTexture(dieline, mat, decos ?? [], fillColor, fillImage, watermark, fillGrad, paper)
   const maps = useFinishMaps({
     sheetW: dieline.width,
     sheetH: dieline.height,
@@ -494,9 +540,9 @@ function CardModel({ dieline, mat, decos, fillColor, fillImage, fillGrad, dims, 
   // (เหมือน PanelMesh) — ไม่งั้นการ์ดค้างเป็นสีวัสดุล้วนไม่มีลาย
   const frontMat = useRef<THREE.MeshStandardMaterial>(null!)
   const backMat = useRef<THREE.MeshStandardMaterial>(null!)
-  const hasTex = !!tex
+  const hasTex = !!(tex ?? paper)
   const hasOrm = !!maps.orm
-  const hasBump = !!maps.bump
+  const hasBump = !!(maps.bump ?? paper?.normal)
   useLayoutEffect(() => {
     if (frontMat.current) frontMat.current.needsUpdate = true
     if (backMat.current) backMat.current.needsUpdate = true
@@ -514,11 +560,11 @@ function CardModel({ dieline, mat, decos, fillColor, fillImage, fillGrad, dims, 
         </mesh>
         {/* ด้านหน้า (+Z) */}
         <mesh geometry={frontGeo} position={[0, 0, t / 2 + eps]}>
-          <meshStandardMaterial ref={frontMat} map={tex} color={tex ? '#ffffff' : mat.color} {...finishMaterialProps(maps, rough, metal)} />
+          <meshStandardMaterial ref={frontMat} map={tex ?? paper?.color ?? null} color={tex || paper ? '#ffffff' : mat.color} {...finishMaterialProps(maps, rough, metal)} normalMap={maps.bump ?? paper?.normal ?? null} />
         </mesh>
         {/* ด้านหลัง (-Z) — หมุน 180° รอบแกน Y ให้ลายอ่านถูกด้านเมื่อพลิกการ์ด */}
         <mesh geometry={backGeo} position={[0, 0, -t / 2 - eps]} rotation={[0, Math.PI, 0]}>
-          <meshStandardMaterial ref={backMat} map={tex} color={tex ? '#ffffff' : mat.color} {...finishMaterialProps(maps, rough, metal)} />
+          <meshStandardMaterial ref={backMat} map={tex ?? paper?.color ?? null} color={tex || paper ? '#ffffff' : mat.color} {...finishMaterialProps(maps, rough, metal)} normalMap={maps.bump ?? paper?.normal ?? null} />
         </mesh>
       </group>
       {dims && dims.length > 0 && <DimBadge3D targetRef={modelRef} dims={dims} lengthUnit={lengthUnit ?? 'mm'} variant={dimVariant} />}

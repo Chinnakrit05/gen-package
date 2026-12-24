@@ -205,11 +205,17 @@ Web app สร้างบรรจุภัณฑ์แบบ parametric: ผ�
   ชั้น White ใน SVG จึงเหลื่อมข้อความเล็กน้อย; PDF ตรงเป๊ะเพราะลายกับขาว raster จาก canvas เดียวกัน
 - กระดาษนามบัตร `card-*` (อาร์ตการ์ดด้าน/เงา, คอตตอน 600, ลินิน, มุก, ดำ — `isCardMat`, `CARD_STOCK_IDS` = card-* + กระดาษกล่องเดิม,
   ค่าเริ่มต้น `DEFAULT_CARD_MAT`; โชว์เฉพาะงานนามบัตร ไม่ปนวัสดุกล่อง; boxSpec sanitize บังคับคู่ card↔card-*) + สติกเกอร์อาร์ตมัน/คราฟท์/
-  เท็กซ์เจอร์/เมทัลลิกเงิน/โฮโลแกรม: `Material.surface` (felt/linen/kraft/holo/pearl, `src/core/paperSurface.ts` pure) → 3D
+  เท็กซ์เจอร์/เมทัลลิกเงิน/โฮโลแกรม: `Material.surface` (felt/linen/holo/pearl, `src/core/paperSurface.ts` pure; kraft/ลูกฟูก ดู paperTile ด้านล่าง) → 3D
   `paperGrain` นูนต่ำบนแผนที่เดียวกับปั๊ม (`useFinishMaps` option `grain`; ปั๊มจมอัดเนื้อในแอ่งให้เรียบ), holo/pearl = `paintHolo` เป็นพื้น
   texture; `Material.inkMultiply` (ดำ/คราฟท์ ไม่มีหมึกขาว) วาดหมึกแบบ multiply ยกเว้นฟอยล์; blueprint `StockUnderlay` (prop `stock`)
   สีกระดาษ + ลาย pattern ใต้แผง (พรีวิวเท่านั้น); SceneLighting มีแผงสะท้อนหน้า-ล่าง-ซ้ายให้แผ่นแบนหันหน้ากล้อง (ฟอยล์/เงิน) ไม่ดำ
   (environment มีแค่แผงไฟ — เอียงแผ่นจนสะท้อนพ้นแผง ผิวโลหะยังมืดลงได้)
+- ผิวคราฟท์/ลูกฟูกใน 3D (ผู้ใช้ขอ 24 ธ.ค. 2026 แนบภาพอ้างอิง): `Material.surface` kraft / flute-e / flute-b = "แผ่นลายปูซ้ำ" `src/core/paperTile.ts` (pure; จัตุรัส 120 มม. 1024 px ขอบต่อกันไร้รอย
+  คำนวณครั้งเดียวต่อชนิด ~0.2–0.4 วิ แล้วแคช — ไม่คำนวณทั้งแผ่นแบบ `paperGrain` ที่เหลือแค่ felt/linen): `tone` (เส้นใย/จุดเยื่อ/เงาแถบลอน) + `height` (→ normal map), ลอนระยะจริง E 3.24 / B 6 มม. ตั้งตามแกน y ของแผ่น
+  (template ที่มี `spin` เช่น 0427 = `across` หมุนลาย 90° ให้ลอนตั้งใน 3D); `usePaperTile` → Viewer3D: ผิวเปล่า/ด้านในใช้ texture ปูซ้ำ, มีลายพิมพ์ = `paint` ลงผ้าใบสองรอบ
+  (ใต้หมึก 65% + ทับหมึก `PAPER_THROUGH_INK` 35% ลายยังอ่านชัด), มีปั๊มนูน/จม = `tileHeights` รวมในแผนที่ของ `useFinishMaps`; ขอบตัดลูกฟูก = material 2 (`assignOuterFaceGroups` isEdge) เห็นลอนในเนื้อ ยกเว้นผนังที่รอยพับ;
+  เนื้อกระดาษเก็บเป็น Float32 แยกจากภาพ 8 บิต (`heightToNormal` อาร์กิวเมนต์ grain) ไม่งั้นลอนตื้นแตกเป็นขั้น; พรีวิว 3D/ภาพย่อเท่านั้น ไม่ลงไฟล์ผลิต — เทสต์ `paperTile.test`;
+  ตกลงกับผู้ใช้: กระดาษกล่องไม่ใส่รอยยับ/บุบ (ดูเป็นของเสีย) รอยยับเก็บไว้ให้ถุงฟอยล์/ถุงคราฟท์ (ยังไม่ทำ)
 - แบนเนอร์/โปสเตอร์ในหมวดนามบัตร (ผู้ใช้ขอ 9 ธ.ค. 2026): template `banner`/`poster` (`src/core/templates/printMedia.ts`, แผงเดียว id ตามชื่อ ไม่มีพับ) — App: `isCard` = นามบัตร+แบนเนอร์+โปสเตอร์ (แผ่นพิมพ์แบนบนกระดาษ card-*, ไม่มีพับ/ความจุ/ช่อง D), `isBusinessCard` = นามบัตรเท่านั้น, `mediaId`/`isBanner`;
   **แบนเนอร์ = โซเชียลมีเดีย** ขนาดเป็นพิกเซล: เรขาคณิตยังเป็นมม. `BANNER_PX_PER_MM` 4 (1 px = 0.25 มม.), ช่องกว้าง/สูงแสดง px, ป้ายขนาด `W 1080 px` (`convertLabelNumbers` ข้ามป้ายที่ลงท้าย " px"), ไม่มีวัสดุ/หน่วย/จำนวนต่อแผ่น/กระดาษใต้แผง, แผงส่งออกมีแค่ PNG/JPG (`downloadBannerImage` ที่ `BANNER_DPI` = พิกเซลพอดี ลายแบบพรีวิว); ขนาดสำเร็จรูป `BANNER_PRESETS` (โพสต์ 1080², 4:5, สตอรี่, แนวนอน 1200×630, YouTube, ปกเพจ/X);
   **โปสเตอร์ = งานพิมพ์** มม. `POSTER_PRESETS` A4–A1 + แนวตั้ง/นอน (`changeSize` ตั้งกว้าง+สูงพร้อมกัน), กระดาษ card-* ส่งออกชุดเดียวกับนามบัตร (PDF/DXF/SVG/AI/ใบสเปก);

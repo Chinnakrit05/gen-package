@@ -22,16 +22,11 @@ const diff = (a: Float32Array, dx: number, dy: number) => {
 }
 
 describe('paperGrain: เนื้อกระดาษนูนต่ำ', () => {
-  it.each(['felt', 'linen', 'kraft'] as const)('%s: อยู่ในช่วง ±GRAIN_AMP มีเนื้อ (ไม่เรียบ) และคงที่ทุกครั้ง', (s) => {
+  it.each(['felt', 'linen'] as const)('%s: อยู่ในช่วง ±GRAIN_AMP มีเนื้อ (ไม่เรียบ) และคงที่ทุกครั้ง', (s) => {
     const a = paperGrain(s, W, H, S)
     expect(a.every((v) => Math.abs(v) <= GRAIN_AMP)).toBe(true)
     expect(std(a)).toBeGreaterThan(GRAIN_AMP * 0.1)
     expect(paperGrain(s, W, H, S)).toEqual(a)
-  })
-
-  it('คราฟท์: เส้นใยยาวตามแนวนอน — เปลี่ยนตามแกนตั้งมากกว่าแกนนอน', () => {
-    const a = paperGrain('kraft', W, H, S)
-    expect(diff(a, 0, 2)).toBeGreaterThan(diff(a, 2, 0) * 1.5)
   })
 
   it('ลินิน: ลายทอซ้ำที่ระยะเส้นด้าย 0.6 มม. (ห่างหนึ่งคาบคล้ายกว่าครึ่งคาบ)', () => {
@@ -42,6 +37,7 @@ describe('paperGrain: เนื้อกระดาษนูนต่ำ', () =
 
   it('holo ไม่มีเนื้อนูน (ฟิล์มเรียบ) / สีรุ้งวนครบรอบ', () => {
     expect(hasGrain('holo')).toBe(false)
+    expect(hasGrain('kraft')).toBe(false) // แผ่นลายปูซ้ำ — paperTile.test.ts
     expect(hasGrain(undefined)).toBe(false)
     expect(holoColor(0)).toBe(holoColor(1 / 3))
     expect(holoColor(0)).not.toBe(holoColor(1 / 6))

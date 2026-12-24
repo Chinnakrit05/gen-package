@@ -17,6 +17,18 @@ function panel(depth: number) {
 }
 
 describe('assignOuterFaceGroups', () => {
+  it('ลูกฟูก: ผนังที่เป็นขอบตัดได้ material 2 — ฝานอก/ฝาในและรอยพับคงเดิม', () => {
+    const geo = panel(3)
+    const pos = geo.attributes.position
+    const plain = geo.groups.filter((g) => g.materialIndex === 0).reduce((s, g) => s + g.count, 0)
+    // สมมติขอบ x = 0 เป็นรอยพับ
+    assignOuterFaceGroups(geo, 3, (i) => ![0, 1, 2].every((k) => pos.getX(i + k) === 0))
+    const count = (m: number) => geo.groups.filter((g) => g.materialIndex === m).reduce((s, g) => s + g.count, 0)
+    expect(count(0)).toBe(plain)
+    expect(count(2)).toBe(3 * 6) // ผนังสามด้าน ด้านละสองสามเหลี่ยม
+    expect(count(1)).toBe(plain + 6) // ฝาใน + ผนังรอยพับ
+  })
+
   it('ครอบคลุมทุกสามเหลี่ยม ไม่ตกหล่น/ทับซ้อน', () => {
     const geo = panel(2)
     const total = geo.groups.reduce((s, g) => s + g.count, 0)
