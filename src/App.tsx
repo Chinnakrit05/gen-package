@@ -41,6 +41,7 @@ import { BANNER_DPI, BANNER_PRESETS, POSTER_PRESETS, bannerMm, bannerPx, isPrint
 import { TAPERED_LID_BOX_ID, taperedLidWidth } from './core/templates/taperedLidBox'
 import type { BoxParams, Dieline, Vec2 } from './core/types'
 import { panelBoxes } from './core/aiArtwork'
+import { labelSqueezed, MIN_READ_TEXT_MM, smallTexts, textClashes } from './core/sizeWarnings'
 import { followPanels, followRegions, type FollowMemory, type FollowRegion } from './core/panelFollow'
 import {
   applyLegacyArtworkMatches,
@@ -5571,6 +5572,43 @@ export default function App({
     </>
   )
 
+  // ปรับขนาดแล้วลายย่อ/บีบตามแผงเอง → เตือนเมื่อเล็กเกินอ่าน ทับกัน หรือฉลากเกือบหาย (T2–T4 รายงานขวด)
+  const sizeWarnOn = v2Model ? modelTab === 'size' : !!sizeFloatEl
+  const sizeWarn = useMemo(() => {
+    if (!sizeWarnOn) return null
+    const label = vessel && !isTube ? Math.round((vessel.labelY1 - vessel.labelY0) * 2) / 2 : null
+    const squeezed = label !== null && labelSqueezed(label, labelBox?.h) ? label : null
+    const small = isBanner ? [] : smallTexts(decos) // แบนเนอร์เป็นพิกเซลบนจอ ไม่ใช่งานพิมพ์
+    const clash = textClashes(decos)
+    return squeezed !== null || small.length || clash.length ? { squeezed, small, clash } : null
+  }, [sizeWarnOn, vessel, isTube, isBanner, labelBox, decos])
+  const sizeWarnEl = sizeWarn && (() => {
+    const { squeezed, small, clash } = sizeWarn
+    const mm = t('มม.', 'mm')
+    const name = (d: Deco) => {
+      const s = decoLabel(d, lang).replace(/\s+/g, ' ').trim()
+      return s.length > 18 ? `${s.slice(0, 17)}…` : s
+    }
+    const some = (list: string[]) => list.slice(0, 2).join(', ') + (list.length > 2 ? t(` และอีก ${list.length - 2}`, ` and ${list.length - 2} more`) : '')
+    return (
+      <div className="size-warn" role="status">
+        {squeezed !== null && <p>
+          <b>{t(`ฉลากเหลือสูง ${squeezed} ${mm}`, `Label is only ${squeezed} ${mm} high`)}{labelBox?.h !== undefined && t(` จากที่ตั้งไว้ ${labelBox.h}`, ` (set to ${labelBox.h})`)}</b>
+          {t('ลดความสูงไหล่ หรือเพิ่มความสูงตัวขวด', 'Lower the shoulder or make the body taller')}
+        </p>}
+        {small.length > 0 && <p>
+          <b>{t(`ตัวอักษรเล็กเกินอ่าน ${small.length} ชิ้น`, `${small.length} text item(s) too small to read`)}</b>
+          {t(`เล็กสุด ${Math.min(...small.map((d) => d.size)).toFixed(1)} ${mm} ควรอย่างน้อย ${MIN_READ_TEXT_MM} ${mm}: `, `Smallest ${Math.min(...small.map((d) => d.size)).toFixed(1)} ${mm}, use at least ${MIN_READ_TEXT_MM} ${mm}: `)}
+          {some(small.map(name))}
+        </p>}
+        {clash.length > 0 && <p>
+          <b>{t(`ข้อความทับกัน ${clash.length} คู่`, `${clash.length} overlapping text pair(s)`)}</b>
+          {some(clash.map(([a, b]) => `${name(a)} × ${name(b)}`))}
+        </p>}
+      </div>
+    )
+  })()
+
   const v2LabelSettings = v2Model && vessel && !isTube && (() => {
     const short = labelStyle === 'band' || labelStyle === 'neck'
     const height = Math.round((vessel.labelY1 - vessel.labelY0) * 2) / 2
@@ -5720,6 +5758,7 @@ export default function App({
         </>
       )}
       {v2LabelSettings}
+      {sizeWarnEl}
     </div>
   )
 
@@ -6615,6 +6654,7 @@ export default function App({
             open={groups.size}
             onToggle={() => toggleGroup('size')}
           >
+            {!v2Model && sizeWarnEl}
             {!isBanner && <div className="unit-toggle" role="group" aria-label={t('หน่วยวัด', 'Unit')}>
               {LENGTH_UNITS.map((u) => (
                 <button

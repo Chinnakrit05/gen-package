@@ -4538,3 +4538,11 @@ aside .art-actions .file-pick:only-child {
 .off-sheet button { padding: 3px 10px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .off-sheet button:disabled { opacity: .45; cursor: default; }
 [data-theme='dark'] .off-sheet { color: #ffb38a; }
+
+/* คำเตือนตอนปรับขนาด (ตัวอักษรเล็กเกินอ่าน/ข้อความทับกัน/ฉลากเกือบหาย) — V2 ติดล่างแผงขนาด เห็นได้ทุกตำแหน่งที่เลื่อน */
+.size-warn { display: grid; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #f3c9a5; border-radius: 12px; background: #fff6ec; color: #7a3408; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.size-warn p { margin: 0; }
+.size-warn b { display: block; color: #c2410c; }
+.v2-model-fields > .size-warn { position: sticky; bottom: 0; z-index: 2; margin: 0; }
+[data-theme='dark'] .size-warn { border-color: #6b4327; background: #33251b; color: #f3d3bb; }
+[data-theme='dark'] .size-warn b { color: #ffb38a; }
