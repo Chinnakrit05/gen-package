@@ -471,5 +471,8 @@ export const isStickerMat = (m: Material) => m.id.startsWith('sticker-')
 // กระดาษนามบัตรโดยเฉพาะ (card-*) — โชว์เฉพาะงานนามบัตร ไม่ปนกับวัสดุกล่อง
 export const isCardMat = (m: Material) => m.id.startsWith('card-')
 // กระดาษที่นามบัตรเลือกได้: card-* + กระดาษกล่องเดิม (งานเก่าที่ตั้งไว้ยังเปิดได้)
+// พื้นของฟิล์มถุงที่ยังไม่พิมพ์สีพื้น: ถุงคราฟท์ = สีกระดาษคราฟท์ (T14 รายงาน ai-pilot รอบ 3) ถุงอื่นพิมพ์รองพื้นขาว
+export const pouchBaseColor = (m: Material) => (m.id === 'pouch-kraft' ? m.color : '#ffffff')
+
 export const CARD_STOCK_IDS = [...MATERIALS.filter(isCardMat).map((m) => m.id), 'carton-300', 'carton-400', 'kraft-350']
 export const DEFAULT_CARD_MAT = 'card-art-matte'

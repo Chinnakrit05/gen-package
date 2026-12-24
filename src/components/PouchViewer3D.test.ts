@@ -7,11 +7,11 @@ import { getMaterial } from '../core/materials'
 describe('brick pouch seal color', () => {
   const size = { W: 80, D: 50, H: 120 }
 
-  it.each(['pouch-foil', 'pouch-kraft', 'pouch-clear'])('matches the white print background for %s', (id) => {
+  it.each([['pouch-foil', '#ffffff'], ['pouch-kraft', getMaterial('pouch-kraft').color], ['pouch-clear', '#ffffff']])('matches the print background for %s', (id, base) => {
     const mat = getMaterial(id)
     const pouch = generatePouch(size, mat, { style: 'gusset' })
     for (const fillColor of [undefined, null, '']) {
-      expect(getPouchSealColor(pouch, mat, fillColor, true)).toBe('#ffffff')
+      expect(getPouchSealColor(pouch, mat, fillColor, true)).toBe(base)
     }
   })
 

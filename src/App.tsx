@@ -2827,6 +2827,8 @@ export default function App({
   const sizeRange = kind === 'box' ? templateSizeRange(templateId) : templateSizeRange('')
   // สี/ผิวกระดาษใต้แผงของงานพิมพ์แบน (blueprint) — object คงที่ต่อวัสดุ ให้ DielineSVG (memo) ไม่วาดใหม่ทุกครั้ง
   const stockLook = useMemo(() => ({ color: mat.color, surface: mat.surface }), [mat])
+  // แผ่นคลี่โชว์สีวัสดุใต้แผง (พรีวิวเท่านั้น ไม่ลงไฟล์): สติกเกอร์/กระดาษการ์ด/ถุงคราฟท์
+  const stockShown = (((isSticker || isCard) && !isBanner) || mat.id === 'pouch-kraft') && !mat.clear
   // หลอดครีม = vessel (revolve) วัสดุ tube นำเสนอเป็นประเภทงานแยก
   const isTube = kind === 'vessel' && mat.form === 'tube'
   // วัสดุพับไม่ได้แยกเป็น 2 เส้นทาง: ภาชนะ (revolve + ฉลากพันรอบ) กับ ถุงฟิล์ม (doypack)
@@ -9158,7 +9160,7 @@ export default function App({
                 lowResDpi={lowResMap}
                 fillLowDpi={fillLowDpi}
                 clearFilm={isSticker && !!mat.clear}
-                stock={(isSticker || isCard) && !isBanner && !mat.clear ? stockLook : undefined}
+                stock={stockShown ? stockLook : undefined}
                 watermark={watermark}
               />
               <span className="bp-legend">
@@ -9259,7 +9261,7 @@ export default function App({
             preview={viewer3D}
             dielinePreview={isBanner ? undefined : <DielineSVG dieline={shownDieline} showDims={showDims} decos={decos} guides={guides}
               fillColor={fillColor} fillGrad={fillGrad} fillImage={fillImage} lengthUnit={unit} darkMarks={dark} cutouts={cutoutStatus}
-              clearFilm={isSticker && !!mat.clear} stock={(isSticker || isCard) && !mat.clear ? stockLook : undefined} watermark={watermark} />}
+              clearFilm={isSticker && !!mat.clear} stock={stockShown ? stockLook : undefined} watermark={watermark} />}
             name={activeName}
             onRename={(n) => setProjects((prev) => prev.map((p) => (p.id === activeId ? { ...p, name: n } : p)))}
             formats={formats}

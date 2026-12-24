@@ -9,6 +9,7 @@ import { FitViewerCamera } from './FitViewerCamera'
 import { cameraPosition, pouchCameraFit } from './viewerCamera'
 import { safeCanvasEvents } from './safeCanvasEvents'
 import type { Material } from '../core/types'
+import { pouchBaseColor } from '../core/materials'
 import {
   type Pouch,
   brickAt,
@@ -44,8 +45,6 @@ import { useFinishMaps, finishMaterialProps } from './useFinishMaps'
 import { DimBadge3D, type Dim3D } from './DimBadge3D'
 import { SceneLighting, type LightMode } from './SceneLighting'
 
-const POUCH_PRINT_BACKGROUND = '#ffffff'
-
 export function getPouchSealColor(
   pouch: Pouch,
   mat: Material,
@@ -53,7 +52,7 @@ export function getPouchSealColor(
   hasTexture: boolean,
 ) {
   // The folded brick base belongs to the same printed film as the body.
-  return pouch.style === 'gusset' && hasTexture ? fillColor || POUCH_PRINT_BACKGROUND : mat.color
+  return pouch.style === 'gusset' && hasTexture ? fillColor || pouchBaseColor(mat) : mat.color
 }
 
 // จุดบนหน้าตัดทรงกล่องที่ตำแหน่งรอบรูป fX ของแผ่นฟิล์ม [หน้า W | จีบขวา g | หลัง W | จีบซ้าย g]
@@ -156,6 +155,7 @@ const zipRelief = (zipY: number) => ({
 
 function usePouchTexture(
   pouch: Pouch,
+  base: string,
   decos: Deco[],
   fillColor: string | null | undefined,
   fillImage: FillImage | null | undefined,
@@ -170,12 +170,12 @@ function usePouchTexture(
     fillImage,
     enabled: true,
     watermark,
-    deps: [fillColor, fillImage, fillGrad],
+    deps: [fillColor, fillImage, fillGrad, base],
     configure: (t) => {
       t.flipY = false // UV คำนวณเป็นพิกัดแผ่นคลี่ตรง ๆ (y ลง) จึงไม่ต้องพลิก
     },
     draw: (ctx, s, imgOf) => {
-      ctx.fillStyle = (fillGrad && fillGradPaint(ctx, fillGrad, { x0: 0, y0: 0, x1: width, y1: height }, s)) || fillColor || POUCH_PRINT_BACKGROUND
+      ctx.fillStyle = (fillGrad && fillGradPaint(ctx, fillGrad, { x0: 0, y0: 0, x1: width, y1: height }, s)) || fillColor || base
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
       // รูปพื้น (ถ้ามี) คลุมทั้งแผ่น (สี่เหลี่ยมเดียว ไม่ต้อง clip แผง) แล้วลายทับ
       const fimg = fillImage ? imgOf(fillImage.src) : undefined
@@ -905,7 +905,7 @@ function PouchModel({
   dimVariant?: 'lines' | 'badge'
   watermark?: string | null
 }) {
-  const tex = usePouchTexture(pouch, decos, fillColor, fillImage, watermark, fillGrad)
+  const tex = usePouchTexture(pouch, pouchBaseColor(mat), decos, fillColor, fillImage, watermark, fillGrad)
   const maps = useFinishMaps({
     sheetW: pouch.label.width,
     sheetH: pouch.label.height,
