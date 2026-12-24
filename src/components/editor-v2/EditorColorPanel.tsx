@@ -19,6 +19,8 @@ export interface EditorColorPanelProps {
   gradient?: GradientDef
   onGradientChange?(gradient: GradientDef | undefined): void
   initialOpen?: boolean
+  // จำว่าป๊อปอัปเปิดอยู่ข้ามการเปลี่ยนชิ้น (แผง key ตามชิ้น): กดชิ้นอื่นบนแบบแล้วป๊อปอัปเปิดค้างและเปลี่ยนตามชิ้นใหม่ (U21)
+  keepOpen?: { current: boolean }
   disabled?: boolean
   children?: ReactNode
   // ปุ่ม ✕ ที่หัวแผง (เช่น แผงสีพื้นหลัง → กลับแถบตกแต่ง)
@@ -155,10 +157,12 @@ const GRADIENT_STYLES = [
 const SUGGESTED_COLLAPSED = 20 // 4 แถว × 5 สี
 
 // วางป๊อปอัปสีใต้ปุ่มที่เปิด (ไม่ล้นจอ) + ปิดเมื่อคลิกนอก/Esc — ใช้ร่วมแผงสีและปุ่มจุดสีของแผงสไตล์
-function usePopoverPlacement(open: boolean, trigger: RefObject<HTMLElement | null>, popup: RefObject<HTMLElement | null>, close: () => void, deps: unknown[] = []) {
+function usePopoverPlacement(open: boolean, trigger: RefObject<HTMLElement | null>, popup: RefObject<HTMLElement | null>, close: () => void, deps: unknown[] = [], stays?: (target: Element) => boolean) {
   const [position, setPosition] = useState({ left: 0, top: 0 })
   const closeRef = useRef(close)
   closeRef.current = close
+  const staysRef = useRef(stays)
+  staysRef.current = stays
   useLayoutEffect(() => {
     if (!open) return
     const place = () => {
@@ -169,6 +173,7 @@ function usePopoverPlacement(open: boolean, trigger: RefObject<HTMLElement | nul
       setPosition({ left: clamp(bounds.left, 12, Math.max(12, window.innerWidth - width - 12)), top: clamp(bounds.bottom + 10, 12, Math.max(12, window.innerHeight - height - 12)) })
     }
     const outside = (event: PointerEvent) => {
+      if (event.target instanceof Element && staysRef.current?.(event.target)) return
       if (!popup.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) closeRef.current()
     }
     const escape = (event: globalThis.KeyboardEvent) => {
@@ -290,9 +295,11 @@ export function ColorDotPicker({ value, label, disabled, onChange }: { value: st
   </>
 }
 
-export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient: applied, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, topControls, swatchTitle, colors }: EditorColorPanelProps) {
+export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient: applied, onGradientChange, initialOpen = false, keepOpen, disabled, children, onClose, suggested, maxSwatches = 2, controls, topControls, swatchTitle, colors }: EditorColorPanelProps) {
   const t = useT()
-  const [open, setOpen] = useState(initialOpen)
+  const [open, setOpen] = useState(initialOpen || (!disabled && !!keepOpen?.current))
+  const focusOnOpen = useRef(initialOpen) // เปิดค้างจากชิ้นก่อน = ไม่แย่งโฟกัส (Delete ยังลบชิ้นที่เพิ่งเลือก)
+  useEffect(() => { if (keepOpen) keepOpen.current = open }, [open, keepOpen])
   // สีแนะนำพับเหลือ 4 แถวบน (แถวละ 5) — ลูกศรกางดูทั้งหมด (ดีไซน์ผู้ใช้ 9 ธ.ค. 2026)
   const [suggestedOpen, setSuggestedOpen] = useState(false)
   const suggestedId = useId()
@@ -361,10 +368,18 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
     onSave?.(picked)
   }
 
-  const position = usePopoverPlacement(open, trigger, popup, close, [onSave, !!gradient, !!onOpacityChange])
+  const position = usePopoverPlacement(open, trigger, popup, close, [onSave, !!gradient, !!onOpacityChange], keepOpen && ((target) => {
+    if (!target.closest('.dieline-svg')) return false
+    if (popup.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+    return true
+  }))
+  // เปลี่ยนชิ้นทั้งที่ป๊อปอัปยังเปิด: เก็บสีที่เพิ่งเลือกเข้าแถวสีเหมือนตอนกดปิด
+  const saveRef = useRef(onSave)
+  saveRef.current = onSave
+  useEffect(() => () => { if (dirtyColor.current) saveRef.current?.(dirtyColor.current) }, [])
 
   useLayoutEffect(() => {
-    if (open) popup.current?.querySelector<HTMLButtonElement>('[role=tab][aria-selected=true]')?.focus({ preventScroll: true })
+    if (open && focusOnOpen.current) popup.current?.querySelector<HTMLButtonElement>('[role=tab][aria-selected=true]')?.focus({ preventScroll: true })
   }, [open])
 
   useEffect(() => { if (disabled) { setOpen(false); setTab(null) } }, [disabled])

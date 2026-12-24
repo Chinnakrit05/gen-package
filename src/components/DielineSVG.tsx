@@ -5,6 +5,7 @@ import { delHandlePos } from './delHandle'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
 import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, frameRect, isCurvedText, localFrame, MIN_ITEM_MM, flipTransform, fontCss, gradientId, gradientSVGString, hasImageMask, imageBorderSVG, imageDefsSVG, imageDrawAttrs, imageFilterUrl, imageUnderSVG, loadImageStyles, needsSilhouette, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeUnderSVG, hasPattern, shapeSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
+import { clickLayers, isSeeThrough, nextLayer } from '../core/clickLayers'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import type { SheetRect } from '../core/placeInView'
@@ -69,6 +70,8 @@ const SNAP_PX = 6 // ระยะดูดบนจอ (พิกเซล) — 
 const MIN_SIZE = MIN_ITEM_MM // ขนาดต่ำสุดตอนย่อ (มม.) — App คุมต่ำสุดตามชนิดอีกชั้น
 // มือจับของชิ้นที่เลือก กำหนดเป็นพิกเซลบนจอ (แปลงเป็น มม. ตามซูมด้วย hpx) — ไม่โตตามการซูมเข้า
 const HANDLE_PX = 6 // ครึ่งขนาดมือจับมุม
+const HANDLE_MIN_PX = 3.5 // เล็กสุดเมื่อชิ้นเล็กบนจอ
+const HANDLE_SLOP_PX = 3 // กดมือจับแล้วขยับไม่ถึงนี้ = คลิก ไม่ใช่ลาก
 // พื้นที่คลิกของเส้น (เส้นตรง/เส้นปากกาไม่มีพื้น) กว้างอย่างน้อยเท่านี้บนจอ (px) — เส้นจริงบางไม่กี่พิกเซล คลิกโดนยาก (ผู้ใช้แจ้ง 8 ธ.ค. 2026)
 const LINE_HIT_PX = 14
 const HANDLE_HIT_PX = 10 // ครึ่งขนาดพื้นที่กดของมือจับมุม (ใหญ่กว่าที่เห็น ให้จับง่าย)
@@ -698,6 +701,11 @@ export const DielineSVG = memo(function DielineSVG({
   }, [multiSelect])
   const editCandidate = useRef<string | null>(null) // ข้อความที่ "เลือกอยู่แล้ว" ตอนกด — ถ้าไม่ลากคือจะแก้
   const dragMoved = useRef(false)
+  // คลิกซ้ำที่ชิ้นโปร่ง = เลือกชิ้นด้านล่าง: ชิ้นที่จะเลือกเมื่อปล่อยโดยไม่ลาก / ชิ้นที่ได้มาจากการคลิกซ้ำ (ลากต่อได้แม้มีชิ้นโปร่งทับ)
+  const layerNext = useRef<string | null>(null)
+  const layerPicked = useRef<string | null>(null)
+  // กดมือจับแล้วปล่อยโดยไม่ลาก = คลิกชิ้นที่อยู่ใต้มือจับ (U16 — ชิ้นเล็ก/ชิ้นชิดกันโดนมือจับบัง)
+  const handlePress = useRef<{ x: number; y: number } | null>(null)
   // ลากย้ายชิ้น: ขยับ <g> ของชิ้นตรง ๆ ใน DOM ทุกเฟรม แล้วส่งตำแหน่งสุดท้ายให้ App ครั้งเดียวตอนปล่อย
   // (เดิมเรียก onMove ทุก pointermove → App ทั้งก้อน + แผงข้าง + 3D re-render ทุกเฟรม ชิ้นงานตามเมาส์ไม่ทัน)
   const dragPreview = useRef<{ id: string; x: number; y: number; els: { el: SVGGElement; orig: string }[] } | null>(null)
@@ -914,26 +922,50 @@ export const DielineSVG = memo(function DielineSVG({
     return () => document.removeEventListener('keydown', onKey)
   }, [cropId])
 
-  const startMove = (e: React.PointerEvent, d: Deco) => {
+  // ชิ้นใต้จุดบนจอ บน → ล่าง (ไม่นับมือจับที่บังอยู่)
+  const decosAt = (x: number, y: number): Deco[] => {
+    const ids = new Set<string>()
+    for (const el of document.elementsFromPoint(x, y)) {
+      const g = el.closest<SVGGElement>('g.deco')
+      if (g?.dataset.id && svgRef.current?.contains(g)) ids.add(g.dataset.id)
+    }
+    return [...ids].flatMap((id) => decos.find((d) => d.id === id) ?? [])
+  }
+  const holdHandle = (e: React.PointerEvent) => { handlePress.current = { x: e.clientX, y: e.clientY } }
+
+  const startMove = (e: React.PointerEvent, hit: Deco) => {
+    let d = hit
     if (penMode) return penDown(e) // โหมดปากกา: คลิกทับชิ้นอื่น = วางจุดแทนการเลือก
     if (!editable) return
     // กัน pointerdown ลอยไปโดน handler พื้นหลังของ svg (ยกเลิกการเลือก) — ต้องทำก่อน return กรณีล็อก
     e.stopPropagation()
+    // เลือกชิ้นใต้กรอบโปร่งไว้แล้ว (คลิกซ้ำ) → กดครั้งต่อไปยังเป็นของชิ้นนั้น ไม่ใช่กรอบที่ทับอยู่
+    const plain = !e.shiftKey && !e.ctrlKey && !e.metaKey && !multiSelect
+    const layers = plain && isSeeThrough(hit) ? clickLayers(decosAt(e.clientX, e.clientY)) : []
+    const picked = selectedIds.includes(layerPicked.current ?? '') ? layers.find((x) => x.id === layerPicked.current) : undefined
+    if (picked) d = picked
+    else layerPicked.current = null
+    // กลุ่ม/ข้อความไม่วนต่อ: คลิกซ้ำที่ข้อความ = พิมพ์แก้, ดับเบิลคลิกในกลุ่ม = เลือกชิ้นเดียว
+    layerNext.current =
+      selectedIds.length === 1 && selectedIds[0] === d.id && !d.groupId && d.type !== 'text' ? nextLayer(layers, d.id)?.id ?? null : null
     // ดับเบิลคลิกเส้นวาด (กดซ้ำชิ้นเดิมภายใน 400 มส. ไม่ขยับ): ครั้งแรก = เข้าโหมดแก้จุด, ในโหมดแล้ว = เพิ่มจุดบนเส้น
     const now = performance.now()
     const prev = lastDown.current
-    lastDown.current = { id: d.id, t: now, x: e.clientX, y: e.clientY }
-    const twice = !!prev && prev.id === d.id && now - prev.t < 400 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 6
+    lastDown.current = { id: hit.id, t: now, x: e.clientX, y: e.clientY }
+    const twice = !!prev && prev.id === hit.id && now - prev.t < 400 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 6
     // ดับเบิลคลิกชิ้นในกลุ่มที่เลือกอยู่ = เข้าไปเลือกชิ้นนั้นชิ้นเดียว (ตาราง: แก้ข้อความในช่อง) — ข้อความเข้าโหมดพิมพ์เลย
     if (twice && d.groupId && !multiSelect && selectedIds.length > 1 && selectedIds.includes(d.id) && onSelectOnly) {
       lastDown.current = null
       e.preventDefault()
+      layerNext.current = null
       onSelectOnly(d.id)
       if (d.type === 'text' && !d.locked) setEditing(d.id)
       return
     }
-    if (d.type === 'path' && prev && prev.id === d.id && now - prev.t < 400 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 6
-      && !d.locked && !multiSelect && pathPointEditable(d)) {
+    if (hit.type === 'path' && twice && !hit.locked && !multiSelect && pathPointEditable(hit)) {
+      d = hit
+      layerNext.current = null
+      layerPicked.current = null
       lastDown.current = null
       e.preventDefault()
       if (pointEdit !== d.id) {
@@ -988,6 +1020,7 @@ export const DielineSVG = memo(function DielineSVG({
 
   const startRotate = (e: React.PointerEvent, d: Deco) => {
     if (!editable) return
+    holdHandle(e)
     grab.current = { mode: 'rotate', id: d.id }
     setActive(true)
     capture(e)
@@ -1021,6 +1054,7 @@ export const DielineSVG = memo(function DielineSVG({
     const b = groupBox
     const gx = corner === 'nw' || corner === 'sw' ? b.x0 : b.x1
     const gy = corner === 'nw' || corner === 'ne' ? b.y0 : b.y1
+    holdHandle(e)
     grab.current = { mode: 'gscale', ax: b.x0 + b.x1 - gx, ay: b.y0 + b.y1 - gy, gx, gy }
     setActive(true)
     capture(e)
@@ -1033,6 +1067,7 @@ export const DielineSVG = memo(function DielineSVG({
     if (!p) return
     const cx = (groupBox.x0 + groupBox.x1) / 2
     const cy = (groupBox.y0 + groupBox.y1) / 2
+    holdHandle(e)
     grab.current = { mode: 'grot', cx, cy, a0: Math.atan2(p.y - cy, p.x - cx) }
     setActive(true)
     capture(e)
@@ -1057,6 +1092,7 @@ export const DielineSVG = memo(function DielineSVG({
     // ตำแหน่งจอของมุมตรึง = กึ่งกลาง + หมุน(offset)
     const anchor = { x: cx + (cos * lx - sin * ly), y: cy + (sin * lx + cos * ly) }
     const axis = isEdge(corner) ? EDGE_AXIS[corner] : 'both'
+    holdHandle(e)
     grab.current = { mode: 'resize', id: d.id, cos, sin, asx, asy, anchor, aspect: h0 > 0 ? w0 / h0 : 1, axis, w0, h0 }
     setActive(true)
     capture(e)
@@ -1534,6 +1570,10 @@ export const DielineSVG = memo(function DielineSVG({
     }
     const g = grab.current
     if (!g) return
+    if (handlePress.current) {
+      if (Math.hypot(e.clientX - handlePress.current.x, e.clientY - handlePress.current.y) < HANDLE_SLOP_PX) return
+      handlePress.current = null // ลากจริงแล้ว — ปล่อยแล้วไม่นับเป็นคลิก
+    }
     const p = toSheet(e.clientX, e.clientY)
     if (!p) return
     if (g.mode === 'gscale') {
@@ -1746,6 +1786,23 @@ export const DielineSVG = memo(function DielineSVG({
     // คลิกข้อความที่เลือกอยู่แล้วโดยไม่ลาก → เข้าโหมดพิมพ์แก้บน blueprint
     if (editCandidate.current && !dragMoved.current) setEditing(editCandidate.current)
     editCandidate.current = null
+    if (e.type === 'pointercancel') { layerNext.current = null; handlePress.current = null } // นิ้วถูกเบราว์เซอร์แย่งไป ไม่ใช่คลิก
+    if (layerNext.current && !dragMoved.current) {
+      layerPicked.current = layerNext.current
+      onSelect?.(layerNext.current, false)
+    }
+    layerNext.current = null
+    if (handlePress.current) {
+      handlePress.current = null
+      const under = clickLayers(decosAt(e.clientX, e.clientY))
+      const mine = under.find((x) => selectedIds.includes(x.id))
+      if (mine) {
+        if (selectedIds.length === 1 && mine.type === 'text' && !mine.locked) setEditing(mine.id)
+      } else if (under.length) {
+        onPress?.(under[0].id, false)
+        onSelect?.(under[0].id, false)
+      }
+    }
   }
 
   // กดพื้นที่ว่าง = เริ่มลาก pan (ตอนซูม) หรือถ้าไม่ขยับก็ยกเลิกการเลือกตอนปล่อย
@@ -2493,6 +2550,11 @@ export const DielineSVG = memo(function DielineSVG({
         const single = selectedIds.length === 1 && !multiSelect
         const handleY = fy - hpx(ROT_GAP_PX) // ก้านหมุนเหนือกล่อง (ระยะคงที่บนจอ)
         // พื้นที่กดของมุมหดลงเมื่อกล่องเล็กบนจอ (≥ ขนาดที่เห็น) — เหลือที่ให้มือจับกลางขอบของข้อความบรรทัดเดียว
+        // มือจับกินเข้าในตัวชิ้นได้ไม่เกิน ¼ ของด้านสั้น — ชิ้นเล็กมือจับเล็กลงและขยับออกนอกกรอบ เหลือตัวชิ้นให้เห็น/กดได้ (U16)
+        const inward = (sideMm: number) => Math.min(HANDLE_HIT_PX, (sideMm * (pxPerMm || 1)) / 4)
+        const cornerIn = inward(Math.min(w, h))
+        const cornerVis = Math.min(HANDLE_PX, Math.max(HANDLE_MIN_PX, cornerIn))
+        const cornerOut = Math.max(0, cornerVis - cornerIn)
         const cornerHitPx = Math.min(HANDLE_HIT_PX, Math.max(HANDLE_PX + 1, (Math.min(w, h) * (pxPerMm || 1)) / 4))
         if (d.type === 'shape' && d.shape === 'line') {
           // เส้นตรง: ไม่มีกรอบ/ก้านหมุน/มุมย่อขยาย — มีแค่จุดปลายสองจุด (ลากเปลี่ยนความยาว+มุมในครั้งเดียว)
@@ -2552,22 +2614,28 @@ export const DielineSVG = memo(function DielineSVG({
                       ['sw', fx, fy + h],
                       ['se', fx + w, fy + h],
                     ] as const
-                  ).map(([corner, hx, hy]) => (
+                  ).map(([corner, hx, hy]) => {
+                    const sx = corner === 'nw' || corner === 'sw' ? -1 : 1
+                    const sy = corner === 'nw' || corner === 'ne' ? -1 : 1
+                    const vx = hx + sx * hpx(cornerOut)
+                    const vy = hy + sy * hpx(cornerOut)
+                    return (
                     <g key={corner} style={{ cursor: corner === 'nw' || corner === 'se' ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={(e) => startResize(e, d, corner)}>
-                      <rect x={hx - hpx(cornerHitPx)} y={hy - hpx(cornerHitPx)} width={hpx(cornerHitPx * 2)} height={hpx(cornerHitPx * 2)} fill="transparent" />
+                      <rect x={hx - hpx(sx < 0 ? HANDLE_HIT_PX : cornerIn)} y={hy - hpx(sy < 0 ? HANDLE_HIT_PX : cornerIn)} width={hpx(HANDLE_HIT_PX + cornerIn)} height={hpx(HANDLE_HIT_PX + cornerIn)} fill="transparent" />
                       <rect
                         className="resize-handle"
-                        x={hx - hpx(HANDLE_PX)}
-                        y={hy - hpx(HANDLE_PX)}
-                        width={hpx(HANDLE_PX * 2)}
-                        height={hpx(HANDLE_PX * 2)}
+                        x={vx - hpx(cornerVis)}
+                        y={vy - hpx(cornerVis)}
+                        width={hpx(cornerVis * 2)}
+                        height={hpx(cornerVis * 2)}
                         fill={HANDLE_FILL}
                         stroke={SEL_COLOR}
                         strokeWidth={1}
                         vectorEffect="non-scaling-stroke"
                       />
                     </g>
-                  ))}
+                    )
+                  })}
                 {/* มือจับกลางขอบ — ปรับกว้าง/สูงแกนเดียวอิสระ (รูปทรง/เส้นวาด/รูปที่ไม่ล็อกสัดส่วน);
                     ซ่อนเมื่อด้านนั้นสั้นบนจอจนมือจับจะชนมุม */}
                 {editable && single && pointEdit !== d.id && onResize && !d.locked
@@ -2591,15 +2659,21 @@ export const DielineSVG = memo(function DielineSVG({
                       const long = Math.max(hpx(EDGE_MIN_VISIBLE_PX), Math.min(hpx(EDGE_LONG_PX), room))
                       const hw = along ? long : hpx(EDGE_SHORT_PX)
                       const hh = along ? hpx(EDGE_SHORT_PX) : long
-                      const hitW = along ? room : hpx(HANDLE_HIT_PX)
-                      const hitH = along ? hpx(HANDLE_HIT_PX) : room
+                      // แกนตั้งฉากกับขอบ: เข้าในตัวชิ้นไม่เกิน ¼ เช่นเดียวกับมุม
+                      const edgeIn = inward(along ? h : w)
+                      const out = edge === 'n' || edge === 'w' ? -1 : 1
+                      const shift = out * hpx(Math.max(0, EDGE_SHORT_PX - edgeIn))
+                      const ex = along ? hx : hx + shift
+                      const ey = along ? hy + shift : hy
+                      const hitA = hpx(out < 0 ? HANDLE_HIT_PX : edgeIn) // จากขอบไปทางซ้าย/บน
+                      const hitLen = hpx(HANDLE_HIT_PX + edgeIn)
                       return (
                         <g key={edge} style={{ cursor: along ? 'ns-resize' : 'ew-resize' }} onPointerDown={(e) => startResize(e, d, edge)}>
-                          <rect x={hx - hitW} y={hy - hitH} width={hitW * 2} height={hitH * 2} fill="transparent" />
+                          <rect x={along ? hx - room : hx - hitA} y={along ? hy - hitA : hy - room} width={along ? room * 2 : hitLen} height={along ? hitLen : room * 2} fill="transparent" />
                           <rect
                             className="resize-edge"
-                            x={hx - hw}
-                            y={hy - hh}
+                            x={ex - hw}
+                            y={ey - hh}
                             width={hw * 2}
                             height={hh * 2}
                             rx={hpx(EDGE_SHORT_PX)}

@@ -61,7 +61,7 @@ import { dielinePDFBytes, type PdfSpotPlate } from './core/pdf'
 import { renderDimTextMasks } from './core/pdfDimText'
 import { specSheetPDFBytes } from './core/specSheet'
 import { designPalette } from './core/designColors'
-import { layerRows, isWholeGroup, transformSelection, type SelectionTransform,
+import { rotatedSelectionBounds, layerRows, isWholeGroup, transformSelection, type SelectionTransform,
   loadImageFile,
   makeImageEl,
   makeTextEl,
@@ -2777,6 +2777,8 @@ export default function App({
     }
   }
   const asideRef = useRef<HTMLElement>(null)
+  // สลับเครื่องมือ/แท็บ = แผงเริ่มที่บนสุด ไม่ค้างตำแหน่งเลื่อนของแผงก่อน (U24 รายงาน ai-pilot รอบ 3)
+  useLayoutEffect(() => { if (asideRef.current) asideRef.current.scrollTop = 0 }, [v2Tool, sideTab, modelTab, copilotOpen])
   const headerRef = useRef<HTMLElement>(null)
   // สลับขั้นตอน + เลื่อน sidebar ขึ้นบนสุด (จะได้ไม่ต้องเลื่อนหาแท็บเอง)
   const goStep = (tab: 'design' | 'artwork' | 'export') => {
@@ -4004,6 +4006,8 @@ export default function App({
   const multi = selectedIds.length > 1
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : null
   const selected = selectedId ? decos.find((d) => d.id === selectedId) ?? null : null
+  // ช่อง X/Y = มุมซ้ายบนของกรอบที่ตาเห็นหลังหมุน ไม่ใช่กรอบก่อนหมุน (U25)
+  const selectedBox = (selected && rotatedSelectionBounds([selected], [selected.id])) ?? { x0: 0, y0: 0 }
   const selIdx = selected ? decos.findIndex((d) => d.id === selectedId) : -1
   // ลบพื้นหลังได้: รูป raster ที่ผู้ใช้ใส่เอง (ไม่ใช่ SVG/ลายจากไลบรารี) และไม่ล็อก; cloud ต้องออนไลน์ (รูปใหม่ต้องอัปโหลดตอนบันทึก)
   const canEditImages = !(cloud && !cloud.online)
@@ -4022,6 +4026,11 @@ export default function App({
       const all = grp.every((g) => cur.includes(g))
       return all ? cur.filter((x) => !grp.includes(x)) : [...new Set([...cur, ...grp])]
     })
+  }
+  // แถวสมาชิกกลุ่มในเลเยอร์ = เฉพาะชิ้นนั้น (หัวกลุ่ม = ทั้งกลุ่ม) — U15 รายงาน ai-pilot รอบ 3
+  const selectOnly = (id: string, additive = false) => {
+    setGroups((g) => (g.props ? g : { ...g, props: true }))
+    setSelectedIds((cur) => (!additive ? [id] : cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
   }
   // ลากคลุมเลือก: ขยายเป็นทั้งกลุ่มของแต่ละชิ้น; additive (Shift/โหมดเลือกหลายรายการ) = เพิ่มเข้าชุดเดิม
   const selectMany = (ids: string[], additive: boolean) => {
@@ -5786,6 +5795,7 @@ export default function App({
   const paintItems = (multi ? decos.filter((d) => selectedIds.includes(d.id) && !d.locked && (!tableSel || d.type === 'text')) : selected ? [selected] : [])
     .filter((d): d is PaintDeco => d.type === 'text' || d.type === 'shape' || d.type === 'path')
   const selectedPaint: PaintDeco | undefined = paintItems[0]
+  const colorPopoverOpen = useRef(false) // ป๊อปอัปสีเปิดค้างเมื่อเปลี่ยนชิ้นที่เลือก (U21)
   const paintBlocked = aiBusy || projectBusy || !selectedPaint || !!selectedPaint.locked
   const paintIsStroke = v2ColorTarget === 'stroke' || paintItems.length > 0 && paintItems.every(isLine)
   const patchPaint = (fn: (d: Deco) => Deco) => patchItems(paintItems.map((d) => d.id), fn)
@@ -6175,7 +6185,7 @@ export default function App({
               {fillImage && <div ref={setBgFloatEl} />}
             </div>}
             {/* สีรูปร่าง / สีเส้นขอบ ตามดีไซน์ผู้ใช้ 3 ธ.ค. 2026: หัว + ✕ กลับแถบตกแต่ง → ความทึบแสง (→ ความหนา) → สีพื้น → สีแนะนำ */}
-            {v2Tool === 'color' && <EditorColorPanel key={`${paintItems.map((d) => d.id).join() || 'none'}-${paintIsStroke}`}
+            {v2Tool === 'color' && <EditorColorPanel keepOpen={colorPopoverOpen} key={`${paintItems.map((d) => d.id).join() || 'none'}-${paintIsStroke}`}
               title={`${paintIsStroke ? t('สีเส้นขอบ', 'Stroke color') : paintAllText ? t('สีตัวอักษร', 'Text color') : paintItems.some((d) => d.type === 'text') ? t('สีองค์ประกอบ', 'Element color') : t('สีรูปร่าง', 'Shape color')}${paintItems.length > 1 ? ` · ${t(`${paintItems.length} ชิ้น`, `${paintItems.length} items`)}` : ''}`}
               onClose={() => chooseV2Tool('elements')} suggested={BG_SUGGESTED_COLORS} colors={usedColors}
               swatchTitle={paintIsStroke ? t('สีเส้น', 'Line color') : t('สีพื้น', 'Fill color')}
@@ -6208,7 +6218,7 @@ export default function App({
               usedColors={usedColors.filter((c): c is string => typeof c === 'string')} canRemoveBg={canEditImages && bgRemovable(selected)}
               onRemoveBg={() => { if (selected) { setPenMode(false); setBgRemoveId(selected.id) } }} />}
             {v2Tool === 'layers' && <EditorLayersPanel decos={decos} sheet={dieline} selectedIds={selectedIds} disabled={aiBusy || projectBusy}
-              lockAspect={lockAspect} onLockAspect={setLockAspect} onSelect={selectDeco}
+              lockAspect={lockAspect} onLockAspect={setLockAspect} onSelect={selectDeco} onSelectOnly={selectOnly}
               onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}
               onEdit={editDecos} onPatch={patchSelected} onAlign={alignSelected} onRestack={restackSelected}
               onAdvanced={() => setV2Advanced(true)} onClose={() => chooseV2Tool('elements')} />}
@@ -7563,7 +7573,7 @@ export default function App({
                         ) : (
                           <button
                             className={`deco-item${isSelected(d.id) ? ' active' : ''}`}
-                            onClick={(e) => selectDeco(d.id, e.shiftKey || e.ctrlKey || e.metaKey)}
+                            onClick={(e) => selectOnly(d.id, e.shiftKey || e.ctrlKey || e.metaKey)}
                             onDoubleClick={() => setRenamingId(d.id)}
                             title={t(`${decoLabel(d, lang)} — คลิกเลือก · ดับเบิลคลิกเพื่อตั้งชื่อ · Shift/Ctrl เลือกหลายชิ้น`, `${decoLabel(d, lang)} — click to select · double-click to rename · Shift/Ctrl to multi-select`)}
                           >
@@ -8208,7 +8218,7 @@ export default function App({
                           label={t('ขนาดตัวอักษร', 'Font size')}
                           icon={<IconFontSize />}
                           value={selected.scale ?? 1}
-                          min={0.6}
+                          min={0.5}
                           max={2}
                           step={0.05}
                           unit="×"
@@ -8599,10 +8609,10 @@ export default function App({
                         <input
                           type="number"
                           step={0.5}
-                          value={Math.round(selected.x * 10) / 10}
+                          value={Math.round(selectedBox.x0 * 10) / 10}
                           disabled={aiBusy}
                           aria-label={t('ตำแหน่ง X (มม.)', 'X position (mm)')}
-                          onChange={(e) => patchSelected((d) => ({ ...d, x: Number(e.target.value) || 0 }))}
+                          onChange={(e) => patchSelected((d) => ({ ...d, x: d.x + (Number(e.target.value) || 0) - selectedBox.x0 }))}
                         />
                         {t('มม.', 'mm')}
                       </label>
@@ -8611,10 +8621,10 @@ export default function App({
                         <input
                           type="number"
                           step={0.5}
-                          value={Math.round(selected.y * 10) / 10}
+                          value={Math.round(selectedBox.y0 * 10) / 10}
                           disabled={aiBusy}
                           aria-label={t('ตำแหน่ง Y (มม.)', 'Y position (mm)')}
-                          onChange={(e) => patchSelected((d) => ({ ...d, y: Number(e.target.value) || 0 }))}
+                          onChange={(e) => patchSelected((d) => ({ ...d, y: d.y + (Number(e.target.value) || 0) - selectedBox.y0 }))}
                         />
                         {t('มม.', 'mm')}
                       </label>
@@ -9193,7 +9203,7 @@ export default function App({
                 {...(!readOnly && {
                   selectedIds,
                   onSelect: selectDeco,
-                  onSelectOnly: (id: string) => setSelectedIds([id]),
+                  onSelectOnly: (id: string) => selectOnly(id),
                   onSelectMany: (ids: string[], additive: boolean) => { leaveBackgroundPanel(ids, additive); selectMany(ids, additive) },
                   onPress: (id: string, additive: boolean) => leaveBackgroundPanel([id], additive),
                   onGroupTransform: transformGroupSel,

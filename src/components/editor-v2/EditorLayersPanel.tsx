@@ -34,6 +34,8 @@ export interface EditorLayersPanelProps {
   lockAspect: boolean
   onLockAspect(value: boolean): void
   onSelect(id: string | null, additive?: boolean): void
+  /** แถวสมาชิกกลุ่ม: เลือกเฉพาะชิ้นนั้น (หัวกลุ่มใช้ onSelect = ทั้งกลุ่ม) */
+  onSelectOnly(id: string, additive?: boolean): void
   onToggleHidden(id: string): void
   onToggleLocked(id: string): void
   onRename(id: string, name: string): void
@@ -76,6 +78,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
   const selected = props.decos.filter((deco) => props.selectedIds.includes(deco.id))
   const single = selected.length === 1 ? selected[0] : undefined
   const bounds = selectionBounds(props.decos, props.selectedIds)
+  const seen = rotatedSelectionBounds(props.decos, props.selectedIds) // กรอบที่ตาเห็นหลังหมุน — ช่อง X/Y (U25)
   const off = props.sheet ? offSheet(props.sheet, props.decos, props.selectedIds) : null
   const blocked = props.disabled || !selected.length || selected.some((deco) => deco.locked)
   const uniform = selected.length > 1 || single?.type === 'nutrition'
@@ -87,8 +90,8 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
   ]
 
   const move = (axis: 'x' | 'y', value: number) => {
-    if (blocked || !bounds) return
-    const delta = value - (axis === 'x' ? bounds.x0 : bounds.y0)
+    if (blocked || !seen) return
+    const delta = value - (axis === 'x' ? seen.x0 : seen.y0)
     props.onEdit((decos) => decos.map((deco) => props.selectedIds.includes(deco.id) ? { ...deco, [axis]: deco[axis] + delta } : deco))
   }
   const resize = (axis: 'w' | 'h', value: number) => {
@@ -282,7 +285,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
             const groupLocked = props.decos.some((item) => groupIds.has(item.id) && item.locked)
             return <li key={deco.id} data-layer-id={deco.id}
               className={`v2-layer-card${chosen ? ' is-selected' : ''}${deco.hidden ? ' is-hidden' : ''}${row.inGroup ? ' in-group' : ''}`}>
-              <LayerName deco={deco} disabled={props.disabled} selected={chosen} onSelect={props.onSelect} onRename={props.onRename} />
+              <LayerName deco={deco} disabled={props.disabled} selected={chosen} onSelect={props.onSelectOnly} onRename={props.onRename} />
               <div className="v2-layer-card-tools">
                 <button type="button" className="v2-layer-grip"
                   disabled={props.disabled || groupLocked} aria-label={t(`ย้ายลำดับ ${label}`, `Reorder ${label}`)}
@@ -301,7 +304,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
                     if (next) reorder(deco.id, next.d.id, step < 0)
                   }}><img src={gripIcon} alt="" /></button>
                 <button type="button" className="v2-layer-preview" aria-label={t(`เลือก ${label}`, `Select ${label}`)}
-                  aria-pressed={chosen} onClick={(event) => props.onSelect(deco.id, event.shiftKey || event.ctrlKey || event.metaKey)}>
+                  aria-pressed={chosen} onClick={(event) => props.onSelectOnly(deco.id, event.shiftKey || event.ctrlKey || event.metaKey)}>
                   {deco.type === 'text' ? <span className="v2-layer-text-preview" style={{ color: deco.color, fontFamily: fontCss(deco.font), fontWeight: deco.weight, fontStyle: deco.italic ? 'italic' : undefined, transform: deco.rot ? `rotate(${deco.rot}deg)` : undefined }}>{deco.text}</span> : <LayerPreview deco={deco} />}
                 </button>
                 <div className="v2-layer-toggles">
@@ -333,8 +336,8 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
           </div>
           <h3>{t('ระบุตำแหน่งแบบอิงแกน', 'Coordinates')}</h3>
           <div className="v2-layer-coordinates">
-            <label>X<LayerNumber label={t('ตำแหน่ง X (มม.)', 'X position (mm)')} value={bounds?.x0 ?? 0} disabled={blocked} onCommit={(value) => move('x', value)} /></label>
-            <label>Y<LayerNumber label={t('ตำแหน่ง Y (มม.)', 'Y position (mm)')} value={bounds?.y0 ?? 0} disabled={blocked} onCommit={(value) => move('y', value)} /></label>
+            <label>X<LayerNumber label={t('ตำแหน่ง X (มม.)', 'X position (mm)')} value={seen?.x0 ?? 0} disabled={blocked} onCommit={(value) => move('x', value)} /></label>
+            <label>Y<LayerNumber label={t('ตำแหน่ง Y (มม.)', 'Y position (mm)')} value={seen?.y0 ?? 0} disabled={blocked} onCommit={(value) => move('y', value)} /></label>
           </div>
           <h3>{t('จัดวางเลเยอร์', 'Layer order')}</h3>
           <div className="v2-layer-stack">{STACK_ACTIONS.map((item) => <button key={item.en} type="button" disabled={blocked || !selected.some((deco) => props.decos.indexOf(deco) !== (item.direction > 0 ? props.decos.length - 1 : 0))}
@@ -396,7 +399,7 @@ function LayerNumber({ value, label, disabled, min, id, onCommit }: {
     }} />
 }
 
-function LayerName({ deco, disabled, selected, onSelect, onRename }: Pick<EditorLayersPanelProps, 'onSelect' | 'onRename'> & { deco: Deco; disabled: boolean; selected: boolean }) {
+function LayerName({ deco, disabled, selected, onSelect, onRename }: { onSelect: EditorLayersPanelProps['onSelectOnly']; onRename: EditorLayersPanelProps['onRename']; deco: Deco; disabled: boolean; selected: boolean }) {
   const t = useT()
   const lang = useLang()
   const [renaming, setRenaming] = useState(false)

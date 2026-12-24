@@ -2810,8 +2810,26 @@ export function makeNutritionEl(dieline: Dieline): NutritionEl {
     ],
     footnote: '* ร้อยละของปริมาณสารอาหารที่แนะนำต่อวัน สำหรับพลังงาน 2,000 กิโลแคลอรี',
   }
-  const { x, y } = centerOnFace(dieline, w, nutritionLayout(el).h)
-  return { ...el, x, y }
+  const fitted = fitNutrition(el, b.y1 - b.y0 - 2 * NUTRI_EDGE)
+  const { x, y } = centerOnFace(dieline, fitted.w, nutritionLayout(fitted).h)
+  return { ...fitted, x, y }
+}
+
+const NUTRI_EDGE = 3 // มม. ห่างขอบบน/ล่างของแผง
+const NUTRI_MIN_TEXT = 1.4 // มม. ตัวอักษรเล็กสุดที่ยอมย่อให้พอดีแผง
+
+// ตารางใหม่ไม่สูงเกินแผง (U17 รายงาน ai-pilot รอบ 3): ย่อตัวอักษรก่อน ไม่พอค่อยลดความกว้าง
+// แผงเตี้ยจนต้องเล็กกว่า NUTRI_MIN_TEXT = หยุดที่ขนาดนั้น (ยังล้นได้)
+function fitNutrition(el: NutritionEl, maxH: number): NutritionEl {
+  const at = (w: number, scale: number): NutritionEl => ({ ...el, w, ...(scale < 1 ? { scale } : {}) })
+  const fits = (e: NutritionEl) => nutritionLayout(e).h <= maxH
+  if (fits(el)) return el
+  const least = Math.max(0.5, Math.min(1, NUTRI_MIN_TEXT / Math.max(1.4, el.w * 0.05)))
+  let last = el
+  for (let s = 99; s / 100 >= least; s--) if (fits((last = at(el.w, s / 100)))) return last
+  if (least > 0.5) return last
+  for (let w = Math.floor(el.w); w * 0.05 * least >= NUTRI_MIN_TEXT; w--) if (fits((last = at(w, least)))) return last
+  return last
 }
 
 interface NutriPrim {
