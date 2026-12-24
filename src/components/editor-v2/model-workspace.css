@@ -252,26 +252,6 @@
   font-size: 14px;
 }
 
-.v2-model-cap-color > span {
-  position: relative;
-  display: flex;
-}
-
-.v2-model-cap-color input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.v2-model-cap-color > span:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 50%;
-}
-
 .v2-model-capacity {
   display: flex;
   justify-content: center;

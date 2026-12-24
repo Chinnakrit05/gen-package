@@ -184,7 +184,7 @@ import { isLetterKey } from './core/hotkey'
 import { placeInView } from './core/placeInView'
 import { DROP_MAX_FILES, isSvgFile, pickImageFiles, placeDropped } from './core/fileDrop'
 import { LegacyArtworkMatchDialog } from './components/LegacyArtworkMatchDialog'
-import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type Vessel, type VesselShape } from './core/vessel'
+import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, neckDiameter, neckMaxD, TUBE_CAP_COLOR, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type Vessel, type VesselShape } from './core/vessel'
 import {
   generatePouch,
   POUCH_STYLES,
@@ -2841,6 +2841,8 @@ export default function App({
   const showNeck = kind === 'vessel' && hasNeck(mat.id)
   const neckEff = showNeck ? resolveNeckH(mat.id, H, neckH) : 0
   const bodyH = H - neckEff
+  const neckD = showNeck ? neckDiameter(W, D, vesselPolygon) : D // ⌀ คอที่ 3D วาดจริง (ไม่เกินตัวขวด)
+  const capShown = capColor ?? (isTube ? TUBE_CAP_COLOR : defaultCapColor(capStyle)) // สีฝาที่ 3D ใช้อยู่จริง
   const shoulderEff = showNeck ? resolveShoulderH(mat.id, bodyH, shoulderH) : 0
   // หมุนฉลากรอบขวด (`labelBox.rot`) ถอด UI ออกก่อน (ตัดสินใจ 23 ต.ค. 2026: ยังไม่จำเป็น) — ไม่ใช้ค่าที่เคยตั้งไว้ด้วย
   // ฉลากจึงอยู่ด้านหน้าเสมอ ไม่ค้างมุมที่ผู้ใช้แก้คืนไม่ได้; engine (`Vessel.labelRot`) ยังรองรับไว้เผื่อเปิดกลับ
@@ -3364,7 +3366,7 @@ export default function App({
   }
   const pickBodyShape = (shape: 'round' | 'rect' | 'polygon') => {
     endSizeEdit()
-    changeRectDepth(shape === 'rect' ? rectDepth ?? defaultRectDepth(W, D) : undefined, shape === 'polygon')
+    changeRectDepth(shape === 'rect' ? rectDepth ?? defaultRectDepth(W, neckDiameter(W, D)) : undefined, shape === 'polygon')
     endSizeEdit()
   }
   const changeLabel = (label: LabelBox | undefined, style = labelStyle, discrete = false) => {
@@ -4054,7 +4056,7 @@ export default function App({
       materialNameTh: t(mat.nameTh, mat.nameEn),
       materialThickness: mat.thickness,
       W,
-      D,
+      D: neckD,
       H,
       qty,
       handle,
@@ -4074,7 +4076,7 @@ export default function App({
         fillImage,
         fillGrad,
         // ฝาภาชนะ (ภาพ 3D) — หลอดครีมใช้ capStyle เป็นทรงฝาและมีฝาเสมอ
-        capColor: kind === 'vessel' && (capStyle !== 'none' || isTubeMat(mat)) ? (capColor ?? defaultCapColor(capStyle)) : null,
+        capColor: kind === 'vessel' && (capStyle !== 'none' || isTubeMat(mat)) ? capShown : null,
       }),
     })
     saveFile(bytes, 'application/pdf', 'spec.pdf')
@@ -4833,7 +4835,7 @@ export default function App({
     kind === 'vessel'
       ? [
           { label: vessel?.rect ? t('กว้าง', 'Width') : t('⌀ ตัว', '⌀ Body'), mm: W },
-          { label: showNeck ? t('⌀ คอ', '⌀ Neck') : t('⌀ ปาก', '⌀ Mouth'), mm: D },
+          { label: showNeck ? t('⌀ คอ', '⌀ Neck') : t('⌀ ปาก', '⌀ Mouth'), mm: neckD },
           { label: t('สูง', 'Height'), mm: H },
         ]
       : [
@@ -5210,14 +5212,10 @@ export default function App({
       {(showNeck || isTube) && (
         <section className="v2-model-section">
           <h2>{isTube ? t('ฝาหลอด', 'Tube cap') : t('รูปแบบฝาขวด', 'Bottle cap style')}</h2>
-          <label className="v2-model-cap-color">
+          <div className="v2-model-cap-color">
             {t('สีฝา', 'Cap colour')}
-            <span>
-              <img src={modelMaterialAssets.color} alt="" />
-              <input type="color" value={capColor ?? defaultCapColor(capStyle)} aria-label={t('สีฝา', 'Cap colour')}
-                disabled={modelBusy} onChange={(event) => setCapColor(event.target.value)} />
-            </span>
-          </label>
+            <V2ColorDot value={capShown} label={t('สีฝา', 'Cap colour')} disabled={modelBusy} onChange={setCapColor} />
+          </div>
           {showNeck ? (
             <>
               <div className="v2-model-tiles">
@@ -5729,9 +5727,9 @@ export default function App({
             <DimField compact lengthUnit={unit} label={t('ความยาว', 'Body height')} value={bodyH} min={Math.max(BODY_MIN, 30 - neckEff)}
               max={300 - neckEff} disabled={modelBusy} onChange={setBodyH} onEditBoundary={sizeEditBoundary} />
             {vessel.rect && !vesselPolygon && <DimField compact lengthUnit={unit} label={t('ความลึก', 'Body depth')}
-              value={Math.round(vessel.rect.b * 4) / 2} min={rectDepthMin(D)} max={RECT_DEPTH_MAX} disabled={modelBusy} onChange={(v) => changeRectDepth(v)} onEditBoundary={sizeEditBoundary} />}
+              value={Math.round(vessel.rect.b * 4) / 2} min={rectDepthMin(neckD)} max={RECT_DEPTH_MAX} disabled={modelBusy} onChange={(v) => changeRectDepth(v)} onEditBoundary={sizeEditBoundary} />}
             <h3>{t('คอขวด', 'Bottle neck')}</h3>
-            <DimField compact lengthUnit={unit} label={t('ความกว้างคอขวด', 'Neck width')} value={D} min={20} max={150}
+            <DimField compact lengthUnit={unit} label={t('ความกว้างคอขวด', 'Neck width')} value={neckD} min={20} max={neckMaxD(W, vesselPolygon)}
               disabled={modelBusy} onChange={(value) => changeDimension('D', value)} onEditBoundary={sizeEditBoundary} />
             <DimField compact lengthUnit={unit} label={t('ความสูงคอขวด', 'Neck height')} value={neckEff} min={NECK_MIN}
               max={Math.max(NECK_MIN, Math.min(150, 300 - bodyH))} disabled={modelBusy} onChange={setNeckLen} onEditBoundary={sizeEditBoundary} />
@@ -6584,7 +6582,7 @@ export default function App({
                 <label className="check" style={{ marginTop: 10 }}>
                   <input
                     type="color"
-                    value={capColor ?? defaultCapColor(capStyle)}
+                    value={capShown}
                     disabled={aiBusy}
                     aria-label={t('สีฝา', 'Cap colour')}
                     onChange={(e) => setCapColor(e.target.value)}
@@ -6619,7 +6617,7 @@ export default function App({
               <label className="check" style={{ marginTop: 10 }}>
                 <input
                   type="color"
-                  value={capColor ?? '#f1f1ef'}
+                  value={capShown}
                   disabled={aiBusy}
                   aria-label={t('สีฝา', 'Cap colour')}
                   onChange={(e) => setCapColor(e.target.value)}
@@ -6756,7 +6754,7 @@ export default function App({
                 lengthUnit={unit}
                 label={t('ลึกขวด', 'Bottle depth')}
                 value={Math.round(vessel.rect.b * 4) / 2}
-                min={rectDepthMin(D)}
+                min={rectDepthMin(neckD)}
                 max={RECT_DEPTH_MAX}
                 disabled={aiBusy}
                 onChange={(v) => changeRectDepth(v)}
@@ -6791,9 +6789,9 @@ export default function App({
                         ? t('⌀ คอขวด D', '⌀ neck D')
                         : t('⌀ ปาก/คอ D', '⌀ mouth/neck D')
                 }
-                value={D}
+                value={neckD}
                 min={20}
-                max={dMax}
+                max={showNeck ? neckMaxD(W, vesselPolygon) : dMax}
                 disabled={aiBusy}
                 onChange={(value) => changeDimension('D', value)}
                 onEditBoundary={sizeEditBoundary}

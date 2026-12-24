@@ -167,6 +167,10 @@ export const canRectBottle = (matId: string) => RECT_BOTTLE_MATS.includes(matId)
 export const RECT_CORNER = 0.22 // รัศมีมุมมน = สัดส่วนของด้านสั้นครึ่งหนึ่ง (ขวดเหลี่ยมทั่วไปมุมมนพอประมาณ)
 export const RECT_DEPTH_MAX = 250
 export const HEX_APOTHEM_RATIO = Math.sqrt(3) / 2
+// ⌀ คอกว้างสุดที่ขวดกว้าง W ทำได้ (คอต้องเล็กกว่าตัวเสมอ) ปัดลงเป็นครึ่งมม. — ช่องขนาด/ป้าย 3D/ใบสเปกใช้ `neckDiameter`
+// ให้ตรงกับที่วาดจริง ส่วนค่าที่ผู้ใช้ตั้งไว้ยังเก็บเดิม (ลดความกว้างขวดแล้วเพิ่มกลับ คอกลับมาเท่าเดิม)
+export const neckMaxD = (W: number, polygon = false) => Math.min(150, Math.floor(W * (polygon ? HEX_APOTHEM_RATIO : 0.9) * 2) / 2)
+export const neckDiameter = (W: number, D: number, polygon = false) => Math.min(Math.max(D, 10), neckMaxD(W, polygon))
 export const rectDepthMin = (D: number) => Math.max(20, Math.min(Math.max(D / 2, 5) * 2 + 4, 250)) // ลึกพอให้คอผ่าน
 export const defaultRectDepth = (W: number, D: number) => Math.max(rectDepthMin(D), Math.round(W * 0.6))
 // หน้าตัดที่ระดับซึ่งโปรไฟล์ขวดกลมมีรัศมี r: ลำตัว (r = R) = สี่เหลี่ยมมุมมนเต็ม, คอ (r ≤ rn) = วงกลมรัศมี r
@@ -448,6 +452,7 @@ export const CORK_COLOR = '#c19a6b'
 export const FOIL_COLOR = '#6e1a28'
 export const CROWN_COLOR = '#c3c7cc'
 // สีฝาเมื่อผู้ใช้ยังไม่เลือก — จุกก๊อกสีไม้ก๊อก, แคปซูลฟอยล์แดงไวน์, ที่เหลือขาวมาตรฐาน
+export const TUBE_CAP_COLOR = '#f1f1ef' // ฝาหลอดครีม: พลาสติกขาว
 export const defaultCapColor = (style: CapStyle) =>
   style === 'cork' ? CORK_COLOR : style === 'foil' ? FOIL_COLOR : style === 'crown' ? CROWN_COLOR : DEFAULT_CAP_COLOR
 
@@ -461,6 +466,10 @@ export interface CapPart {
   d: number
   rotY?: number
 }
+
+// ความสูงจากก้นถึงยอดที่เห็นจริงใน 3D รวมฝา — กล้อง/จัดกึ่งกลางใช้ค่านี้ ไม่งั้นหัวปั๊มไปอยู่หลังแถบปุ่มบนจอ (T6 รายงานขวด)
+export const vesselTop = (v: Pick<Vessel, 'H' | 'mouth' | 'tube'>, capStyle: CapStyle = 'none'): number =>
+  v.mouth && !v.tube ? Math.max(v.H, capShape(capStyle, v.mouth)?.top ?? 0) : v.H
 
 // รูปฝา: lathe = โปรไฟล์ทรงหมุน (x = รัศมี, y) จากขอบล่างนอกขึ้นไปจบกลางยอด; ฝาครอบขอบปากลงมาถึงใต้วงแหวน
 // inner = ชิ้นทรงหมุนด้านใน (ก้านจุกก๊อกใต้แคปซูลฟอยล์) วาดด้วยสีไม้ก๊อก
@@ -606,7 +615,8 @@ export function generateVessel(box: BoxParams, mat: Material, labelStyle: LabelS
   const R = W / 2
   const polygon = shape.polygon === true && canRectBottle(mat.id)
   // ปาก/คอต้องเล็กกว่าตัวเสมอ (กันผู้ใช้/AI ใส่ D เกิน W)
-  const rn = Math.min(Math.max(D / 2, 5), R * (polygon ? HEX_APOTHEM_RATIO : 0.9))
+  const neckD = neckDiameter(W, D, polygon)
+  const rn = neckD / 2
 
   const { pts, band, straight, mouth } = profileFor(mat.id, R, rn, H, shape)
   // ช่วงลำตัวตรง = ขอบเขตที่ฉลากติดได้จริง ใช้คำนวณรูปแบบฉลากแต่ละแบบ
@@ -654,7 +664,7 @@ export function generateVessel(box: BoxParams, mat: Material, labelStyle: LabelS
   if (polygon) {
     rsec = { ...sectionBase, b: R * HEX_APOTHEM_RATIO, rc: 0, polygon: true }
   } else if (shape.rectDepth !== undefined && canRectBottle(mat.id)) {
-    const b = Math.min(RECT_DEPTH_MAX, Math.max(rectDepthMin(D), shape.rectDepth)) / 2
+    const b = Math.min(RECT_DEPTH_MAX, Math.max(rectDepthMin(neckD), shape.rectDepth)) / 2
     rsec = { ...sectionBase, b, rc: RECT_CORNER * Math.min(R, b) }
   }
 

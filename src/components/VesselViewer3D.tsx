@@ -21,6 +21,8 @@ import {
   type CapStyle,
   type RectSection,
   type Vessel,
+  TUBE_CAP_COLOR,
+  vesselTop,
 } from '../core/vessel'
 import { drawDecoPreview, fillGradPaint, fillImageRect, type Deco, type FillImage, type GradientDef } from '../core/artwork'
 import { useFinishMaps, finishMaterialProps } from './useFinishMaps'
@@ -358,9 +360,6 @@ function VesselModel({
     [body, labelGeo, tubeBodyGeo, tubeCapGeo, tubeSealGeo],
   )
 
-  // สีฝาหลอด flip-top — พลาสติกขาวเงา แยกจากตัวหลอด
-  const CAP_COLOR = '#f1f1ef'
-
   // ฝาขวด (เลือกได้): ทรงหมุนครอบขอบปาก + ชิ้นเล็ก (ร่องหยัก/ลิ้นเปิด/หัวฉีด)
   const cap = useMemo(() => (vessel.mouth && !tube ? capShape(capStyle, vessel.mouth) : null), [vessel, capStyle, tube])
   const capGeo = useMemo(
@@ -374,7 +373,7 @@ function VesselModel({
   )
   useEffect(() => () => capInnerGeo?.dispose(), [capInnerGeo])
   const capCol = capColor || defaultCapColor(capStyle)
-  const tubeCapCol = capColor || CAP_COLOR
+  const tubeCapCol = capColor || TUBE_CAP_COLOR
   // จุกก๊อกผิวด้าน, ฟอยล์เป็นโลหะเงา, ฝาพลาสติกเงาปานกลาง
   const capRough = capStyle === 'cork' ? 0.85 : capStyle === 'foil' || capStyle === 'crown' ? 0.3 : 0.38
   const capMetal = capStyle === 'foil' ? 0.65 : capStyle === 'crown' ? 0.7 : 0.02
@@ -383,8 +382,8 @@ function VesselModel({
 
   return (
     <>
-    {/* จัดกึ่งกลางแนวตั้งให้หมุนรอบกลางลำตัว */}
-    <group ref={modelRef} position={[0, -vessel.H / 2, 0]}>
+    {/* จัดกึ่งกลางแนวตั้งรวมฝา (หัวปั๊มสูงพ้นปากมาก) ให้หมุนรอบกลางชิ้น */}
+    <group ref={modelRef} position={[0, -vesselTop(vessel, capStyle) / 2, 0]}>
       {/* ตัวภาชนะทรงหมุน — หลอดครีมไม่ใช้ (ฝา+ลำตัวเป็นชิ้นแยก) */}
       {!isTube && (
         <mesh geometry={body}>
@@ -489,7 +488,7 @@ export function VesselViewer3D({
   const t = useT()
   // ตำแหน่งแรกจาก Canvas; สลับขวด↔หลอด/ขนาดต่างมากโดยไม่ถอดหน้า 3D → FitViewerCamera จัดกล้องใหม่
   // (เดิมค้างระยะ/มุมของภาชนะเดิมจนกดไปแท็บอื่นแล้วกลับมา)
-  const fit = vesselCameraFit(vessel)
+  const fit = vesselCameraFit({ ...vessel, H: vesselTop(vessel, capStyle) })
   return (
     <Canvas
       events={safeCanvasEvents}

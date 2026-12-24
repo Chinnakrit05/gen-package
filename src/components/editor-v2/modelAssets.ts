@@ -12,7 +12,6 @@ import bottle from '../../assets/editor-v2/e9728.png'
 import mailer from '../../assets/editor-v2/bd14a.png'
 import foil from '../../assets/editor-v2/b8934.svg'
 import paper from '../../assets/editor-v2/869b6.svg'
-import color from '../../assets/editor-v2/754a1.svg'
 import screw from '../../assets/editor-v2/553b6.svg'
 import flipTop from '../../assets/editor-v2/b2cdb.svg'
 import pump from '../../assets/editor-v2/3099f.svg'
@@ -56,7 +55,6 @@ export const modelTypeAssets = {
 export const modelMaterialAssets = {
   foil,
   paper,
-  color,
   screw,
   flipTop,
   pump,
