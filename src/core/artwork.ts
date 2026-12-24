@@ -1689,7 +1689,10 @@ function drawImagePixels(ctx: CanvasRenderingContext2D, raw: CanvasImageSource, 
 
 export function makeTextEl(dieline: Dieline, text: string): TextEl {
   const b = faceBounds(dieline)
-  const size = Math.max(6, Math.round((b.y1 - b.y0) * 0.12))
+  // ขนาดตามด้านที่แคบกว่าของแผง และข้อความเริ่มต้นไม่เกิน 90% ของความกว้าง (U4 รายงาน ai-pilot รอบ 3 — เดิมคิดจากความสูงอย่างเดียว กล่องกว้าง 54 มม. ได้ตัวอักษร 19 มม.)
+  const fw = b.x1 - b.x0
+  const wide = measureText(text, 10) / 10
+  const size = Math.max(3, Math.floor(Math.min(fw * 0.16, (b.y1 - b.y0) * 0.12, wide > 0 ? (fw * 0.9) / wide : Infinity) * 2) / 2)
   const w = measureText(text, size)
   const { x, y } = centerOnFace(dieline, w, size * LINE)
   return { id: newId(), type: 'text', text, color: '#222222', size, w, x, y, rot: 0 }

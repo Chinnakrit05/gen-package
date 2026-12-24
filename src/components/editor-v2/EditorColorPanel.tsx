@@ -290,7 +290,7 @@ export function ColorDotPicker({ value, label, disabled, onChange }: { value: st
   </>
 }
 
-export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, topControls, swatchTitle, colors }: EditorColorPanelProps) {
+export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient: applied, onGradientChange, initialOpen = false, disabled, children, onClose, suggested, maxSwatches = 2, controls, topControls, swatchTitle, colors }: EditorColorPanelProps) {
   const t = useT()
   const [open, setOpen] = useState(initialOpen)
   // สีแนะนำพับเหลือ 4 แถวบน (แถวละ 5) — ลูกศรกางดูทั้งหมด (ดีไซน์ผู้ใช้ 9 ธ.ค. 2026)
@@ -302,11 +302,18 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
   const nativePicker = useRef<HTMLInputElement>(null)
   const dirtyColor = useRef<string | null>(null)
   const id = useId()
+  // สลับแท็บ สี/ไล่สี = ดูเฉย ๆ ยังไม่เปลี่ยนงาน จนกว่าจะเลือกสี/สไตล์/ขยับจุดสี (U6 รายงาน ai-pilot รอบ 3); ปิดป๊อปอัป = กลับไปตามค่าจริง
+  // `gradient` = ไล่สีที่แท็บแสดง: ของจริง หรือร่างจากสีปัจจุบันที่ยังไม่ได้ใช้ (`isDraft`)
+  const [tab, setTab] = useState<'solid' | 'gradient' | null>(null)
+  const solidHex = normalizeHex(value) ?? '#ffffff'
+  const gradient: GradientDef | undefined = !onGradientChange || tab === 'solid' ? undefined
+    : applied ?? (tab === 'gradient' ? { from: solidHex, to: solidHex === '#ffffff' ? '#061fa6' : '#ffffff', angle: 0 } : undefined)
+  const isDraft = !!gradient && !applied
   const stops = gradient ? gradStops(gradient) : []
   const sel = Math.min(stopIndex, Math.max(0, stops.length - 1))
   const activeHex = normalizeHex(gradient ? stops[sel].color : value) ?? '#ffffff'
   const panelTitle = title ?? t('สีพื้น', 'Fill color')
-  const currentGradKey = gradient ? gradKey(gradient) : null
+  const currentGradKey = applied ? gradKey(applied) : null
   const visibleColors: (string | { key: string; grad: GradientDef })[] = colors ? usedSwatches(colors, !!onGradientChange) : [...new Set([...(normalizeHex(value) ? [normalizeHex(value)!] : []), ...palette.map(normalizeHex).filter((color): color is string => color !== null)])].slice(0, maxSwatches)
 
   const changeColor = (hex: string) => {
@@ -344,6 +351,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
     if (dirtyColor.current) onSave?.(dirtyColor.current)
     dirtyColor.current = null
     setOpen(false)
+    setTab(null)
   }
   const pickFromScreen = async () => {
     if (!window.EyeDropper) { nativePicker.current?.click(); return }
@@ -359,7 +367,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
     if (open) popup.current?.querySelector<HTMLButtonElement>('[role=tab][aria-selected=true]')?.focus({ preventScroll: true })
   }, [open])
 
-  useEffect(() => { if (disabled) setOpen(false) }, [disabled])
+  useEffect(() => { if (disabled) { setOpen(false); setTab(null) } }, [disabled])
   useEffect(() => { if (initialOpen && !disabled) setOpen(true) }, [initialOpen, disabled])
 
   const head = onClose
@@ -377,7 +385,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
       <button type="button" className="v2-cp-swatch v2-cp-pipette" aria-label={t('ดูดสีจากหน้าจอ', 'Pick a color')} title={t('ดูดสีจากหน้าจอ', 'Pick a color')} disabled={disabled} onClick={() => void pickFromScreen()}><PipetteIcon /></button>
       {visibleColors.map(color => typeof color !== 'string'
         ? <button key={color.key} type="button" className="v2-cp-swatch v2-cp-grad-swatch" style={{ background: gradCss(color.grad) }} aria-label={t('ใช้ไล่สีนี้', 'Use this gradient')} title={gradTitle(color.grad)} aria-pressed={currentGradKey === color.key} disabled={disabled} onClick={() => onGradientChange?.(color.grad)} />
-        : <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === color} disabled={disabled} onClick={() => onChange(color)} />)}
+        : <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!applied && normalizeHex(value) === color} disabled={disabled} onClick={() => onChange(color)} />)}
     </div>
     {suggested && suggested.length > 0 && <>
       {suggested.length > SUGGESTED_COLLAPSED ? (
@@ -386,7 +394,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
           <ChevronDown size={16} aria-hidden="true" />
         </button>
       ) : <h4 className="v2-cp-sub">{t('สีแนะนำ', 'Suggested colors')}</h4>}
-      <div id={suggestedId} className="v2-cp-swatches v2-cp-suggested">{(suggestedOpen ? suggested : suggested.slice(0, SUGGESTED_COLLAPSED)).map(color => <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!gradient && normalizeHex(value) === normalizeHex(color)} disabled={disabled} onClick={() => { onChange(color); onSave?.(color) }} />)}</div>
+      <div id={suggestedId} className="v2-cp-swatches v2-cp-suggested">{(suggestedOpen ? suggested : suggested.slice(0, SUGGESTED_COLLAPSED)).map(color => <button key={color} type="button" className="v2-cp-swatch" style={{ backgroundColor: color }} aria-label={`${t('ใช้สี', 'Use color')} ${color}`} title={color} aria-pressed={!applied && normalizeHex(value) === normalizeHex(color)} disabled={disabled} onClick={() => { onChange(color); onSave?.(color) }} />)}</div>
     </>}
     <input ref={nativePicker} type="color" className="v2-cp-native" tabIndex={-1} aria-label={t('ตัวเลือกสีของเบราว์เซอร์', 'Browser color picker')} value={activeHex} disabled={disabled} onChange={event => changeColor(event.target.value)} />
     {children}
@@ -405,10 +413,11 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
         tabs[next]?.focus()
         tabs[next]?.click()
       }}>
-        <button type="button" role="tab" aria-selected={!gradient} onClick={() => { if (gradient) onGradientChange?.(undefined) }}>{t('สี', 'Color')}</button>
-        {onGradientChange && <button type="button" role="tab" aria-selected={!!gradient} onClick={() => { onGradientChange(gradient ?? { from: activeHex, to: activeHex === '#ffffff' ? '#061fa6' : '#ffffff', angle: 0 }) }}>{t('ไล่สี', 'Gradient')}</button>}
+        <button type="button" role="tab" aria-selected={!gradient} onClick={() => setTab('solid')}>{t('สี', 'Color')}</button>
+        {onGradientChange && <button type="button" role="tab" aria-selected={!!gradient} onClick={() => setTab('gradient')}>{t('ไล่สี', 'Gradient')}</button>}
       </div>
       {gradient && onGradientChange ? <div className="v2-cp-gradient">
+        {isDraft && <p className="v2-cp-draft" role="status">{t('ยังไม่เปลี่ยนสี เลือกสไตล์หรือปรับสีเพื่อใช้ไล่สี', 'Not applied yet. Pick a style or change a color to use this gradient.')}</p>}
         <div className="v2-cp-gradient-bar" title={t('คลิกแถบเพื่อเพิ่มจุดสี', 'Click the bar to add a stop')} onPointerDown={event => {
           if (event.button !== 0 || event.target !== event.currentTarget) return
           addStop(barAt(event.clientX, event.currentTarget.getBoundingClientRect()))
@@ -450,7 +459,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
           onAlpha={alpha => setStops(stops.map((x, j) => j === i ? { ...x, alpha: clamp(alpha) } : x))}
           onRemove={() => removeStop(i)} />)}</div>
         <h4>Style</h4>
-        <div className="v2-cp-gradient-styles">{GRADIENT_STYLES.map(style => <button key={style.id} type="button" className="v2-cp-gradient-style" aria-pressed={gradKind(gradient) === style.id}
+        <div className="v2-cp-gradient-styles">{GRADIENT_STYLES.map(style => <button key={style.id} type="button" className="v2-cp-gradient-style" aria-pressed={!isDraft && gradKind(gradient) === style.id}
           aria-label={t(style.th, style.en)} title={t(style.th, style.en)} onClick={() => onGradientChange(gradWithKind(gradient, style.id))}><span style={{ background: style.css }} /></button>)}</div>
         {(gradKind(gradient) === 'linear' || gradKind(gradient) === 'angular') && <div className="v2-cp-gradient-options"><NumericField label={gradKind(gradient) === 'angular' ? t('มุมเริ่ม', 'Start') : t('มุม', 'Angle')} value={gradient.angle} max={360} suffix="°" onCommit={angle => onGradientChange({ ...gradient, angle })} /></div>}
       </div> : <SolidColorBody hex={activeHex} onChange={changeColor} opacity={opacity} onOpacityChange={onOpacityChange} onPick={() => void pickFromScreen()} />}

@@ -35,7 +35,7 @@ import './components/editor-v2/model-workspace.css'
 // true เมื่อ DimField อยู่ในแถบปรับแต่งด้านบน (Canva-style) → เปลี่ยนสไลเดอร์เป็นปุ่ม+dropdown อัตโนมัติ
 const TopBarCtx = createContext(false)
 import { LangCtx, loadLang, LANG_KEY, useT, type Lang } from './i18n'
-import { CARD_STOCK_IDS, DEFAULT_CARD_MAT, MATERIALS, getMaterial, isCardMat, isTubeMat, packKind } from './core/materials'
+import { pouchBaseColor, CARD_STOCK_IDS, DEFAULT_CARD_MAT, MATERIALS, getMaterial, isCardMat, isTubeMat, packKind } from './core/materials'
 import { TEMPLATES, getTemplate, templateMaxD, templateSizeRange } from './core/templates'
 import { BANNER_DPI, BANNER_PRESETS, POSTER_PRESETS, bannerMm, bannerPx, isPrintMedia, matchPreset } from './core/templates/printMedia'
 import { TAPERED_LID_BOX_ID, taperedLidWidth } from './core/templates/taperedLidBox'
@@ -181,6 +181,7 @@ import { SwitchGuardModal } from './components/SwitchGuardModal'
 import { BgRemoveModal } from './components/BgRemoveModal'
 import { FileDropZone } from './components/FileDropZone'
 import { isLetterKey } from './core/hotkey'
+import { newTextColor } from './core/newText'
 import { avoidHoles, placeInView } from './core/placeInView'
 import { DROP_MAX_FILES, isSvgFile, pickImageFiles, placeDropped } from './core/fileDrop'
 import { LegacyArtworkMatchDialog } from './components/LegacyArtworkMatchDialog'
@@ -4207,11 +4208,19 @@ export default function App({
     if (notes.length) window.alert(notes.join('\n'))
   }
 
-  const addText = () => {
+  // ข้อความใหม่ใช้สีของงาน แล้วเข้าโหมดพิมพ์ทันที (U4 รายงาน ai-pilot รอบ 3) — ระหว่างพิมพ์ครั้งแรกคงอยู่กลางแผง
+  const freshText = useRef<string | null>(null)
+  const makeText = (text: string): TextEl => ({
+    ...makeTextEl(dieline, text),
+    color: newTextColor(decos, fillImage || fillGrad ? null : fillColor ?? (kind === 'box' ? mat.color : kind === 'pouch' ? pouchBaseColor(mat) : '#ffffff')),
+  })
+  const addText = (font?: string) => {
     if (!dieline) return
-    const [el] = inView([makeTextEl(dieline, t('ข้อความ', 'Text'))])
+    const [el] = inView([withTextW({ ...makeText(font ? t('ข้อความของคุณ', 'Your text') : t('ข้อความ', 'Text')), ...(font ? { font } : {}) })])
     setDecos((ds) => [...ds, el])
     setSelectedIds([el.id])
+    freshText.current = el.id
+    sheetViewRef.current?.editText(el.id)
   }
 
   // วางลายจากไลบรารี — เก็บ preset id + สีไว้บนชิ้น เพื่อเปลี่ยนสีทีหลังได้
@@ -4761,7 +4770,7 @@ export default function App({
       const text = plain.replace(/\r\n?/g, '\n').trim()
       if (text) {
         e.preventDefault()
-        const [el] = inView([withTextW(makeTextEl(dieline, text.slice(0, 2000)))])
+        const [el] = inView([withTextW(makeText(text.slice(0, 2000)))])
         editDecos((ds) => [...ds, el])
         setSelectedIds([el.id])
       }
@@ -6118,9 +6127,9 @@ export default function App({
               backgroundColor={fillColor} backgroundGrad={fillGrad} onBackground={() => openV2Color('background')}
               onFreeShape={kind => { const made = makeLibraryShape(dieline, kind); if (made) { const [deco] = inView([made]); setDecos(ds => [...ds, deco]); setSelectedIds([deco.id]) } }} />}
             {v2Tool === 'text' && <div className="v2-insertion-panel">
-              <h2>{t('ตัวอักษร', 'Text')}</h2><p className="hint">{t('เพิ่มข้อความ แล้วคลิกบนแบบเพื่อพิมพ์', 'Add text, then click it on the canvas to edit.')}</p>
-              <button type="button" className="v2-add-text" disabled={aiBusy || projectBusy} onClick={addText}>{t('+ เพิ่มข้อความ', '+ Add text')}</button>
-              {FONTS.map(f => <button type="button" className="v2-font-sample" key={f.id} disabled={aiBusy || projectBusy} style={{ fontFamily: f.css }} onClick={() => { const [el] = inView([withTextW({ ...makeTextEl(dieline, t('ข้อความของคุณ', 'Your text')), font: f.id })]); setDecos(ds => [...ds, el]); setSelectedIds([el.id]) }}>{f.nameTh}<span style={{ fontFamily: f.css }}>{t('สร้างสรรค์ในแบบคุณ', 'Make it yours')}</span></button>)}
+              <h2>{t('ตัวอักษร', 'Text')}</h2><p className="hint">{t('กดเพิ่มข้อความแล้วพิมพ์ได้เลย', 'Add text and start typing right away.')}</p>
+              <button type="button" className="v2-add-text" disabled={aiBusy || projectBusy} onClick={() => addText()}>{t('+ เพิ่มข้อความ', '+ Add text')}</button>
+              {FONTS.map(f => <button type="button" className="v2-font-sample" key={f.id} disabled={aiBusy || projectBusy} style={{ fontFamily: f.css }} onClick={() => addText(f.id)}>{f.nameTh}<span style={{ fontFamily: f.css }}>{t('สร้างสรรค์ในแบบคุณ', 'Make it yours')}</span></button>)}
             </div>}
             {v2Tool === 'images' && <div className="v2-insertion-panel">
               <h2>{t('เพิ่มรูป', 'Images')}</h2><label className="v2-upload"><img src={studioAssets.imgIconButton4} alt="" /><strong>{t('อัปโหลดรูปภาพ', 'Upload an image')}</strong><span>{t('หรือลากไฟล์มาวางบนแบบได้เลย', 'or drop files onto the design')}</span><span>{cloud ? 'PNG, JPG' : 'PNG, JPG, SVG'}</span><input type="file" aria-label={t('อัปโหลดรูปภาพ', 'Upload an image')} accept={cloud ? 'image/png,image/jpeg' : 'image/*,.svg'} disabled={aiBusy || projectBusy || (cloud !== undefined && !cloud.online)} onChange={e => { void addImage(e.target.files?.[0]); e.target.value = '' }} /></label>
@@ -7387,7 +7396,7 @@ export default function App({
                     />
                     <span className="ico-btn"><IconImage /> {t('รูปภาพ', 'Image')}</span>
                   </label>
-                  <button className="ico-btn" disabled={aiBusy} onClick={addText}>
+                  <button className="ico-btn" disabled={aiBusy} onClick={() => addText()}>
                     <IconText /> {t('ข้อความ', 'Text')}
                   </button>
                 </div>
@@ -9212,7 +9221,7 @@ export default function App({
                       return ds.map((d) => {
                         if (d.id !== id || d.type !== 'text') return d
                         // พิมพ์แก้แล้วความกว้างเปลี่ยน: จัดกลาง = คงกึ่งกลาง, ชิดขวา = คงขอบขวา (ช่องตารางไม่เลื่อนหลุดกลาง)
-                        return reflowText(null, d, withTextW({ ...d, text }))
+                        return reflowText(d.id === freshText.current ? dieline : null, d, withTextW({ ...d, text }))
                       })
                     }),
                   onUndo: undo,

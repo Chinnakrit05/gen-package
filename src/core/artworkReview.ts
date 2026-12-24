@@ -43,7 +43,8 @@ function solidCover({ deco: d, box: b }: Layer, target: Box): string | null {
     b.x + b.w - pad >= target.x + target.w && b.y + b.h - pad >= target.y + target.h ? d.fill : null
 }
 
-function luminance(hex: string): number {
+/** ความสว่างสัมพัทธ์ตาม WCAG ของ #rrggbb */
+export function luminance(hex: string): number {
   const channel = (start: number) => {
     const s = parseInt(hex.slice(start, start + 2), 16) / 255
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4

@@ -8,6 +8,7 @@ import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, 
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import type { SheetRect } from '../core/placeInView'
+import { luminance } from '../core/artworkReview'
 import { dimTextSize } from '../core/templates/shared'
 import { WATERMARK_ALPHA, watermarkTiles } from '../core/watermark'
 import { useT } from '../i18n'
@@ -543,7 +544,8 @@ const ROTATE_SNAP = 45
 /** แปลงจุดบนจอ (clientX/Y) → พิกัดแผ่นคลี่ มม. (ถอดซูม/เลื่อน/หมุนมุมมองแล้ว) */
 export type SheetPointFn = (clientX: number, clientY: number) => { x: number; y: number } | null
 /** มุมมองของ blueprint ที่ App ใช้วางชิ้นใหม่ — `visible` = ส่วนของแผ่นที่เห็นบนจอ ไม่รวมช่องใต้แถบเครื่องมือ (null = ยังไม่ได้วัดจอ) */
-export type SheetView = { toSheet: SheetPointFn; visible: () => SheetRect | null }
+/** `editText` = เปิดช่องพิมพ์ของข้อความชิ้นนั้นทันที (ข้อความที่เพิ่งเพิ่ม) */
+export type SheetView = { toSheet: SheetPointFn; visible: () => SheetRect | null; editText: (id: string) => void }
 
 export const DielineSVG = memo(function DielineSVG({
   dieline,
@@ -862,7 +864,7 @@ export const DielineSVG = memo(function DielineSVG({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [silhouetteKey])
 
-  useImperativeHandle(sheetViewRef, () => ({ toSheet, visible: () => (svgPx.w > 0 && svgPx.h > 0 ? visRect : null) }))
+  useImperativeHandle(sheetViewRef, () => ({ toSheet, visible: () => (svgPx.w > 0 && svgPx.h > 0 ? visRect : null), editText: setEditing }))
 
   const capture = (e: React.PointerEvent) => {
     try {
@@ -3127,6 +3129,8 @@ export const DielineSVG = memo(function DielineSVG({
           lineHeight: String(editText.lh ?? 1.25),
           letterSpacing: editText.ls ? `${(editText.ls / 100) * editBox.fontSize}px` : undefined,
           color: editText.color,
+          // ตัวอักษรสีอ่อน = ช่องพิมพ์พื้นเข้ม ไม่งั้นมองไม่เห็นระหว่างพิมพ์
+          ...(/^#[0-9a-f]{6}$/i.test(editText.color) && luminance(editText.color) > 0.4 ? { background: 'rgba(21, 64, 73, 0.94)' } : {}),
           textAlign: editText.align ?? 'left',
           fontWeight: editText.weight ?? 400,
           fontStyle: editText.italic ? 'italic' : undefined,
