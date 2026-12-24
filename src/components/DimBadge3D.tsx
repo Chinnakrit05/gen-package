@@ -145,7 +145,7 @@ function buildVessel(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang:
     out.push({
       p0: [cx - mouth / 2, max.y, max.z],
       p1: [cx + mouth / 2, max.y, max.z],
-      off: [0, off, 0],
+      off: [0, off * 0.5, 0], // ชิดยอด ไม่ชนแถบปุ่มบนจอ (T10 รายงานขวด)
       label: `${dims[1].label} ${fmtDim(dims[1].mm, lengthUnit, lang)}`,
     })
   }
@@ -165,7 +165,7 @@ function buildTube(b: THREE.Box3, dims: Dim3D[], lengthUnit: LengthUnit, lang: '
   out.push({
     p0: [min.x, max.y, max.z],
     p1: [max.x, max.y, max.z],
-    off: [0, off, 0],
+    off: [0, off * 0.5, 0],
     label: `${dims[0].label} ${fmtDim(dims[0].mm, lengthUnit, lang)}`,
   })
   // สูง — ขอบซ้ายด้านหน้า เต็มความสูง ยื่นซ้าย

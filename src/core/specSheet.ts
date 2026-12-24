@@ -16,6 +16,7 @@ export interface SpecSheetInput {
   projectName: string
   templateNameTh: string
   materialNameTh: string
+  materialLabel?: string // ชื่อแถว — ไม่ใส่ = "วัสดุ"; ขวด = "วัสดุขวด" (ไม่ใช่วัสดุฉลาก)
   materialThickness: number
   W: number
   D: number
@@ -187,7 +188,7 @@ function renderCanvas(input: SpecSheetInput, imgs: Map<string, HTMLImageElement>
   // --- ตารางสเปก ---
   const rows: [string, string][] = [
     [L('รูปแบบกล่อง', 'Style'), input.templateNameTh],
-    [L('วัสดุ', 'Material'), L(`${input.materialNameTh} (หนา ${fmt(input.materialThickness)} มม.)`, `${input.materialNameTh} (${fmt(input.materialThickness)} mm thick)`)],
+    [input.materialLabel ?? L('วัสดุ', 'Material'), L(`${input.materialNameTh} (หนา ${fmt(input.materialThickness)} มม.)`, `${input.materialNameTh} (${fmt(input.materialThickness)} mm thick)`)],
     [L('ขนาดภายใน (ก×ล×ส)', 'Inside size (W×D×H)'), `${fmt(input.W)} × ${fmt(input.D)} × ${fmt(input.H)} ${mm}`],
     [L('ขนาดแผ่นคลี่', 'Flat sheet size'), `${Math.ceil(input.dieline.width)} × ${Math.ceil(input.dieline.height)} ${mm}`],
     [L('รูหิ้ว', 'Handle hole'), input.handle ? L('มี', 'Yes') : L('ไม่มี', 'No')],

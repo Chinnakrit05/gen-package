@@ -500,7 +500,7 @@ export function VesselViewer3D({
       <SceneLighting mode={lightMode ?? 'soft'} />
       <VesselModel vessel={vessel} mat={mat} decos={decos} fillColor={fillColor} fillImage={fillImage} fillGrad={fillGrad} dims={dims} lengthUnit={lengthUnit} watermark={watermark} capStyle={capStyle} capColor={capColor} />
       <OrbitControls makeDefault enableDamping />
-      <FitViewerCamera fit={fit} />
+      <FitViewerCamera fit={fit} topDims={!!dims?.length} />
       {extra}
     </Canvas>
   )

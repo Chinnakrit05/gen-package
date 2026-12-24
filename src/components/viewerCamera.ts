@@ -23,6 +23,15 @@ export function pouchCameraFit(p: { H: number; W: number }, style: string): View
 // ตำแหน่งกล้องตามทิศเดิมของ viewer (ไม่ normalize ทิศ เพื่อให้ตรงกับตำแหน่งที่ Canvas ตั้งตอนสร้างทุกประการ)
 export const cameraPosition = (f: ViewerCameraFit): [number, number, number] => [f.dir[0] * f.dist, f.dir[1] * f.dist, f.dir[2] * f.dist]
 
+// เปิดเส้นบอกขนาด: ป้ายเหนือยอดภาชนะต้องพ้นแถบปุ่มบนจอ (สูงคงที่เป็นพิกเซล จอเตี้ยจึงชนก่อน) → ย่อด้วย camera.zoom
+// ไม่ขยับตำแหน่งกล้อง มุมที่ผู้ใช้หมุน/ซูมไว้จึงคงอยู่ และปิดเส้นแล้วกลับเท่าเดิม
+export const DIM_TOP_RESERVE_PX = 116
+export const DIM_LABEL_REACH = 0.8 // ขอบบนป้าย ÷ ครึ่งความสูงจอ ที่ระยะกล้องเริ่มต้น
+export function dimsZoom(heightPx: number, drift = 1): number {
+  const half = heightPx / 2
+  return Math.max(0.5, Math.min(1, (half - DIM_TOP_RESERVE_PX) / (half * DIM_LABEL_REACH * drift)))
+}
+
 export function needsRefit(prev: ViewerCameraFit | null, next: ViewerCameraFit): boolean {
   if (!prev) return false // ครั้งแรก Canvas ตั้งตำแหน่งให้แล้ว
   if (prev.shape !== next.shape) return true

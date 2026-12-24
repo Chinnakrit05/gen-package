@@ -47,6 +47,7 @@ export function ExportModal({
     onCustom(s: { w: number; h: number }): void
     customRange?: [number, number] // ไม่ใส่ = 50–2000
     material: string
+    materialLabel?: string // ไม่ใส่ = "วัสดุ"
     diagram: ReactNode
     perSheet: number
     sheetsNeeded: number
@@ -188,7 +189,7 @@ export function ExportModal({
                   {num(toUnit(production.custom.h), (v) => production.onCustom({ ...production.custom, h: Math.round(v * UNIT_MM[unit]) }), t('ความสูงแผ่น', 'Sheet height'), '', { min: toUnit(production.customRange?.[0] ?? 50), max: toUnit(production.customRange?.[1] ?? 2000), step: unit === 'mm' ? 1 : 0.1 })}
                 </div>
               </div>}
-              <div className="v2x-row v2x-mat"><span>{t('วัสดุ', 'Material')}</span><span>{production.material}</span></div>
+              <div className="v2x-row v2x-mat"><span>{production.materialLabel ?? t('วัสดุ', 'Material')}</span><span>{production.material}</span></div>
               <section className="v2x-sim">
                 <h3>{t('แบบจำลองการพิมพ์', 'Print layout preview')}</h3>
                 <div className="v2x-diagram">{production.diagram}</div>

@@ -184,7 +184,7 @@ import { isLetterKey } from './core/hotkey'
 import { placeInView } from './core/placeInView'
 import { DROP_MAX_FILES, isSvgFile, pickImageFiles, placeDropped } from './core/fileDrop'
 import { LegacyArtworkMatchDialog } from './components/LegacyArtworkMatchDialog'
-import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, neckDiameter, neckMaxD, TUBE_CAP_COLOR, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type Vessel, type VesselShape } from './core/vessel'
+import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, keepLabelBox, neckDiameter, neckMaxD, TUBE_CAP_COLOR, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type Vessel, type VesselShape } from './core/vessel'
 import {
   generatePouch,
   POUCH_STYLES,
@@ -3801,8 +3801,14 @@ export default function App({
     const m = getMaterial(id)
     if (kind === 'box' && id !== materialId && packKind(m) === 'box') resizeArtworkForBox({ W, D, H, handle }, m)
     else if (kind === 'vessel' && id !== materialId && !isTube && packKind(m) === 'vessel' && m.form !== 'tube') {
-      const box = canRectBottle(id)
-      resizeArtworkForVessel({ W, D, H, handle }, box ? {} : { rectDepth: undefined, polygon: false }, labelStyle, m)
+      const body = canRectBottle(id) ? {} : { rectDepth: undefined, polygon: false }
+      const label = vessel && !isFreshWork(decos, fillImage)
+        ? keepLabelBox(vessel, labelBox, generateVessel({ W, D, H, handle }, m, labelStyle, {
+          neckH, shoulderH, shoulderStyle, capStyle, rectDepth, polygon: vesselPolygon, ...body, label: { w: labelBox?.w },
+        }))
+        : labelBox
+      resizeArtworkForVessel({ W, D, H, handle }, { ...body, label: label?.rot === undefined ? label : { ...label, rot: undefined } }, labelStyle, m)
+      setLabelBox(label)
     }
     if (id !== materialId && kind === 'vessel' && !isTube && packKind(m) === 'vessel' && m.form !== 'tube') {
       applyStdSize(standardSizeFor(id, pouchStyle, 'vessel'))
@@ -4054,6 +4060,7 @@ export default function App({
               })()
             : t(`ภาชนะ ${t(mat.nameTh, mat.nameEn)} + ฉลากพันรอบ`, `${mat.nameEn} container + wrap label`),
       materialNameTh: t(mat.nameTh, mat.nameEn),
+      materialLabel: showNeck ? t('วัสดุขวด', 'Bottle material') : undefined,
       materialThickness: mat.thickness,
       W,
       D: neckD,
@@ -9341,6 +9348,7 @@ export default function App({
               qty, onQty: setQty, gutter, onGutter: setGutter,
               sheets: SHEET_PRESETS.filter((s) => s.id !== '24x35in').map((s, i) => ({ id: s.id, label: t(s.nameTh.replace(/ \(.*\)$/, '').replace('×', ' x '), s.nameEn.replace(/ \(.*\)$/, '').replace('×', ' x ')), recommended: i === 0 })),
               sheetId, onSheet: setSheetId,
+              materialLabel: showNeck ? t('วัสดุขวด', 'Bottle material') : undefined, // แผ่นนี้คือฉลาก — ยังเลือกวัสดุฉลากไม่ได้ (T8 รายงานขวด)
               custom: customSheet, onCustom: (c) => setCustomSheet({ w: clamp(c.w, 50, 2000), h: clamp(c.h, 50, 2000) }),
               material: t(mat.nameTh, mat.nameEn),
               diagram: imposition && imposition.count > 0

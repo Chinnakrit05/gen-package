@@ -340,9 +340,9 @@ export const SHOULDER_STYLES: { id: ShoulderStyle; nameTh: string; nameEn: strin
   { id: 'flat', nameTh: 'ไหล่ตั้ง', nameEn: 'Square' },
 ]
 export const defaultShoulderH = (matId: string, Hb: number) => Math.round((SHAPES[matId]?.shoulder ?? 0.268) * Hb * 2) / 2
-// ไหล่สูงได้ถึงเหนือขอบก้นมน 2 มม. (ตัวตรงเหลือ ≥ 0)
+// ไหล่สูงได้ถึงเหนือขอบก้นมน 2 มม. (ตัวตรงเหลือ ≥ 0) ปัดลงเป็นครึ่งมม. ให้ตรงกับขั้นของช่องขนาด
 export const shoulderMax = (matId: string, Hb: number) =>
-  Math.max(SHOULDER_MIN, Hb - (SHAPES[matId]?.base ?? 0.061) * Hb - 2)
+  Math.max(SHOULDER_MIN, Math.floor((Hb - (SHAPES[matId]?.base ?? 0.061) * Hb - 2) * 2) / 2)
 export const resolveShoulderH = (matId: string, Hb: number, shoulderH?: number) =>
   Math.min(shoulderMax(matId, Hb), Math.max(SHOULDER_MIN, shoulderH ?? defaultShoulderH(matId, Hb)))
 
@@ -465,6 +465,17 @@ export interface CapPart {
   h: number
   d: number
   rotY?: number
+}
+
+// เปลี่ยนวัสดุขวดตอนมีลายแล้ว: คงความสูง/ตำแหน่งฉลากเดิม (สัดส่วนฉลากมาตรฐานต่างกันต่อวัสดุ — แก้ว 86 → อะลูมิเนียม 97.5 มม.; T9 รายงานขวด)
+// `natural` = ขวดวัสดุใหม่ที่ฉลากเป็นไปตามรูปแบบ: ตรงกันอยู่แล้ว (เช่นสลับกลับวัสดุเดิม) = ไม่ต้องล็อกเป็นค่ากำหนดเอง
+export function keepLabelBox(current: Pick<Vessel, 'labelY0' | 'labelY1'>, label: LabelBox | undefined, natural: Pick<Vessel, 'labelY0' | 'labelY1'>): LabelBox | undefined {
+  const half = (v: number) => Math.round(v * 2) / 2
+  const y = label?.y ?? half(current.labelY0)
+  const h = label?.h ?? half(current.labelY1 - current.labelY0)
+  const { y: _y, h: _h, ...rest } = label ?? {}
+  if (y === half(natural.labelY0) && h === half(natural.labelY1 - natural.labelY0)) return Object.keys(rest).length ? rest : undefined
+  return { ...rest, y, h }
 }
 
 // ความสูงจากก้นถึงยอดที่เห็นจริงใน 3D รวมฝา — กล้อง/จัดกึ่งกลางใช้ค่านี้ ไม่งั้นหัวปั๊มไปอยู่หลังแถบปุ่มบนจอ (T6 รายงานขวด)

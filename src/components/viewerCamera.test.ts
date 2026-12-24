@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cameraPosition, needsRefit, pouchCameraFit, REFIT_RATIO, vesselCameraFit } from './viewerCamera'
+import { cameraPosition, DIM_LABEL_REACH, DIM_TOP_RESERVE_PX, dimsZoom, needsRefit, pouchCameraFit, REFIT_RATIO, vesselCameraFit } from './viewerCamera'
 
 // กล้องของภาชนะ/ถุงต้องจัดใหม่เมื่อสลับรูปทรงหรือขนาดต่างมาก ทั้งที่หน้า 3D ไม่ถูกถอด (เดิมค้างระยะของชิ้นก่อน)
 describe('viewer camera refit (ภาชนะ/ถุง)', () => {
@@ -28,5 +28,18 @@ describe('viewer camera refit (ภาชนะ/ถุง)', () => {
     expect(needsRefit(a, small)).toBe(false)
     expect(needsRefit(a, big)).toBe(true)
     expect(needsRefit(null, a)).toBe(false)
+  })
+})
+
+describe('ซูมออกเมื่อเปิดเส้นบอกขนาด (T10 รายงานขวด)', () => {
+  it('ป้ายบนสุดพ้นแถบปุ่มทุกความสูงจอ และไม่ขยายเกินเดิม', () => {
+    for (const h of [500, 560, 700, 888, 1300]) {
+      const z = dimsZoom(h)
+      expect(z).toBeLessThanOrEqual(1)
+      expect(h / 2 - (h / 2) * DIM_LABEL_REACH * z).toBeGreaterThanOrEqual(DIM_TOP_RESERVE_PX - 1e-6)
+    }
+    expect(dimsZoom(1300)).toBe(1)
+    expect(dimsZoom(100)).toBe(0.5)
+    expect(dimsZoom(700, 1.15)).toBeLessThan(dimsZoom(700))
   })
 })
