@@ -181,7 +181,7 @@ import { SwitchGuardModal } from './components/SwitchGuardModal'
 import { BgRemoveModal } from './components/BgRemoveModal'
 import { FileDropZone } from './components/FileDropZone'
 import { isLetterKey } from './core/hotkey'
-import { placeInView } from './core/placeInView'
+import { avoidHoles, placeInView } from './core/placeInView'
 import { DROP_MAX_FILES, isSvgFile, pickImageFiles, placeDropped } from './core/fileDrop'
 import { LegacyArtworkMatchDialog } from './components/LegacyArtworkMatchDialog'
 import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, keepLabelBox, neckDiameter, neckMaxD, TUBE_CAP_COLOR, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type Vessel, type VesselShape } from './core/vessel'
@@ -4137,7 +4137,7 @@ export default function App({
 
   // ชิ้นที่กดเพิ่ม → กึ่งกลางส่วนของแบบที่เห็นบนจอ (ผู้ใช้ขอ 23 ธ.ค. 2026; เห็นทั้งแผ่นอยู่ = กลางหน้าโชว์ตามเดิม)
   const sheetViewRef = useRef<SheetView | null>(null)
-  const inView = <T extends Deco>(els: T[]): T[] => (dieline ? placeInView(dieline, els, sheetViewRef.current?.visible() ?? null) : els)
+  const inView = <T extends Deco>(els: T[]): T[] => (dieline ? avoidHoles(dieline, placeInView(dieline, els, sheetViewRef.current?.visible() ?? null)) : els)
   const addImage = async (file: File | undefined) => {
     if (!file || !dieline) return
     if (cloud && !cloud.online) {
@@ -4358,9 +4358,12 @@ export default function App({
 
   // แก้เฉพาะชิ้นที่เลือก (ชิ้นเดียว) ผ่านฟังก์ชันแปลง (คงชนิด image/text ไว้)
   const patchSelected = (fn: (d: Deco) => Deco) => {
-    if (!selectedId) return
+    if (selectedId) patchItems([selectedId], fn)
+  }
+  // แก้หลายชิ้นก้าวเดียว (สี/ฟอนต์ทั้งชุด — U1 รายงาน ai-pilot รอบ 3)
+  const patchItems = (ids: readonly string[], fn: (d: Deco) => Deco) => {
     editDecos((ds) => ds.map((d) => {
-      if (d.id !== selectedId) return d
+      if (!ids.includes(d.id)) return d
       const next = fn(d)
       // ข้อความกว้าง/สูงเปลี่ยน → คงจุดยึด (จัดกลาง = กึ่งกลางเดิม) ทุกช่องปรับผ่านที่นี่
       return d.type === 'text' && next.type === 'text' ? reflowText(next.text === d.text ? dieline : null, d, next) : next
@@ -5767,19 +5770,32 @@ export default function App({
     </div>
   )
 
-  const selectedPaint = selected?.type === 'text' || selected?.type === 'shape' || selected?.type === 'path' ? selected : undefined
+  // แผงสี V2 แก้ทั้งชุดที่เลือก (U1): ข้อความ/รูปทรง/เส้นวาดที่ไม่ล็อก — ตารางทั้งกลุ่ม = เฉพาะตัวอักษร (ช่องกับข้อความเป็นสีเดียวกันแล้วอ่านไม่ออก)
+  // ค่าที่แสดงในแผง = ชิ้นแรกของชุด; ในชุดผสม "เส้น" ใช้สีเส้นแทนสีพื้นเสมอ และไม่ถูกล้างสีจนหาย
+  type PaintDeco = Extract<Deco, { type: 'text' | 'shape' | 'path' }>
+  const isLine = (d: Deco) => d.type === 'shape' && d.shape === 'line'
+  const paintItems = (multi ? decos.filter((d) => selectedIds.includes(d.id) && !d.locked && (!tableSel || d.type === 'text')) : selected ? [selected] : [])
+    .filter((d): d is PaintDeco => d.type === 'text' || d.type === 'shape' || d.type === 'path')
+  const selectedPaint: PaintDeco | undefined = paintItems[0]
   const paintBlocked = aiBusy || projectBusy || !selectedPaint || !!selectedPaint.locked
-  const paintIsStroke = v2ColorTarget === 'stroke' || selectedPaint?.type === 'shape' && selectedPaint.shape === 'line'
+  const paintIsStroke = v2ColorTarget === 'stroke' || paintItems.length > 0 && paintItems.every(isLine)
+  const patchPaint = (fn: (d: Deco) => Deco) => patchItems(paintItems.map((d) => d.id), fn)
+  const paintAllText = paintItems.length > 0 && paintItems.every((d) => d.type === 'text')
+  const changeFont = (font: string) => {
+    const ids = decos.filter((d) => selectedIds.includes(d.id) && d.type === 'text' && !d.locked).map((d) => d.id)
+    patchItems(ids, (d) => (d.type === 'text' ? withTextW({ ...d, font }) : d))
+    if (tableSel) editDecos((ds) => refitTable(ds, tableSel.groupId))
+  }
   const paintValue = selectedPaint?.type === 'text'
     ? paintIsStroke ? selectedPaint.strokeColor ?? null : selectedPaint.color
     : selectedPaint ? paintIsStroke ? selectedPaint.stroke : selectedPaint.fill : null
   const changePaint = (hex: string) => {
     if (paintBlocked) return
-    patchSelected((deco) => {
+    patchPaint((deco) => {
       if (deco.type === 'text') return paintIsStroke
         ? { ...deco, strokeColor: hex, strokeW: deco.strokeW || .25 }
         : { ...deco, color: hex, grad: undefined }
-      if (deco.type === 'shape' || deco.type === 'path') return paintIsStroke
+      if (deco.type === 'shape' || deco.type === 'path') return paintIsStroke || isLine(deco)
         ? { ...deco, stroke: hex, strokeW: Math.max(SHAPE_STROKE_MIN, deco.strokeW || 0), ...(deco.type === 'shape' && deco.shape === 'line' ? { h: Math.max(SHAPE_STROKE_MIN, deco.strokeW || 0) } : {}) }
         : { ...deco, fill: hex, grad: undefined }
       return deco
@@ -5787,7 +5803,8 @@ export default function App({
   }
   const clearPaint = () => {
     if (paintBlocked) return
-    patchSelected((deco) => {
+    patchPaint((deco) => {
+      if (multi && isLine(deco)) return deco
       if (deco.type === 'text') return paintIsStroke ? { ...deco, strokeColor: undefined, strokeW: undefined } : deco
       if (deco.type === 'shape' || deco.type === 'path') return paintIsStroke
         ? { ...deco, stroke: 'none', strokeW: 0 }
@@ -5804,7 +5821,7 @@ export default function App({
   const changeStrokeStyle = (style: StrokeStyleId) => {
     if (paintBlocked) return
     if (style === 'none') { clearPaint(); return }
-    patchSelected((deco) => {
+    patchPaint((deco) => {
       if (deco.type !== 'shape' && deco.type !== 'path') return deco
       const strokeW = Math.max(SHAPE_STROKE_MIN, deco.strokeW || 0)
       const next = { ...deco, stroke: deco.stroke !== 'none' ? deco.stroke : '#000000', strokeW,
@@ -6149,8 +6166,8 @@ export default function App({
               {fillImage && <div ref={setBgFloatEl} />}
             </div>}
             {/* สีรูปร่าง / สีเส้นขอบ ตามดีไซน์ผู้ใช้ 3 ธ.ค. 2026: หัว + ✕ กลับแถบตกแต่ง → ความทึบแสง (→ ความหนา) → สีพื้น → สีแนะนำ */}
-            {v2Tool === 'color' && <EditorColorPanel key={`${selectedPaint?.id ?? 'none'}-${paintIsStroke}`}
-              title={paintIsStroke ? t('สีเส้นขอบ', 'Stroke color') : selectedPaint?.type === 'text' ? t('สีตัวอักษร', 'Text color') : t('สีรูปร่าง', 'Shape color')}
+            {v2Tool === 'color' && <EditorColorPanel key={`${paintItems.map((d) => d.id).join() || 'none'}-${paintIsStroke}`}
+              title={`${paintIsStroke ? t('สีเส้นขอบ', 'Stroke color') : paintAllText ? t('สีตัวอักษร', 'Text color') : paintItems.some((d) => d.type === 'text') ? t('สีองค์ประกอบ', 'Element color') : t('สีรูปร่าง', 'Shape color')}${paintItems.length > 1 ? ` · ${t(`${paintItems.length} ชิ้น`, `${paintItems.length} items`)}` : ''}`}
               onClose={() => chooseV2Tool('elements')} suggested={BG_SUGGESTED_COLORS} colors={usedColors}
               swatchTitle={paintIsStroke ? t('สีเส้น', 'Line color') : t('สีพื้น', 'Fill color')}
               topControls={paintIsStroke && selectedPaint && selectedPaint.type !== 'text' ? <StrokeStyleRow value={strokeStyle} disabled={paintBlocked}
@@ -6160,17 +6177,17 @@ export default function App({
                   onChange={(event) => {
                     if (paintBlocked) return
                     const strokeW = Number(event.target.value)
-                    patchSelected((deco) => deco.type === 'text' ? { ...deco, strokeW }
+                    patchPaint((deco) => deco.type === 'text' ? { ...deco, strokeW }
                       : deco.type === 'shape' ? { ...deco, strokeW, ...(deco.shape === 'line' ? { h: strokeW } : {}) }
                       : deco.type === 'path' ? { ...deco, strokeW } : deco)
                   }} /></div> : undefined}
               value={paintValue === 'none' ? null : paintValue} onChange={changePaint} palette={palette} onSave={saveSwatch}
               disabled={paintBlocked} opacity={selectedPaint?.opacity ?? 1}
-              onOpacityChange={(opacity) => { if (!paintBlocked) patchSelected((deco) => ({ ...deco, opacity })) }}
-              onClear={paintIsStroke || selectedPaint?.type !== 'text' ? clearPaint : undefined}
+              onOpacityChange={(opacity) => { if (!paintBlocked) patchPaint((deco) => ({ ...deco, opacity })) }}
+              onClear={paintIsStroke || !paintAllText ? clearPaint : undefined}
               gradient={!paintIsStroke ? selectedPaint?.grad : undefined}
               onGradientChange={!paintIsStroke && selectedPaint ? (gradient) => {
-                if (!paintBlocked) patchSelected((deco) => deco.type === 'text' || deco.type === 'shape' || deco.type === 'path'
+                if (!paintBlocked) patchPaint((deco) => !isLine(deco) && (deco.type === 'text' || deco.type === 'shape' || deco.type === 'path')
                   ? { ...deco, grad: gradient } : deco)
               } : undefined}>
               {!selectedPaint && <p className="hint">{t('เลือกข้อความหรือรูปทรงบนแบบเพื่อปรับสี', 'Select text or a shape to edit its color')}</p>}
@@ -9147,7 +9164,7 @@ export default function App({
             <>
             {/* host แถบเครื่องมือ (Canva) — ลอยทับบน dieline (portal มาลงที่นี่เมื่อเลือกชิ้น) */}
             {!readOnly && isV2 && sideTab === 'artwork' && <EditorToolbar selection={decos.filter((d) => selectedIds.includes(d.id))} backgroundColor={fillColor} backgroundGrad={fillGrad} onColor={openV2Color} selected={selected ?? undefined} count={selectedIds.length} disabled={aiBusy || projectBusy} advanced={v2Advanced} onAdvanced={() => { setV2Advanced(v => !v); if (!selectedIds.length) chooseV2Tool('layers') }}
-              onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' || (selectedIds.length > 0 && decos.every((d) => !selectedIds.includes(d.id) || d.type === 'shape' || d.type === 'path' || d.type === 'image')) ? 'style' : 'print'); chooseV2Tool('style') }} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode('pick')} onMultiConfirm={confirmMultiMode} onMultiDone={finishMultiMode} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
+              onStyle={() => { setV2Advanced(false); setV2StyleTab(selected?.type === 'text' || (selectedIds.length > 0 && decos.every((d) => !selectedIds.includes(d.id) || d.type === 'shape' || d.type === 'path' || d.type === 'image')) ? 'style' : 'print'); chooseV2Tool('style') }} onFont={changeFont} onPatch={patchSelected} onDuplicate={duplicateSelected} onLock={toggleLockedSelected} onDelete={removeSelected} onLayers={() => chooseV2Tool('layers')} multiMode={multiMode} onMultiMode={() => setMultiMode('pick')} onMultiConfirm={confirmMultiMode} onMultiDone={finishMultiMode} onAlign={alignSelected} grouped={isWholeGroup(decos, selectedIds)} onGroup={groupSelected} onUngroup={ungroupSelected} />}
             {isV2 && sideTab === 'artwork' && softProof && <span className="v2-print-mode" role="status">{/* ป้ายเดียวกันทั้งสองภาษา (ผู้ใช้เลือก 9 ธ.ค. 2026) */}Print Mode · CMYK</span>}
             <div className="deco-topbar-host" ref={setDecoBar} />
             <div className="blueprint card">

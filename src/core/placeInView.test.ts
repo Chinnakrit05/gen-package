@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { ShapeEl } from './artwork'
-import { placeInView } from './placeInView'
+import { elH, elW, makeImageEl, makeNutritionEl, makeShapeEl, makeTextEl, type Deco, type ShapeEl } from './artwork'
+import { makeTableGroup } from './editorElements'
+import { getMaterial } from './materials'
+import { avoidHoles, placeInView } from './placeInView'
+import { generatePouch } from './pouch'
+import { TEMPLATES } from './templates'
+import type { Dieline } from './types'
+import { generateVessel } from './vessel'
 
 const sheet = { width: 300, height: 200 }
 const box = (x: number, y: number, w = 20, h = 10): ShapeEl =>
@@ -24,5 +30,66 @@ describe('placeInView', () => {
   it('เลื่อนจอเลยขอบแผ่น: ชิ้นยังอยู่ในแผ่น; สูงกว่าแผ่น = ชิดบน', () => {
     expect(placeInView(sheet, [box(0, 0)], { x0: 290, y0: -100, x1: 390, y1: -20 })[0]).toMatchObject({ x: 280, y: 0 })
     expect(placeInView(sheet, [box(0, 0, 20, 260)], { x0: 40, y0: 40, x1: 80, y1: 80 })[0]).toMatchObject({ x: 50, y: 0 })
+  })
+})
+
+describe('ชิ้นใหม่เลี่ยงช่องเจาะ (U3 รายงาน ai-pilot รอบ 3)', () => {
+  const mat = getMaterial('carton-300')
+  const box = (ds: readonly Deco[]) => ({
+    x0: Math.min(...ds.map((e) => e.x)), y0: Math.min(...ds.map((e) => e.y)),
+    x1: Math.max(...ds.map((e) => e.x + elW(e))), y1: Math.max(...ds.map((e) => e.y + elH(e))),
+  })
+  const ring = (r: { x: number; y: number }[]) => ({ x0: Math.min(...r.map((p) => p.x)), y0: Math.min(...r.map((p) => p.y)), x1: Math.max(...r.map((p) => p.x)), y1: Math.max(...r.map((p) => p.y)) })
+  const onHole = (d: Dieline, ds: readonly Deco[]) => {
+    const b = box(ds)
+    return d.panels.some((p) => p.holes?.some((o) => { const h = ring(o); return b.x0 < h.x1 && b.x1 > h.x0 && b.y0 < h.y1 && b.y1 > h.y0 }))
+  }
+  const labels = { head: (i: number) => `หัว ${i}`, cell: 'ข้อความ' }
+  const makers: [string, (d: Dieline) => Deco[]][] = [
+    ['วงกลม', (d) => [makeShapeEl(d, 'ellipse')]], ['เส้น', (d) => [makeShapeEl(d, 'line')]], ['ข้อความ', (d) => [makeTextEl(d, 'ข้อความ')]],
+    ['รูปแนวนอน', (d) => [makeImageEl(d, 'data:,', 1.6)]], ['โภชนาการ', (d) => [makeNutritionEl(d)]], ['ตาราง', (d) => makeTableGroup(d, 3, 4, labels)],
+  ]
+  it.each(TEMPLATES.map((t) => [t.id, t] as const))('%s: ทุกชนิดชิ้นไม่ทับช่องเจาะ อยู่ในแผ่น และไม่ขยับเมื่อไม่ชน', (_, t) => {
+    for (const handle of t.supportsHandle ? [false, true] : [false]) {
+      const d = t.generate({ ...t.defaults, handle }, mat)
+      for (const [name, make] of makers) {
+        const from = make(d)
+        const to = avoidHoles(d, from)
+        expect(onHole(d, to), `${name} ทับช่องเจาะ`).toBe(false)
+        if (!onHole(d, from)) { expect(to, name).toEqual(from); continue }
+        const b = box(to)
+        const c = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }
+        const p = d.panels.map((q) => ring(q.outline)).find((r) => c.x > r.x0 && c.x < r.x1 && c.y > r.y0 && c.y < r.y1)!
+        expect(b.x0 >= p.x0 && b.x1 <= p.x1 && b.y0 >= p.y0 && b.y1 <= p.y1, `${name} ล้นแผง`).toBe(true)
+        expect(b.x1 - b.x0, name).toBeGreaterThan(8)
+      }
+    }
+  })
+  it('กล่องหน้าต่าง: วงกลมยังอยู่แผงหน้าและกลมเท่าเดิม ตารางย้ายไปแผงที่วางได้เต็มขนาด', () => {
+    const t = TEMPLATES.find((q) => q.id === 'display-box')!
+    const d = t.generate(t.defaults, mat)
+    const [e] = avoidHoles(d, [makeShapeEl(d, 'ellipse')]) as ShapeEl[]
+    const front = ring(d.panels.find((p) => p.id === 'front')!.outline)
+    expect(e.x).toBeGreaterThan(front.x0)
+    expect(e.x + e.w).toBeLessThan(front.x1)
+    expect(e.w).toBeCloseTo(e.h, 6)
+    const table = makeTableGroup(d, 3, 4, labels)
+    const moved = avoidHoles(d, table)
+    expect(box(moved).x1 - box(moved).x0).toBeCloseTo(box(table).x1 - box(table).x0, 6)
+  })
+})
+
+describe('ขนาดชิ้นใหม่คิดจากด้านหน้าที่มองเห็น (U2 รายงาน ai-pilot รอบ 3)', () => {
+  it('ขวดทุกวัสดุ/ทรง: วงกลมใหม่แคบกว่าครึ่งขวด และอยู่กลางด้านหน้า', () => {
+    for (const id of ['glass', 'pet-bottle', 'aluminum']) for (const W of [40, 76, 110]) {
+      const v = generateVessel({ W, D: 28, H: 200 }, getMaterial(id))
+      const e = makeShapeEl(v.label, 'ellipse')
+      expect(e.w, `${id} ${W}`).toBeLessThan(W / 2)
+      expect(e.x + e.w / 2).toBeCloseTo(v.circ / 2, 6)
+    }
+  })
+  it('ซองหลังกลาง: อิงด้านหน้า ไม่ใช่ทั้งแผ่นที่พันไปด้านหลัง', () => {
+    const d = generatePouch({ W: 110, D: 50, H: 180 }, getMaterial('pouch-foil'), { style: 'pillow' }).label
+    expect(makeShapeEl(d, 'ellipse').w).toBeCloseTo(44, 6)
   })
 })

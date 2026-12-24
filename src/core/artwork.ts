@@ -1742,12 +1742,15 @@ export function recenter(dieline: Dieline, e: Deco): Deco {
   return { ...e, x: e.x + p.x - f.x, y: e.y + p.y - f.y }
 }
 
-// กรอบอ้างอิงขนาดของชิ้นใหม่: กึ่งกลางหน้าโชว์ กว้างเท่าที่ขยายสองข้างได้ในแผงเดียวกัน — ชิ้นที่คิดขนาดจากกรอบนี้จึงไม่ล้นออกนอกแผ่น
+// ฉลากพันรอบขวด: ด้านหน้า = ครึ่งเส้นรอบวง แต่มองตรง ๆ อ่านได้แค่ ±60° (1/3 รอบ เท่ากับช่วงที่ AI ใช้ใน labelFrontZone)
+const WRAP_VISIBLE = 2 / 3
+// กรอบอ้างอิงขนาดของชิ้นใหม่ = ด้านหน้าที่มองเห็น ไม่ล้นแผง (U2 รายงาน ai-pilot รอบ 3 — เดิมคิดจากทั้งผืนที่พันรอบ วงกลมใหม่จึงกว้างกว่าขวด)
 export function faceBounds(dieline: Dieline): FaceRect {
   const r = showRegion(dieline)
   const b = bbox(showFace(dieline).outline)
   const cx = (r.x0 + r.x1) / 2
-  const half = Math.min(cx - b.x0, b.x1 - cx)
+  const wrap = dieline.panels.some((p) => p.id === 'label') && dieline.panels.some((p) => p.id === 'glue')
+  const half = Math.min(cx - b.x0, b.x1 - cx, ((r.x1 - r.x0) / 2) * (wrap ? WRAP_VISIBLE : 1))
   return half > 0 ? { x0: cx - half, x1: cx + half, y0: r.y0, y1: r.y1 } : r
 }
 

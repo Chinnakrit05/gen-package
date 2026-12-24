@@ -56,6 +56,8 @@ interface Props {
   onAdvanced: () => void
   /** ปุ่ม "สไตล์" → แผงสไตล์ตัวอักษร/การพิมพ์ในแถบซ้าย (ไม่ส่ง = เปิดแถบปรับแต่งเดิม) */
   onStyle?: () => void
+  /** เปลี่ยนฟอนต์ของข้อความทุกชิ้นในชุดที่เลือก */
+  onFont: (font: string) => void
   onPatch: (update: (deco: Deco) => Deco) => void
   onDuplicate: () => void
   onLock: () => void
@@ -73,7 +75,7 @@ interface Props {
   onUngroup: () => void
 }
 
-export function EditorToolbar({ selection, selected, backgroundColor, backgroundGrad, onColor, count, disabled, advanced, onAdvanced, onStyle, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiDone, onAlign, grouped, onGroup, onUngroup }: Props) {
+export function EditorToolbar({ selection, selected, backgroundColor, backgroundGrad, onColor, count, disabled, advanced, onAdvanced, onStyle, onFont, onPatch, onDuplicate, onLock, onDelete, onLayers, multiMode, onMultiMode, onMultiConfirm, onMultiDone, onAlign, grouped, onGroup, onUngroup }: Props) {
   const t = useT()
   const cornered = selected?.type === 'shape' && hasCorners(selected.shape)
   const [popover, setPopover] = useState<Pop | null>(null)
@@ -140,6 +142,11 @@ export function EditorToolbar({ selection, selected, backgroundColor, background
   const blocked = disabled || !selected || !!selected.locked
   const color = selected?.type === 'text' ? selected.color : selected?.type === 'shape' && selected.shape === 'line' ? selected.stroke : selected?.type === 'shape' || selected?.type === 'path' ? selected.fill : undefined
   const stroke = selected?.type === 'text' ? selected.strokeColor : selected?.type === 'shape' || selected?.type === 'path' ? selected.stroke : undefined
+  // เลือกหลายชิ้น: ปุ่มสีและฟอนต์ใช้ได้ทั้งชุด (ข้ามชิ้นที่ล็อก) — ปุ่มอื่นยังเป็นรายชิ้น (U1 รายงาน ai-pilot รอบ 3)
+  const open = selection.filter((d) => !d.locked)
+  const texts = count > 1 ? open.filter((d): d is TextEl => d.type === 'text') : []
+  const fonts = new Set(texts.map((d) => d.font ?? 'noto'))
+  const canPaint = count > 1 ? !disabled && open.some((d) => d.type === 'text' || d.type === 'shape' || d.type === 'path') : !blocked && color !== undefined
   const patchText = (patch: Partial<TextEl>) => !blocked && onPatch(d => d.type === 'text' ? withTextW({ ...d, ...patch }) : d)
   const changeSize = (size: number) => { if (Number.isFinite(size)) patchText({ size: Math.max(1, Math.min(400, size)) }) }
   return (
@@ -153,6 +160,12 @@ export function EditorToolbar({ selection, selected, backgroundColor, background
           <FontSizeInput key={selected?.id ?? 'none'} label={t('ขนาดตัวอักษร (มม.)', 'Font size (mm)')} disabled={blocked} value={text?.size ?? 6} onCommit={changeSize} />
           <button type="button" aria-label={t('เพิ่มขนาดตัวอักษร', 'Increase font size')} disabled={blocked} onClick={() => changeSize((text?.size ?? 6) + .5)}><img src={assets.imgSectionDefaultIconPlusStateNormal} alt="" /></button>
         </div><span className="v2-toolbar-divider" />
+      </>}
+      {texts.length > 0 && <>
+        <select aria-label={t('ฟอนต์', 'Font')} title={t(`ฟอนต์ของข้อความ ${texts.length} ชิ้น`, `Font for ${texts.length} text items`)} value={fonts.size === 1 ? [...fonts][0] : ''} disabled={disabled} onChange={e => onFont(e.target.value)}>
+          {fonts.size > 1 && <option value="" disabled>{t('หลายฟอนต์', 'Mixed fonts')}</option>}
+          {FONTS.map(f => <option key={f.id} value={f.id}>{f.nameTh}</option>)}
+        </select><span className="v2-toolbar-divider" />
       </>}
       {count > 1 && !multiMode && <span className="v2-selection-count">{t(`${count} ชิ้น`, `${count} items`)}</span>}
       {text && <>
@@ -169,7 +182,7 @@ export function EditorToolbar({ selection, selected, backgroundColor, background
       {/* เส้นกั้น: สีพื้นแพ็กเกจ | สีชิ้น/เส้นขอบ/ความทึบ/เลเยอร์/สไตล์ | ทำสำเนา/ล็อก/ลบ (ดีไซน์ผู้ใช้ 4 ธ.ค. 2026) */}
       <span className="v2-toolbar-divider" />
       <button type="button" className="v2-color" title={t('สีองค์ประกอบ', 'Element color')}
-        aria-label={t('สีองค์ประกอบ', 'Element color')} disabled={blocked || color === undefined}
+        aria-label={t('สีองค์ประกอบ', 'Element color')} disabled={!canPaint}
         style={{ background: swatchPaint(selection) }} onClick={() => onColor('fill')} /></>}
       {!text && (selected?.type === 'shape' || selected?.type === 'path') && (
         <button type="button" className="v2-color v2-stroke-color" title={t('สีเส้นขอบ', 'Stroke color')}
