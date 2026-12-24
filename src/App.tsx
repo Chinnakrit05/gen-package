@@ -6277,7 +6277,7 @@ export default function App({
                   <IconPouch size={20} />
                 </span>
                 <span className="pick-body">
-                  <span className="pick-name">{t('ถุงฟิล์ม (ตั้งได้)', 'Film pouch (stand-up)')}</span>
+                  <span className="pick-name">{t('ถุงฟิล์ม', 'Film pouch')}</span>
                   <span className="pick-detail">{t('กาแฟ/ชา · ขนม/ของแห้ง · ผงชง/อาหารเสริม', 'Coffee/tea · snacks/dry goods · drink mixes')}</span>
                 </span>
               </button>

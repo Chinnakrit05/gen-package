@@ -4,6 +4,7 @@ import { ChevronDown, LayoutGrid, Package, Pencil, Plus, Search, Trash2, X } fro
 import type { Project } from '../core/project'
 import type { ProjectSummary, ProjectThumbnailMeta } from '../../shared/contracts/projects'
 import { getMaterial, packKind } from '../core/materials'
+import { POUCH_STYLES } from '../core/pouch'
 import { TEMPLATES } from '../core/templates'
 import { useLang, useT } from '../i18n'
 import * as studioAssets from './editor-v2/assets'
@@ -81,7 +82,12 @@ export function projectTypeLabel(project: Project, lang: 'th' | 'en' = 'th'): st
     if (project.live.template === 'poster') return en ? 'Poster' : 'โปสเตอร์'
     return en ? 'Business card' : 'นามบัตร'
   }
-  if (kind === 'vessel' || kind === 'pouch') {
+  // ถุงบอกรูปแบบถุง — ชื่อวัสดุบอกแค่เนื้อฟิล์ม (U29)
+  if (kind === 'pouch') {
+    const style = POUCH_STYLES.find((s) => s.id === (project.pouchStyle ?? 'stand')) ?? POUCH_STYLES[0]
+    return en ? style.nameEn : style.nameTh
+  }
+  if (kind === 'vessel') {
     const mat = getMaterial(project.live.materialId)
     return en ? mat.nameEn : mat.nameTh
   }

@@ -724,9 +724,17 @@ export function generateVessel(box: BoxParams, mat: Material, labelStyle: LabelS
       ]
     : [{ x: w / 2, y: h / 2, w, th: 'หน้า', en: 'Front' }]
 
+  // เส้นกลางหน้า + ป้ายแนวรอยต่อ แบบเดียวกับแผ่นหลอด (U1 รายงานขวด 24 ธ.ค. 2026) — พรีวิวเท่านั้น ไม่เข้าไฟล์ผลิต
+  const xFront = wrapW / 2
+  const refs: DielineRef[] = [{ d: `M ${xFront} -11 L ${xFront} ${h + 6}`, stroke: '#d9534f', dash: true }]
+  const captions = [
+    { x: xFront, y: -14, text: 'กลางหน้า' },
+    ...(wrap ? [0, circ].flatMap((x) => [{ x, y: -14, text: 'กลางหลัง' }, { x, y: -6, text: 'รอยต่อ' }]) : []),
+  ]
+
   const vessel: Vessel = {
     profile: pts,
-    label: { width: w, height: h, segments, panels, dims, faces },
+    label: { width: w, height: h, segments, panels, dims, faces, refs, captions },
     labelR,
     labelY0,
     labelY1,

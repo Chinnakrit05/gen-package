@@ -690,9 +690,9 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
         ]
       : [
           face(0, W, 'หน้า', 'Front'),
-          face(W, g, 'จีบข้าง', 'Gusset'),
+          face(W, g, 'จีบขวา', 'Right gusset'),
           face(W + g, W, 'หลัง', 'Back'),
-          face(2 * W + g, g, 'จีบข้าง', 'Gusset'),
+          face(2 * W + g, g, 'จีบซ้าย', 'Left gusset'),
           face(Wp, width - Wp, 'ลิ้นกาว', 'Glue tab'),
         ]
 

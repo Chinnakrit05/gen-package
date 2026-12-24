@@ -28,10 +28,11 @@ describe('ป้ายด้านบน blueprint', () => {
     for (const mat of MATERIALS.filter((m) => !m.foldable && m.form !== 'pouch')) {
       const wrap = generateVessel({ W: 65, D: 28, H: 205 }, mat).label
       expect(faceTexts(wrap).length, mat.id).toBeGreaterThan(0)
-      if (mat.form === 'tube') continue // หลอดใช้ captions กลางหน้า/สันพับ
-      expect(faceTexts(wrap), mat.id).toContain('Front')
+      expect(faceTexts(wrap), mat.id).toContain('กลางหน้า')
+      if (mat.form === 'tube') continue
+      expect(wrap.faces?.map((f) => f.en), mat.id).toContain('Front') // จัดแนว/ลายตามแผงยังใช้ช่วงด้านเดิม
       const front = generateVessel({ W: 65, D: 28, H: 205 }, mat, 'body', { label: { w: 60 } }).label
-      expect(faceTexts(front), mat.id + ' front').toEqual(['Front'])
+      expect(faceTexts(front), mat.id + ' front').toEqual(['กลางหน้า'])
     }
   })
 
@@ -52,7 +53,7 @@ describe('ป้ายด้านบน blueprint', () => {
 
   it('ซองข้างจีบ: หน้า-จีบ-หลัง-จีบ-กาว ตามตำแหน่งบนฟิล์ม', () => {
     const d = generatePouch({ W: 140, D: 80, H: 215 }, getMaterial('pouch-foil'), { style: 'gusset' }).label
-    expect(d.faces?.map((f) => f.en)).toEqual(['Front', 'Gusset', 'Back', 'Gusset', 'Glue tab'])
+    expect(d.faces?.map((f) => f.en)).toEqual(['Front', 'Right gusset', 'Back', 'Left gusset', 'Glue tab'])
     expect(d.faces?.[0].x).toBeCloseTo(70)
   })
 })

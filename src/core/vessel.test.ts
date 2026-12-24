@@ -72,6 +72,20 @@ describe.each(VESSEL_IDS.map((id) => [id] as const))('vessel: dieline ฉลา�
     expect(g.safe.length).toBeGreaterThanOrEqual(1)
   })
 
+  it('บอกกลางหน้าและแนวรอยต่อ (U1): พันรอบ = กลางเส้นรอบวง ไม่ใช่กลางแผ่นที่รวมกาว, ฉลากแผ่นหน้า = กลางแผ่น', () => {
+    const circ = Math.PI * box.W
+    const at = (d: typeof v.label, text: string) => d.captions!.filter((c) => c.text === text).map((c) => c.x)
+    expect(at(v.label, 'กลางหน้า')[0]).toBeCloseTo(circ / 2)
+    expect(at(v.label, 'รอยต่อ')).toEqual([0, expect.closeTo(circ)])
+    expect(at(v.label, 'กลางหลัง')).toEqual([0, expect.closeTo(circ)])
+    expect(v.label.refs).toHaveLength(1)
+    const front = generateVessel(box, getMaterial('glass'), 'body', { label: { w: 80 } }).label
+    expect(at(front, 'กลางหน้า')[0]).toBeCloseTo(front.width / 2)
+    expect(at(front, 'รอยต่อ')).toEqual([])
+    // เส้นอ้างอิงอยู่บนพรีวิวเท่านั้น
+    expect(v.label.segments.some((s) => s.d.includes(String(circ / 2)))).toBe(false)
+  })
+
   it('ไหลผ่านระบบ export เดิมได้ (DXF)', () => {
     const dxf = dielineDXFString(v.label)
     expect(dxf).toContain('EOF')

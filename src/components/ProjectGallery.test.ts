@@ -46,6 +46,9 @@ describe('project gallery list', () => {
   it('labels a vessel from its actual material rather than a stale box template', () => {
     const vessel = { ...freshProject(1), live: { ...freshProject(1).live, materialId: 'pet-bottle' } }
     expect(projectTypeLabel(vessel)).toBe('ขวด PET')
+    const pouch = { ...vessel, live: { ...vessel.live, materialId: 'pouch-kraft' } }
+    expect(projectTypeLabel(pouch)).toBe('ถุงตั้งได้ (doypack)')
+    expect(projectTypeLabel({ ...pouch, pouchStyle: 'gusset' })).toBe('ซองข้างจีบ (brick)')
   })
 })
 
