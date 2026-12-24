@@ -143,7 +143,7 @@ export function useFinishMaps(opts: {
         for (const d of fin) {
           const def = finishDef(d.finish)
           if (!def || def.relief > 0) continue
-          const fill = def.relief < 0 ? `rgb(0,${to255(baseRough * FLOOR_ROUGH)},${to255(baseMetal)})` : `rgb(0,${to255(def.rough)},${to255(def.metal)})`
+          const fill = def.relief < 0 ? `rgb(0,${to255(baseRough * FLOOR_ROUGH)},${to255(baseMetal)})` : `rgb(0,${to255(def.metal ? def.rough : Math.min(def.rough, baseRough))},${to255(def.metal)})`
           drawSilhouette(oc, d, s, imgOf, fill)
         }
       }

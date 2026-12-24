@@ -27,7 +27,7 @@ describe('งานพิมพ์พิเศษ (finish)', () => {
     expect(finishDef('emboss')?.relief).toBe(1)
     expect(finishDef('deboss')?.relief).toBe(-1)
     expect(finishDef('foil-gold')?.metal).toBe(1)
-    expect(finishDef('spot-uv')!.rough).toBeLessThan(0.2)
+    expect(finishDef('spot-uv')!.rough).toBeLessThan(0.4)
   })
 
   it('จัดกลุ่มตามลำดับ FINISHES ข้ามชิ้นซ่อน; ตรวจข้อความเล็ก', () => {

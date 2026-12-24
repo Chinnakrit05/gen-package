@@ -5023,7 +5023,7 @@ export default function App({
           type="button"
           className={`light3d-toggle${vivid3d ? ' on' : ''}`}
           aria-pressed={vivid3d}
-          title={vivid3d ? t('ปิดแสงสด (โทนฟิล์มนุ่ม)', 'Turn off vivid light (soft film tone)') : t('เปิดแสงสด (สีสด/สว่างขึ้น)', 'Turn on vivid light (brighter, richer colour)')}
+          title={vivid3d ? t('ปิดแสงสด (แสงนุ่ม)', 'Turn off vivid light (soft light)') : t('เปิดแสงสด (สีสด/สว่างขึ้น)', 'Turn on vivid light (brighter, richer colour)')}
           onClick={() => setVivid3d((v) => !v)}
         >
           <span className="light3d-toggle-ic" aria-hidden>

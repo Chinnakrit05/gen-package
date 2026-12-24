@@ -69,7 +69,7 @@ export const FINISHES: FinishDef[] = [
     alt: [0.55, 0, 0.1, 0],
     display: '#5ec8e5',
     printsCmyk: true,
-    rough: 0.06,
+    rough: 0.3, // เงาพอเห็นต่างจากกระดาษ แต่แถบไฟสะท้อนไม่คมจนกลืนตัวอักษร (เดิม 0.06)
     metal: 0,
     relief: 0,
   },

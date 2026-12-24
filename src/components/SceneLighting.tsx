@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer } from '@react-three/drei'
 
 // โหมดแสงของมุมมอง 3D (ใช้ร่วมทุก viewer: กล่อง/ภาชนะ/ถุง)
-// 'soft'       = ปิดแสงสด: ACES Filmic (ค่า default ของ R3F) นุ่มนวลแต่สีจืด/ไฮไลต์หม่น
+// 'soft'       = ปิดแสงสด (ค่าเริ่มต้น): แสงนุ่ม สีบนหน้ากล่องตรงกับสีในแบบ
 // 'studio'     = แสงสดแบบสตูดิโอ: Neutral tone mapping + แสงฟุ้งรอบด้าน เงาน้อย — เช็กลาย/สีได้ทุกด้าน
 // 'threePoint' = แสงสดแบบ 3 จุด: key (หน้าเฉียงซ้ายบน) + fill (อ่อน ขวา) + rim (ตรงหลัง ส่องขอบบน)
 //                ได้มิติ/ขอบแยกจากพื้นขาวชัด แบบภาพโฆษณาสินค้า แต่ด้านเงาจะมืดกว่า
@@ -29,13 +29,13 @@ export function SceneLighting({ mode }: { mode: LightMode }) {
   const vivid = mode !== 'soft'
   const threePoint = mode === 'threePoint'
 
-  // tone mapping ต่อโหมด: ปิดแสงสด = ACES (ค่า default ของ R3F); แสงสด = Neutral (Khronos PBR Neutral —
-  // คงสีพื้นตรงและอิ่ม ไม่เพี้ยนเฉดแบบ ACES) + exposure ดันให้สว่าง; NoToneMapping ใช้ไม่ได้เพราะไม่รับ exposure
-  // เลยมืดกว่าเดิม. tone mapping ถูก "อบ" ลง shader ตอน compile — ตั้งครั้งเดียวใน effect ไม่พอ (ตรวจแล้วเจอ
+  // tone mapping = Neutral ทุกโหมด (Khronos PBR Neutral — คงสีพื้นตรงและอิ่ม; ACES ค่า default ของ R3F ทำครีม/ทราย
+  // อมเทา ส้มซีด — T13 รายงาน ai-pilot รอบ 3) ต่างกันที่ exposure: 1.05 ของ 'soft' จูนให้หน้ากล่องตรงสีในแบบ
+  // (ΔE เฉลี่ย 8.6 → 4.3); NoToneMapping ใช้ไม่ได้เพราะไม่รับ exposure เลยมืดกว่าเดิม. tone mapping ถูก "อบ" ลง shader ตอน compile — ตั้งครั้งเดียวใน effect ไม่พอ (ตรวจแล้วเจอ
   // material ที่ compile ค้างเป็น ACES ทั้งที่ renderer ตั้ง Neutral) จึงบังคับทุกเฟรม: ตั้ง renderer ให้ตรง
   // และสั่ง recompile เฉพาะ material ที่ค่าที่ compile ไว้ไม่ตรง (exposure เป็น uniform ไม่ต้อง recompile)
-  const toneMapping = vivid ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping
-  const exposure = threePoint ? 1.3 : vivid ? 1.5 : 1
+  const toneMapping = THREE.NeutralToneMapping
+  const exposure = threePoint ? 1.3 : vivid ? 1.5 : 1.05
   useFrame(() => {
     // ชุดไฟหมุนตามกล้อง: q = (การหมุนของกล้องตอนนี้) × (มุมเริ่มต้น)⁻¹ — ที่มุมเริ่มต้น q = ไม่หมุน
     // (แสงตรงกับค่าที่จูนไว้ทุกอย่าง) และ environment (แสงสะท้อนบนโลหะ) หมุนตามเพื่อให้ไฮไลต์ไม่ค้างที่เดิม
@@ -110,7 +110,11 @@ const StudioEnv = memo(function StudioEnv() {
       {/* แผงสะท้อนหน้า-ล่าง-ซ้าย = ทิศที่สายตาจากกล้องมุมเริ่มต้น (0.5, 0.42, 1) สะท้อนออกจากแผ่นแบนที่หันหน้าเข้ากล้อง
           (นามบัตร/สติกเกอร์เงิน/ฟอยล์บนหน้าการ์ด) — ไม่มีแผงนี้ ผิวโลหะหน้าตรงสะท้อนความมืดจนดำ
           (environment หมุนตามกล้อง ทิศนี้จึงคงที่เทียบกับสายตาทุกมุม) */}
-      <Lightformer form="rect" intensity={2.2} position={[-3.2, -2.7, 6]} scale={[12, 8, 1]} color="#ffffff" />
+      <Lightformer form="rect" intensity={0.9} position={[-3.2, -2.7, 6]} scale={[12, 8, 1]} color="#ffffff" />
+      {/* แถบไฟตั้งสองแถบบนแผงนั้น = ฟอยล์แผ่นเรียบไล่แสงมืด-สว่างเหมือนโลหะ ไม่ใช่สีเดียวเรียบ ๆ
+          (แผงพื้นลดจาก 2.2 เหลือ 0.9 ชดเชย — แสงรวมเท่าเดิม สีกระดาษ/ลายพิมพ์ไม่เปลี่ยน) */}
+      <Lightformer form="rect" intensity={5} position={[-4.6, -2.7, 6]} scale={[1.25, 9, 1]} color="#ffffff" />
+      <Lightformer form="rect" intensity={5} position={[-2.2, -2.7, 6]} scale={[1.25, 9, 1]} color="#ffffff" />
       {/* วงแหวนด้านหลัง = ประกายโค้งบนทรงกระบอก */}
       <Lightformer form="ring" intensity={1.2} position={[0, 3, -6]} scale={5} color="#eef2f6" />
     </Environment>
