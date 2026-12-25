@@ -7,7 +7,8 @@ import { usePaperTile, type PaperMaps } from './usePaperTile'
 import { flutePitch } from '../core/paperTile'
 import { finishDef } from '../core/finish'
 import { paintHolo } from '../core/paperSurface'
-import { Canvas, useThree } from '@react-three/fiber'
+import { useThree } from '@react-three/fiber'
+import { SafeCanvas } from './SafeCanvas'
 import { OrbitControls } from '@react-three/drei'
 import { safeCanvasEvents } from './safeCanvasEvents'
 import { useT } from '../i18n'
@@ -625,7 +626,7 @@ export function Viewer3D(props: ModelProps) {
   const t = useT()
   const card = isCardDieline(props.dieline)
   return (
-    <Canvas
+    <SafeCanvas
       events={safeCanvasEvents}
       camera={{ position: [280, 220, 340], fov: 36, near: 1, far: 8000 }}
       role="img"
@@ -638,6 +639,6 @@ export function Viewer3D(props: ModelProps) {
       <FitCamera dieline={props.dieline} previewDepth={props.artworkPreview && props.fold === 1 ? props.depth : undefined}
         fold={props.fold} tilt={props.tilt} spin={props.spin} depth={props.depth} dims={!!props.dims?.length} />
       {props.extra}
-    </Canvas>
+    </SafeCanvas>
   )
 }

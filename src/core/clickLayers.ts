@@ -2,8 +2,9 @@ import { hasPattern, isCutout, type Deco } from './artwork'
 
 // คลิกซ้ำที่ชิ้นโปร่งเพื่อเลือกชิ้นด้านล่าง (U14 รายงาน ai-pilot รอบ 3) — คลิกแรกยังได้ชิ้นบนสุดตามที่ผู้ใช้ขอ 8 ธ.ค. 2026
 
-/** มองทะลุเห็นชิ้นด้านล่างได้: รูปทรง/เส้นวาดปิดที่ไม่มีสีพื้น (รูเจาะไม่นับ — ใต้รูไม่มีลายให้เห็น) */
+/** มองทะลุเห็นชิ้นด้านล่างได้: รูปทรง/เส้นวาดปิดที่ไม่มีสีพื้น และตารางโภชนาการที่ปิดพื้นขาว (รูเจาะไม่นับ — ใต้รูไม่มีลายให้เห็น) */
 export function isSeeThrough(d: Deco): boolean {
+  if (d.type === 'nutrition') return d.paper === false
   if (isCutout(d) || !((d.type === 'shape' && d.shape !== 'line') || (d.type === 'path' && d.closed))) return false
   return d.fill === 'none' && !d.grad && !hasPattern(d)
 }

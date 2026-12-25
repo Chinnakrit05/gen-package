@@ -15,6 +15,8 @@ describe('คลิกซ้ำผ่านชิ้นโปร่ง', () => {
     expect(isSeeThrough(shape('a', { cutout: true }))).toBe(false)
     expect(isSeeThrough(shape('a', { shape: 'line' }))).toBe(false)
     expect(isSeeThrough(text('t'))).toBe(false)
+    expect(isSeeThrough({ type: 'nutrition', paper: false } as unknown as Deco)).toBe(true)
+    expect(isSeeThrough({ type: 'nutrition' } as unknown as Deco)).toBe(false)
   })
 
   it('หยุดที่ชิ้นทึบชิ้นแรก — ไม่เลือกชิ้นที่ถูกบังจนมองไม่เห็น', () => {

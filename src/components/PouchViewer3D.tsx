@@ -3,7 +3,7 @@ import { useT } from '../i18n'
 import type { LengthUnit } from '../core/units'
 import * as THREE from 'three'
 import { useArtTexture } from './useArtTexture'
-import { Canvas } from '@react-three/fiber'
+import { SafeCanvas } from './SafeCanvas'
 import { OrbitControls } from '@react-three/drei'
 import { FitViewerCamera } from './FitViewerCamera'
 import { cameraPosition, pouchCameraFit } from './viewerCamera'
@@ -1129,7 +1129,7 @@ export function PouchViewer3D({
   // สลับรูปแบบถุง/ขนาดต่างมากโดยไม่ถอดหน้า 3D → FitViewerCamera จัดกล้องใหม่ตามมุมของรูปแบบใหม่
   const fit = pouchCameraFit(pouch, pouch.style)
   return (
-    <Canvas
+    <SafeCanvas
       events={safeCanvasEvents}
       camera={{ position: cameraPosition(fit), fov: 36, near: 1, far: 8000 }}
       role="img"
@@ -1141,6 +1141,6 @@ export function PouchViewer3D({
       <OrbitControls makeDefault enableDamping />
       <FitViewerCamera fit={fit} />
       {extra}
-    </Canvas>
+    </SafeCanvas>
   )
 }

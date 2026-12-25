@@ -1995,6 +1995,38 @@ button[aria-disabled='true'] {
   display: flex;
   flex-direction: column;
 }
+/* ภาพ 3D หลุด (SafeCanvas): ข้อความ + ปุ่มโหลดใหม่ แทนช่องว่าง */
+.viewer-lost {
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #154049;
+  background: #fff; /* V1 ฉาก 3D พื้นขาวเสมอ */
+}
+.editor-v2 .viewer-lost {
+  color: var(--v2-ink);
+  background: transparent;
+}
+.viewer-lost button {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .viewer-3d {
   flex: 1;
   min-height: 0;

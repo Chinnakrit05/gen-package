@@ -864,6 +864,10 @@ export function runAffine(m: Affine, r: { x: number; y: number; rot: number }): 
 
 const fmt = (v: number) => String(Math.round(v * 1000) / 1000)
 
+// SVG ยุบช่องว่างที่ติดกัน/หัวท้ายบรรทัด แต่ canvas (3D/PDF) ไม่ยุบ → สั่งให้คงไว้เฉพาะข้อความที่มีช่องว่างแบบนั้น
+// (T2 รายงานกระปุกโลหะ 25 ธ.ค. 2026)
+const keepSpaces = (strs: string[]) => (strs.some((x) => /^\s|\s$|\s\s/.test(x)) ? ' xml:space="preserve"' : '')
+
 // ข้อความหนึ่งชั้น (ลงสีชุดเดียว) เป็นสตริง SVG — พิกัดสัมบูรณ์ของแผ่น ไม่รวมการหมุน/พลิก/ความทึบของชิ้น
 // stroke วาดก่อน fill เสมอ (ข้อความตรง: paint-order; โค้ง: ชุดอักษรเส้นขอบก่อน แล้วชุดพื้น) ให้ตรงกับ canvas
 function textPaintSVG(e: TextEl, runs: TextRun[], p: TextPaint, extra: string, paintOf: (c: string, k?: number) => string): string {
@@ -871,7 +875,7 @@ function textPaintSVG(e: TextEl, runs: TextRun[], p: TextPaint, extra: string, p
   const uls = spacedUnderlines(e) // มีระยะห่าง → วาดเส้นใต้เองทีละบรรทัด แทน text-decoration ที่ขาดตามตัวอักษร
   const font =
     `font-size="${e.size}" font-weight="${e.weight ?? 400}" font-family="${fontCss(e.font)}, sans-serif"` +
-    ` dominant-baseline="central"${e.italic ? ' font-style="italic"' : ''}${e.underline && !uls ? ' text-decoration="underline"' : ''}`
+    ` dominant-baseline="central"${e.italic ? ' font-style="italic"' : ''}${e.underline && !uls ? ' text-decoration="underline"' : ''}${keepSpaces(runs.map((r) => r.str))}`
   const strokeA = (k?: number) =>
     p.stroke ? ` stroke="${paintOf(p.stroke, k)}" stroke-width="${fmt(p.strokeW ?? 0)}" stroke-linejoin="round"` : ''
   if (runs.some((r) => r.rot)) {
@@ -2934,7 +2938,7 @@ export function nutritionInnerSVG(e: NutritionEl): string {
   for (const l of p.lines)
     s += `<line x1="${e.x + l.x1}" y1="${e.y + l.y1}" x2="${e.x + l.x2}" y2="${e.y + l.y2}" stroke="${ink}" stroke-width="${l.wt}"/>`
   for (const t of p.texts)
-    s += `<text x="${e.x + t.x}" y="${e.y + t.y}" font-size="${t.size}" fill="${ink}" text-anchor="${anchorOf(t.align)}" dominant-baseline="central" font-weight="${t.bold ? 700 : 400}" font-family="${fam}">${xmlEsc(t.str)}</text>`
+    s += `<text x="${e.x + t.x}" y="${e.y + t.y}" font-size="${t.size}" fill="${ink}" text-anchor="${anchorOf(t.align)}" dominant-baseline="central" font-weight="${t.bold ? 700 : 400}" font-family="${fam}"${keepSpaces([t.str])}>${xmlEsc(t.str)}</text>`
   return s
 }
 

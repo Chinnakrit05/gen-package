@@ -6,6 +6,8 @@ import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare,
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
 import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, frameRect, isCurvedText, localFrame, MIN_ITEM_MM, flipTransform, fontCss, gradientId, gradientSVGString, hasImageMask, imageBorderSVG, imageDefsSVG, imageDrawAttrs, imageFilterUrl, imageUnderSVG, loadImageStyles, needsSilhouette, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeUnderSVG, hasPattern, shapeSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
 import { clickLayers, isSeeThrough, nextLayer } from '../core/clickLayers'
+import { isLetterKey } from '../core/hotkey'
+import { insertPathAnchor, isPenDoubleClick, PEN_CLOSE_PX, penAlignPoints, penHit, penSnapCollapses } from '../core/penTool'
 import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import type { SheetRect } from '../core/placeInView'
@@ -1107,6 +1109,36 @@ export const DielineSVG = memo(function DielineSVG({
   const penClosing = useRef(false) // กำลังปิดวง (ลากได้เพื่อทำโค้งที่จุดปิด)
   const penLastDown = useRef<{ t: number; x: number; y: number } | null>(null) // ตรวจดับเบิลคลิกเอง (pointer capture กิน dblclick)
   const penExtend = useRef<string | null>(null) // id เส้นเปิดที่กำลังวาดต่อจากปลาย (null = เส้นใหม่)
+  // ย้อน/ทำซ้ำระหว่างวาด (T1 รายงานกระปุกโลหะ 25 ธ.ค. 2026): Ctrl+Z ถอยทีละก้าวของเส้นที่วาดอยู่ ไม่ไปย้อนงานส่วนอื่น
+  type PenStep = { pts: RawAnchor[] | null; ext: string | null }
+  const penPast = useRef<PenStep[]>([])
+  const penFuture = useRef<PenStep[]>([])
+  const penMark = () => {
+    penPast.current.push({ pts: pen, ext: penExtend.current })
+    penFuture.current = []
+  }
+  const penForget = () => {
+    penPast.current = []
+    penFuture.current = []
+  }
+  // true = ปากกาจัดการแล้ว; false = ไม่มีเส้นที่วาดค้าง ให้เป็นการย้อนงานตามปกติ
+  const penStep = (dir: 'undo' | 'redo'): boolean => {
+    if (!penMode) return false
+    if (penDrag.current) return true
+    const from = dir === 'undo' ? penPast : penFuture
+    const to = dir === 'undo' ? penFuture : penPast
+    const st = from.current.pop()
+    if (!st) {
+      if (pen) return true
+      penForget() // งานกำลังถูกย้อน — ก้าวของเส้นเก่าใช้ต่อไม่ได้แล้ว
+      return false
+    }
+    to.current.push({ pts: pen, ext: penExtend.current })
+    penExtend.current = st.ext
+    penLastDown.current = null
+    setPen(st.pts)
+    return true
+  }
   // จุดของ path เป็นพิกัดแผ่น (พลิกก่อนแล้วหมุนรอบกึ่งกลาง — ลำดับเดียวกับ transform ตอนวาด)
   const pathToRaw = (d: PathEl): RawAnchor[] => {
     const cx = d.x + d.w / 2
@@ -1167,8 +1199,10 @@ export const DielineSVG = memo(function DielineSVG({
       setSnapLines(null, null)
       return snap45(pts[pts.length - 1], raw)
     }
-    const t = penSnapT && { xs: [...penSnapT.xs, ...pts.map((a) => a.x)], ys: [...penSnapT.ys, ...pts.map((a) => a.y)] }
-    const s = snapPt(raw, t, e.altKey)
+    const near = penAlignPoints(pts, raw, pxToMm(1))
+    const t = penSnapT && { xs: [...penSnapT.xs, ...near.map((a) => a.x)], ys: [...penSnapT.ys, ...near.map((a) => a.y)] }
+    let s = snapPt(raw, t, e.altKey)
+    if (penSnapCollapses(pts, s, pxToMm(1))) s = { x: raw.x, y: raw.y, vx: null, vy: null }
     setSnapLines(s.vx, s.vy)
     return { x: s.x, y: s.y }
   }
@@ -1183,7 +1217,11 @@ export const DielineSVG = memo(function DielineSVG({
     const proj = dx * Math.cos(a) + dy * Math.sin(a)
     return { x: from.x + Math.cos(a) * proj, y: from.y + Math.sin(a) * proj }
   }
-  const pxToMm = (px: number) => px / (svgRef.current?.getScreenCTM()?.a || 1)
+  // hypot: หมุนมุมมอง 90° แล้ว a = 0
+  const pxToMm = (px: number) => {
+    const m = svgRef.current?.getScreenCTM()
+    return px / ((m && Math.hypot(m.a, m.b)) || 1)
+  }
   // ขนาดป้ายเตือนรูปความละเอียดต่ำ ≈ 11px บนจอ (hypot กันกรณีหมุนมุมมอง 90° ที่ a = 0)
   // อ่าน getScreenCTM (บังคับ layout) เฉพาะตอนมีป้ายให้วาด — ไม่ทำทุกครั้งที่ลากชิ้นงาน
   const badgeFs = (() => {
@@ -1199,6 +1237,7 @@ export const DielineSVG = memo(function DielineSVG({
     setPenHover(null)
     penDrag.current = null
     penClosing.current = false
+    penForget()
     const ext = penExtend.current
     penExtend.current = null
     setSnap({ vx: null, vy: null })
@@ -1216,11 +1255,15 @@ export const DielineSVG = memo(function DielineSVG({
     e.preventDefault()
     capture(e)
     const pts = pen ?? []
-    // ดับเบิลคลิก (กดซ้ำ < 400 มส. ขยับ < 6 px) = จบเป็นเส้นเปิด — คลิกแรกวางจุดไปแล้ว จึงไม่วางจุดซ้ำ
-    const now = performance.now()
-    const prevDown = penLastDown.current
-    penLastDown.current = { t: now, x: e.clientX, y: e.clientY }
-    if (prevDown && now - prevDown.t < 400 && Math.hypot(e.clientX - prevDown.x, e.clientY - prevDown.y) < 6 && pts.length >= 2) {
+    // ดับเบิลคลิก = จบเป็นเส้นเปิด — คลิกแรกวางจุดไปแล้ว จึงไม่วางจุดซ้ำ; จุดล่าสุดมีแขนโค้ง คลิกแรกหลังลาก = ตัดแขน
+    // แม้คลิกเร็ว (T5 รายงานกระปุกโลหะ 25 ธ.ค. 2026) — คลิกซ้ำอีกครั้งจึงจบเส้น
+    const touch = e.pointerType === 'touch'
+    const hitKind = penHit(pts, raw, pxToMm(1), touch)
+    const down = { t: performance.now(), x: e.clientX, y: e.clientY }
+    const twice = isPenDoubleClick(penLastDown.current, down, touch)
+    penLastDown.current = down
+    if (twice && hitKind !== 'cut' && pts.length) {
+      if (pts.length < 2) return
       penLastDown.current = null
       penCommit(false)
       return
@@ -1228,7 +1271,7 @@ export const DielineSVG = memo(function DielineSVG({
     // คลิกที่ปลายเส้นเปิดเดิม (ยังไม่ได้วาด) = วาดต่อจากปลายนั้น — ปลายแรกกลับทิศให้ปลายที่คลิกเป็นจุดล่าสุด
     if (!pts.length && penEnds.length) {
       let hit: (typeof penEnds)[number] | null = null
-      let best = pxToMm(10)
+      let best = pxToMm(PEN_CLOSE_PX)
       for (const en of penEnds) {
         const dd = Math.hypot(raw.x - en.x, raw.y - en.y)
         if (dd <= best) {
@@ -1240,6 +1283,7 @@ export const DielineSVG = memo(function DielineSVG({
       if (hit && src && src.type === 'path') {
         let rawPts = pathToRaw(src)
         if (hit.first) rawPts = rawPts.reverse().map((a) => ({ x: a.x, y: a.y, ...(a.ix != null ? { ox: a.ix, oy: a.iy } : {}), ...(a.ox != null ? { ix: a.ox, iy: a.oy } : {}) }))
+        penMark()
         penExtend.current = src.id
         setPen(rawPts)
         const last = rawPts[rawPts.length - 1]
@@ -1249,31 +1293,23 @@ export const DielineSVG = memo(function DielineSVG({
       }
     }
     // คลิกใกล้จุดแรก = ปิดรูป — ลากต่อได้เพื่อทำโค้งที่จุดปิด (จบตอนปล่อย); สองจุดก็ปิดได้ในคลิกเดียว (T20 รายงาน ai-pilot รอบ 3)
-    // สองจุดที่อยู่ชิดกันบนจอ: ใกล้จุดล่าสุดกว่า = ตัดแขนของจุดล่าสุดตามด้านล่าง
-    const l0 = pts[pts.length - 1]
-    if (pts.length >= 3 || (pts.length === 2 && Math.hypot(raw.x - pts[0].x, raw.y - pts[0].y) < Math.hypot(raw.x - l0.x, raw.y - l0.y))) {
+    if (hitKind === 'close') {
       const f = pts[0]
-      if (Math.hypot(raw.x - f.x, raw.y - f.y) <= pxToMm(10)) {
-        penClosing.current = true
-        penDrag.current = { idx: 0, ax: f.x, ay: f.y, moved: false }
-        return
-      }
+      penClosing.current = true
+      penDrag.current = { idx: 0, ax: f.x, ay: f.y, moved: false }
+      return
     }
     // คลิกจุดล่าสุดซ้ำ = ตัดแขนออกของจุดนั้น (ช่วงถัดไปเริ่มเป็นเส้นตรง/มุม แบบ Illustrator) — ไม่วางจุดซ้อน
-    if (pts.length) {
-      const l = pts[pts.length - 1]
-      if (Math.hypot(raw.x - l.x, raw.y - l.y) <= pxToMm(8)) {
-        if (l.ox != null) {
-          const n = [...pts]
-          const { ox: _ox, oy: _oy, ...rest } = l
-          n[n.length - 1] = rest
-          setPen(n)
-        }
-        return
-      }
+    if (hitKind === 'cut') {
+      const { ox: _ox, oy: _oy, ...rest } = pts[pts.length - 1]
+      penMark()
+      setPen([...pts.slice(0, -1), rest])
+      return
     }
+    if (hitKind === 'same') return
     const p = penPoint(e, raw)
     const idx = pts.length
+    penMark()
     setPen([...pts, { x: p.x, y: p.y }])
     penDrag.current = { idx, ax: p.x, ay: p.y, moved: false }
     penClosing.current = false
@@ -1319,6 +1355,10 @@ export const DielineSVG = memo(function DielineSVG({
     }
   }
 
+  // ปุ่มย้อน/ทำซ้ำบนจอ: กติกาเดียวกับ Ctrl+Z ระหว่างวาด
+  const undoClick = () => { if (!penStep('undo')) onUndo?.() }
+  const redoClick = () => { if (!penStep('redo')) onRedo?.() }
+
   // ออกจากโหมดปากกาจากภายนอก (คีย์ลัด P/V ใน App) ระหว่างวาด = เก็บที่วาดไว้เป็นเส้นเปิด (แบบ Figma)
   // ไม่งั้นจุดค้างใน state แล้วโผล่กลับตอนเข้าโหมดครั้งถัดไป — Esc ยังเป็นการทิ้ง
   useEffect(() => {
@@ -1327,6 +1367,7 @@ export const DielineSVG = memo(function DielineSVG({
     const pts = pen
     const ext = penExtend.current
     penExtend.current = null
+    penForget()
     setPen(null)
     setPenHover(null)
     penDrag.current = null
@@ -1344,7 +1385,14 @@ export const DielineSVG = memo(function DielineSVG({
     const onKey = (ev: KeyboardEvent) => {
       const tg = ev.target as HTMLElement | null
       if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return
-      if (ev.key === 'Enter') {
+      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (isLetterKey(ev, 'z') || isLetterKey(ev, 'y'))) {
+        // กดค้างจนจุดหมด = หยุด ไม่ไหลต่อไปย้อนงาน (กดใหม่อีกครั้งจึงย้อนงานตามปกติ)
+        const handled = penStep(isLetterKey(ev, 'z') && !ev.shiftKey ? 'undo' : 'redo')
+        if (handled || ev.repeat) {
+          ev.preventDefault()
+          ev.stopImmediatePropagation()
+        }
+      } else if (ev.key === 'Enter') {
         ev.preventDefault()
         penCommit(false)
       } else if (ev.key === 'Backspace' || ev.key === 'Delete') {
@@ -1352,11 +1400,13 @@ export const DielineSVG = memo(function DielineSVG({
         ev.preventDefault()
         ev.stopImmediatePropagation()
         if (!pen || penDrag.current) return
+        penMark()
         setPen(pen.length > 1 ? pen.slice(0, -1) : null)
         if (pen.length <= 1) penExtend.current = null
         penLastDown.current = null
       } else if (ev.key === 'Escape') {
         ev.preventDefault()
+        penForget()
         setPen(null)
         setPenHover(null)
         penDrag.current = null
@@ -1418,13 +1468,16 @@ export const DielineSVG = memo(function DielineSVG({
     return { x: cx + c * dx - s * dy, y: cy + s * dx + c * dy }
   }
   // พิกัดท้องถิ่น (ก่อนหมุน) ของ nx,ny — เรนเดอร์ในกลุ่มที่หมุนแล้ว จึงไม่ต้องหมุนเอง
-  const nAbsLocal = (e: PathEl, nx: number, ny: number) => ({ x: e.x + nx * e.w, y: e.y + ny * e.h })
+  // (พลิกอยู่ = สะท้อนให้ตรงกับเส้นที่เห็น ไม่งั้นมือจับไปอยู่อีกฝั่ง)
+  const nAbsLocal = (e: PathEl, nx: number, ny: number) => ({ x: e.x + (e.flipX ? 1 - nx : nx) * e.w, y: e.y + (e.flipY ? 1 - ny : ny) * e.h })
   // แปลงพิกัดจอ → normalized (ถอดการหมุนรอบกึ่งกลาง, กรอบ x/y/w/h คงที่)
   const sheetToNorm = (e: PathEl, sx: number, sy: number) => {
     const cx = e.x + e.w / 2
     const cy = e.y + e.h / 2
     const l = rotPt(sx, sy, cx, cy, -e.rot)
-    return { nx: (l.x - e.x) / e.w, ny: (l.y - e.y) / e.h }
+    const nx = (l.x - e.x) / e.w
+    const ny = (l.y - e.y) / e.h
+    return { nx: e.flipX ? 1 - nx : nx, ny: e.flipY ? 1 - ny : ny }
   }
 
   const startAnchorDrag = (ev: React.PointerEvent, d: PathEl, idx: number) => {
@@ -1504,32 +1557,13 @@ export const DielineSVG = memo(function DielineSVG({
     capture(ev)
   }
 
-  // เพิ่มจุดบนเส้น (ดับเบิลคลิก) — หาช่วงที่ใกล้สุดแล้วแทรกจุดมุม
+  // เพิ่มจุดบนเส้น (ดับเบิลคลิก) — รูปคงเดิม ช่วงโค้งได้จุดโค้ง (T3 รายงานกระปุกโลหะ 25 ธ.ค. 2026)
   const addPointOnPath = (d: PathEl, sx: number, sy: number) => {
     const { nx, ny } = sheetToNorm(d, sx, sy)
-    const a = d.anchors
-    const segs: [number, number][] = []
-    for (let i = 1; i < a.length; i++) segs.push([i - 1, i])
-    if (d.closed) segs.push([a.length - 1, 0])
-    let best = { at: 1, dist: Infinity, nx, ny }
-    for (const [i, j] of segs) {
-      const ax = a[i].nx
-      const ay = a[i].ny
-      const bx = a[j].nx
-      const by = a[j].ny
-      const dx = bx - ax
-      const dy = by - ay
-      const len2 = dx * dx + dy * dy || 1
-      let t = ((nx - ax) * dx + (ny - ay) * dy) / len2
-      t = Math.max(0, Math.min(1, t))
-      const px = ax + t * dx
-      const py = ay + t * dy
-      const dd = Math.hypot(nx - px, ny - py)
-      if (dd < best.dist) best = { at: j === 0 ? a.length : j, dist: dd, nx: px, ny: py }
-    }
-    const next = [...a]
-    next.splice(best.at, 0, { nx: best.nx, ny: best.ny })
-    onEditPath?.(d.id, next)
+    const r = insertPathAnchor(d.anchors, d.closed, d.w, d.h, nx, ny)
+    if (!r) return
+    onEditPath?.(d.id, r.anchors)
+    setSelAnchor(r.index)
   }
 
   const onMoveEvt = (e: React.PointerEvent) => {
@@ -2264,12 +2298,12 @@ export const DielineSVG = memo(function DielineSVG({
         {canvasTools}
         {(onUndo || onRedo) && <span className="bp-tools-sep" />}
         {onUndo && (
-          <button type="button" className="bp-tool" title={t('เลิกทำ (Ctrl+Z)','Undo (Ctrl+Z)')} aria-label={t('เลิกทำ','Undo')} aria-disabled={!canUndo} onClick={onUndo}>
+          <button type="button" className="bp-tool" title={t('เลิกทำ (Ctrl+Z)','Undo (Ctrl+Z)')} aria-label={t('เลิกทำ','Undo')} aria-disabled={!canUndo && !pen} onClick={undoClick}>
             ↶
           </button>
         )}
         {onRedo && (
-          <button type="button" className="bp-tool" title={t('ทำซ้ำ (Ctrl+Shift+Z)','Redo (Ctrl+Shift+Z)')} aria-label={t('ทำซ้ำ','Redo')} aria-disabled={!canRedo} onClick={onRedo}>
+          <button type="button" className="bp-tool" title={t('ทำซ้ำ (Ctrl+Shift+Z)','Redo (Ctrl+Shift+Z)')} aria-label={t('ทำซ้ำ','Redo')} aria-disabled={!canRedo && !penFuture.current.length} onClick={redoClick}>
             ↷
           </button>
         )}
@@ -2281,8 +2315,8 @@ export const DielineSVG = memo(function DielineSVG({
     {viewControls && studio && <>
       <div className="v2-canvas-actions">
         {editable && <div className="v2-history-actions">
-          <button type="button" title={t('เลิกทำ', 'Undo')} aria-label={t('เลิกทำ', 'Undo')} disabled={!canUndo} onClick={onUndo}><img src={studioAssets.imgIconButton17} alt="" /></button>
-          <button type="button" title={t('ทำซ้ำ', 'Redo')} aria-label={t('ทำซ้ำ', 'Redo')} disabled={!canRedo} onClick={onRedo}><img src={studioAssets.imgIconButton18} alt="" /></button>
+          <button type="button" title={t('เลิกทำ', 'Undo')} aria-label={t('เลิกทำ', 'Undo')} disabled={!canUndo && !pen} onClick={undoClick}><img src={studioAssets.imgIconButton17} alt="" /></button>
+          <button type="button" title={t('ทำซ้ำ', 'Redo')} aria-label={t('ทำซ้ำ', 'Redo')} disabled={!canRedo && !penFuture.current.length} onClick={redoClick}><img src={studioAssets.imgIconButton18} alt="" /></button>
         </div>}{toolsExtra}
       </div>
       {/* แท่งเครื่องมือมุมมอง — state เอง (ไม่ใช่ <details>) เพื่อให้รายการค่อย ๆ จาง/เลื่อนตอนปิดได้ และโชว์เงารายการตอนชี้ปุ่ม */}
@@ -2515,6 +2549,8 @@ export const DielineSVG = memo(function DielineSVG({
             {d.type === 'shape' && d.shape !== 'line' && !isCutout(d) && d.fill === 'none' && !d.grad && (
               <ShapeOutlineHit e={d} sw={Math.max(d.strokeW, hpx(LINE_HIT_PX))} />
             )}
+            {/* ตารางโภชนาการที่ปิดพื้นขาว: รับคลิกทั้งกรอบ ไม่ใช่แค่เส้น/ตัวอักษร (T7 รายงานกระปุกโลหะ 25 ธ.ค. 2026) */}
+            {d.type === 'nutrition' && d.paper === false && <rect x={d.x} y={d.y} width={w} height={h} fill="transparent" />}
             {/* ข้อความรับคลิกทั้งกรอบ (ไม่ใช่แค่เส้นอักษร) — จำเป็นกับเอฟเฟกต์กลวง/ซ้อนเหลื่อมที่ตัวอักษรไม่มีพื้น */}
             {d.type === 'text' && (() => {
               const f = localFrame(d)

@@ -940,6 +940,11 @@ describe('ข้อความโค้ง (curved text)', () => {
     expect(lastStroke).toBeLessThan(firstFill)
   })
 
+  it('svgArtworkLayer: ช่องว่างที่ SVG จะยุบ (ติดกัน/หัว/ท้าย) ถูกสั่งให้คงไว้เท่า canvas — ข้อความปกติไม่มี attribute เพิ่ม', () => {
+    for (const text of ['A          B', ' A', 'A ', 'ok\nก  ข']) expect(svgArtworkLayer([t({ text })]), text).toContain('xml:space="preserve"')
+    expect(svgArtworkLayer([t({ text: 'A B\nC' })])).not.toContain('xml:space')
+  })
+
   it('svgArtworkLayer: โค้ง = หลาย <text> ต่ออักษร ในกลุ่มเดียว', () => {
     const svg = svgArtworkLayer([t({ curve: 120 })])
     expect((svg.match(/<text /g) || []).length).toBe(5) // 5 อักษร = 5 text

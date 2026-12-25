@@ -3,7 +3,7 @@ import { useT } from '../i18n'
 import type { LengthUnit } from '../core/units'
 import * as THREE from 'three'
 import { useArtTexture } from './useArtTexture'
-import { Canvas } from '@react-three/fiber'
+import { SafeCanvas } from './SafeCanvas'
 import { OrbitControls } from '@react-three/drei'
 import { FitViewerCamera } from './FitViewerCamera'
 import { cameraPosition, vesselCameraFit } from './viewerCamera'
@@ -491,7 +491,7 @@ export function VesselViewer3D({
   // (เดิมค้างระยะ/มุมของภาชนะเดิมจนกดไปแท็บอื่นแล้วกลับมา)
   const fit = vesselCameraFit({ ...vessel, H: vesselTop(vessel, capStyle) })
   return (
-    <Canvas
+    <SafeCanvas
       events={safeCanvasEvents}
       camera={{ position: cameraPosition(fit), fov: 36, near: 1, far: 8000 }}
       role="img"
@@ -503,6 +503,6 @@ export function VesselViewer3D({
       <OrbitControls makeDefault enableDamping />
       <FitViewerCamera fit={fit} topDims={!!dims?.length} />
       {extra}
-    </Canvas>
+    </SafeCanvas>
   )
 }
