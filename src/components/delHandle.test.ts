@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { delHandlePos } from './delHandle'
+import { delCoversItem, delHandlePos } from './delHandle'
 
 // จุดในกลุ่มที่หมุน rotate(A) รอบกึ่งกลาง → พิกัดบนจอ
 function toScreen(p: { x: number; y: number }, cx: number, cy: number, deg: number) {
@@ -24,5 +24,16 @@ describe('delHandlePos', () => {
     const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => toScreen({ x: px, y: py }, cx, cy, deg))
     expect(s.x).toBeCloseTo(Math.max(...corners.map((c) => c.x)) + gap)
     expect(s.y).toBeCloseTo(Math.min(...corners.map((c) => c.y)) - gap)
+  })
+})
+
+describe('delCoversItem (U2 รายงาน Chips)', () => {
+  const box = (cx: number, cy: number, s: number) => ({ x0: cx - s / 2, y0: cy - s / 2, x1: cx + s / 2, y1: cy + s / 2 })
+  it('ทับกลางชิ้นเล็กข้าง ๆ = ซ่อน, ห่างพอ = ยังอยู่', () => {
+    expect(delCoversItem({ x: 10, y: 10 }, 3, [box(11, 9, 6)])).toBe(true)
+    expect(delCoversItem({ x: 10, y: 10 }, 3, [box(20, 9, 6)])).toBe(false)
+  })
+  it('ชิ้นใหญ่/พื้นหลังที่กึ่งกลางตรงกันพอดี ไม่ทำให้กากบาทหาย', () => {
+    expect(delCoversItem({ x: 10, y: 10 }, 3, [box(10, 10, 80)])).toBe(false)
   })
 })

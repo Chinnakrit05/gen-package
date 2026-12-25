@@ -3,7 +3,7 @@ import { rangeFill } from './rangeFill'
 import { flushSync } from 'react-dom'
 import { EyeOff, LockKeyhole, Ungroup, X } from 'lucide-react'
 import {
-  decoLabel, drawDecoPreview, frameRect, gradStops, isCurvedText, MIN_ITEM_MM, offSheet, rotatedSelectionBounds, elH, elW, ensureThaiFont, expandGroups, fontCss,
+  decoLabel, layerLabels, drawDecoPreview, frameRect, gradStops, isCurvedText, MIN_ITEM_MM, offSheet, rotatedSelectionBounds, elH, elW, ensureThaiFont, expandGroups, fontCss,
   layerRows, selectionBounds, transformSelection, withTextW,
   type AlignMode, type Deco, type PathEl,
 } from '../../core/artwork'
@@ -40,6 +40,7 @@ export interface EditorLayersPanelProps {
   onToggleHidden(id: string): void
   onToggleLocked(id: string): void
   onRename(id: string, name: string): void
+  onRenameGroup(groupId: string, name: string): void
   onEdit(update: (decos: Deco[]) => Deco[]): void
   onPatch(update: (deco: Deco) => Deco): void
   onAlign(mode: AlignMode): void
@@ -81,7 +82,13 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
   const bounds = selectionBounds(props.decos, props.selectedIds)
   const seen = rotatedSelectionBounds(props.decos, props.selectedIds) // กรอบที่ตาเห็นหลังหมุน — ช่อง X/Y (U25)
   const off = props.sheet ? offSheet(props.sheet, props.decos, props.selectedIds) : null
+  const labels = layerLabels(props.decos, lang)
   const blocked = props.disabled || !selected.length || selected.some((deco) => deco.locked)
+  // แท็บตำแหน่ง/ขนาด: การ์ดเตือนอยู่ใต้ช่องกรอก ช่อง X/Y จึงไม่เลื่อนหนีระหว่างแก้ (U13 รายงานกระปุกโลหะ)
+  const offCard = off && <div className="v2-layers-off" role="alert">
+      <span>{t('ชิ้นที่เลือกอยู่นอกแผ่น จึงมองไม่เห็นบนแบบ', 'The selection is off the sheet, so it is not visible')}</span>
+      <button type="button" disabled={blocked} onClick={() => props.onEdit((decos) => decos.map((deco) => props.selectedIds.includes(deco.id) ? { ...deco, x: deco.x + off.dx, y: deco.y + off.dy } : deco))}>{t('นำกลับเข้าแผ่น', 'Bring back')}</button>
+    </div>
   const uniform = selected.length > 1 || single?.type === 'nutrition'
   const linked = uniform || props.lockAspect
   const tabs = [
@@ -259,10 +266,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
           document.getElementById(`${tabId}-${tabs[next].id}`)?.focus()
         }}>{t(item.th, item.en)}</button>)}
     </div>
-    {off && <div className="v2-layers-off" role="alert">
-      <span>{t('ชิ้นที่เลือกอยู่นอกแผ่น จึงมองไม่เห็นบนแบบ', 'The selection is off the sheet, so it is not visible')}</span>
-      <button type="button" disabled={blocked} onClick={() => props.onEdit((decos) => decos.map((deco) => props.selectedIds.includes(deco.id) ? { ...deco, x: deco.x + off.dx, y: deco.y + off.dy } : deco))}>{t('นำกลับเข้าแผ่น', 'Bring back')}</button>
-    </div>}
+    {tab === 'layers' && offCard}
     <div className="v2-layers-content" role="tabpanel" id={`${tabId}-content`} aria-labelledby={`${tabId}-${tab}`}>
       {tab === 'layers' ? <>
         {!props.onClose && <h3>{t('เลเยอร์', 'Layers')}</h3>}
@@ -270,23 +274,24 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
         <ol className="v2-layers-list" ref={listRef}>
           {layerRows(props.decos).map((row) => {
             if (row.kind === 'head') return <li key={`group-${row.groupId}`} className="v2-layer-group">
-              <button type="button" aria-pressed={row.members.every((deco) => props.selectedIds.includes(deco.id))}
-                onClick={(event) => props.onSelect(row.members[0].id, event.shiftKey || event.ctrlKey || event.metaKey)}>
-                {t(`กลุ่ม (${row.members.length} ชิ้น)`, `Group (${row.members.length} items)`)}
-              </button>
+              <LayerName name={row.name} label={row.name ? `${row.name} (${row.members.length})` : t(`กลุ่ม (${row.members.length} ชิ้น)`, `Group (${row.members.length} items)`)}
+                disabled={props.disabled} selected={row.members.every((deco) => props.selectedIds.includes(deco.id))}
+                onSelect={(additive) => props.onSelect(row.members[0].id, additive)}
+                onRename={(name) => props.onRenameGroup(row.groupId, name)} />
               <button type="button" disabled={props.disabled} aria-label={t('แยกกลุ่มนี้', 'Ungroup this group')}
-                title={t('แยกกลุ่ม', 'Ungroup')} onClick={() => props.onEdit((decos) => decos.map((deco) => deco.groupId === row.groupId ? { ...deco, groupId: undefined } : deco))}>
+                title={t('แยกกลุ่ม', 'Ungroup')} onClick={() => props.onEdit((decos) => decos.map((deco) => deco.groupId === row.groupId ? { ...deco, groupId: undefined, groupName: undefined } : deco))}>
                 <Ungroup size={16} aria-hidden="true" />
               </button>
             </li>
             const deco = row.d
-            const label = decoLabel(deco, lang)
+            const label = labels.get(deco.id) ?? decoLabel(deco, lang)
             const chosen = props.selectedIds.includes(deco.id)
             const groupIds = new Set(expandGroups(props.decos, [deco.id]))
             const groupLocked = props.decos.some((item) => groupIds.has(item.id) && item.locked)
             return <li key={deco.id} data-layer-id={deco.id}
               className={`v2-layer-card${chosen ? ' is-selected' : ''}${deco.hidden ? ' is-hidden' : ''}${row.inGroup ? ' in-group' : ''}`}>
-              <LayerName deco={deco} disabled={props.disabled} selected={chosen} onSelect={props.onSelectOnly} onRename={props.onRename} />
+              <LayerName name={deco.name} label={label} disabled={props.disabled} selected={chosen}
+                onSelect={(additive) => props.onSelectOnly(deco.id, additive)} onRename={(name) => props.onRename(deco.id, name)} />
               <div className="v2-layer-card-tools">
                 <button type="button" className="v2-layer-grip"
                   disabled={props.disabled || groupLocked} aria-label={t(`ย้ายลำดับ ${label}`, `Reorder ${label}`)}
@@ -348,7 +353,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
           <div className="v2-layer-dimensions"><div>
             {(['w', 'h'] as const).map((axis) => {
               const value = bounds ? axis === 'w' ? bounds.x1 - bounds.x0 : bounds.y1 - bounds.y0 : 0
-              const label = axis === 'w' ? t('ความกว้าง', 'Width') : t('ความยาว', 'Height')
+              const label = axis === 'w' ? t('ความกว้าง', 'Width') : t('ความสูง', 'Height')
               return <div className="v2-layer-dimension" key={axis}><span>{label}</span>
                 <input type="range" min={MIN_ITEM_MM} max={Math.max(500, value * 1.5)} step={0.5} value={value} style={rangeFill(value, 1, Math.max(500, value * 1.5))} disabled={blocked}
                   aria-label={`${label} ${t('(เลื่อน)', '(slider)')}`} onChange={(event) => resize(axis, Number(event.target.value))} />
@@ -356,7 +361,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
               </div>
             })}
           </div><button type="button" className="v2-layer-aspect" aria-pressed={linked} disabled={blocked || uniform}
-            aria-label={t('ล็อกสัดส่วน', 'Lock aspect ratio')} title={t('ล็อกสัดส่วน', 'Lock aspect ratio')}
+            aria-label={t('ล็อกสัดส่วน', 'Lock aspect ratio')} title={linked ? t('ล็อกสัดส่วนอยู่ — กว้าง/สูงเปลี่ยนพร้อมกัน', 'Proportions locked — width and height change together') : t('ไม่ได้ล็อกสัดส่วน — กว้าง/สูงแยกกัน', 'Proportions unlocked — width and height are separate')}
             onClick={() => props.onLockAspect(!props.lockAspect)}><img src={aspectIcon} alt="" /></button></div>
           <div className="v2-layer-property"><label htmlFor={`${tabId}-rotation`}>{t('หมุน', 'Rotation')}</label>
             <LayerNumber id={`${tabId}-rotation`} label={t('มุมหมุน (องศา)', 'Rotation (degrees)')} value={selected[0]?.rot ?? 0}
@@ -368,6 +373,7 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
           </div></div>
         </>}
         {props.onAdvanced && selected.length > 0 && <button type="button" className="v2-layer-advanced" onClick={props.onAdvanced}>{t('ปรับแต่งเพิ่มเติม', 'More properties')}</button>}
+        {offCard}
       </>}
     </div>
   </section>
@@ -400,20 +406,19 @@ function LayerNumber({ value, label, disabled, min, id, onCommit }: {
     }} />
 }
 
-function LayerName({ deco, disabled, selected, onSelect, onRename }: { onSelect: EditorLayersPanelProps['onSelectOnly']; onRename: EditorLayersPanelProps['onRename']; deco: Deco; disabled: boolean; selected: boolean }) {
+// ชื่อชิ้น/ชื่อกลุ่มในเลเยอร์ — คลิก = เลือก, ดับเบิลคลิก = ตั้งชื่อ (ว่าง = กลับไปใช้ป้ายอัตโนมัติ)
+function LayerName({ name, label, disabled, selected, onSelect, onRename }: { name?: string; label: string; disabled: boolean; selected: boolean; onSelect(additive: boolean): void; onRename(name: string): void }) {
   const t = useT()
-  const lang = useLang()
   const [renaming, setRenaming] = useState(false)
-  const label = decoLabel(deco, lang)
   return renaming ? <input className="v2-layer-name-edit" aria-label={t('ชื่อเลเยอร์', 'Layer name')} maxLength={40} disabled={disabled}
-    defaultValue={deco.name ?? ''} placeholder={label} autoFocus onFocus={(event) => event.currentTarget.select()}
-    onBlur={(event) => { if (renaming && !disabled) { onRename(deco.id, event.currentTarget.value); setRenaming(false) } }}
+    defaultValue={name ?? ''} placeholder={label} autoFocus onFocus={(event) => event.currentTarget.select()}
+    onBlur={(event) => { if (renaming && !disabled) { onRename(event.currentTarget.value); setRenaming(false) } }}
     onKeyDown={(event) => {
       if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() }
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setRenaming(false) }
     }} /> : <button type="button" className="v2-layer-name" aria-pressed={selected}
     title={`${label} · ${t('ดับเบิลคลิกเพื่อเปลี่ยนชื่อ', 'Double-click to rename')}`}
-    onClick={(event) => onSelect(deco.id, event.shiftKey || event.ctrlKey || event.metaKey)}
+    onClick={(event) => onSelect(event.shiftKey || event.ctrlKey || event.metaKey)}
     onDoubleClick={() => { if (!disabled) setRenaming(true) }}>{label}</button>
 }
 

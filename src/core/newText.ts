@@ -1,4 +1,4 @@
-import type { Deco } from './artwork'
+import { paintsStroke, type Deco } from './artwork'
 import { luminance } from './artworkReview'
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -19,4 +19,19 @@ export function newTextColor(decos: readonly Deco[], base: string | null): strin
     if (d.type === 'text' && !d.hidden && !d.grad && !d.cell && readable(d.color)) return d.color
   }
   return base && HEX.test(base) && contrast('#222222', base) < contrast('#ffffff', base) ? '#ffffff' : '#222222'
+}
+
+/**
+ * สีของชิ้นที่วาดด้วยปากกา (U11 รายงานกระปุกโลหะ): รูปปิด = สีพื้นล่าสุดของรูปทรง/รูปวาดในงาน,
+ * เส้นเปิด = สีเส้นล่าสุดของเส้น/เส้นวาด; ยังไม่มี = undefined ใช้สีเริ่มต้นเดิม
+ */
+export function newPathColor(decos: readonly Deco[], closed: boolean): string | undefined {
+  for (let i = decos.length - 1; i >= 0; i--) {
+    const d = decos[i]
+    if ((d.type !== 'shape' && d.type !== 'path') || d.hidden || d.cutout || d.cell) continue
+    const line = paintsStroke(d) || (d.type === 'path' && !d.closed && d.fill === 'none')
+    const color = closed ? (line || d.grad ? null : d.fill) : line ? d.stroke : null
+    if (color && HEX.test(color)) return color
+  }
+  return undefined
 }

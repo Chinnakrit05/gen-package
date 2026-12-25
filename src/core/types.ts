@@ -58,6 +58,17 @@ export interface Dieline {
   faces?: FaceRegion[]
   // ขอบแผ่นที่ไดคัทเป็นฟันปลา: ความลึกร่อง (มม.) — เส้นไกด์ตัดตก/ปลอดภัยเดินตรงจากก้นร่อง ไม่เดินตามฟันทีละซี่
   zigDepth?: { top?: number; bottom?: number }
+  // ช่วงของแผ่นที่ถูกอีกชั้นพับทับเมื่อขึ้นรูป (ครีบซีลของซองหลังกลาง) — ลายพิมพ์ได้แต่มองไม่เห็น; พรีวิวเท่านั้น
+  covered?: CoveredRegion[]
+}
+
+export interface CoveredRegion {
+  x: number // มุมซ้ายบน
+  y: number
+  w: number
+  h: number
+  th: string
+  en: string
 }
 
 export interface FaceRegion {

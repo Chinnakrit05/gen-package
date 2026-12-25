@@ -41,7 +41,7 @@ describe('ป้ายด้านบน blueprint', () => {
       const d = generatePouch({ W: 140, D: 80, H: 215 }, getMaterial('pouch-foil'), { style: st.id }).label
       const texts = faceTexts(d)
       expect(texts, st.id).toContain('Front')
-      expect(texts, st.id).toContain('Back')
+      expect(texts.some((s) => s.startsWith('Back')), st.id).toBe(true)
       expect(texts, st.id).not.toContain('Handle')
       for (const f of d.faces ?? []) {
         expect(f.x, st.id).toBeGreaterThan(0)

@@ -693,9 +693,10 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
     : pillow
       ? [
           face(0, pf, 'ครีบซีล', 'Fin seal'),
-          face(pf, W / 2, 'หลัง', 'Back'),
+          // ซ้าย/ขวาตามที่อ่านจากด้านหลังถุง: ซีกซ้ายของแผ่นต่อกับขอบซ้ายของด้านหน้า พลิกดูหลังแล้วจึงอยู่ขวามือ
+          face(pf, W / 2, 'หลังซีกขวา', 'Back, right half'),
           face(pf + W / 2, W, 'หน้า', 'Front'),
-          face(pf + 1.5 * W, W / 2, 'หลัง', 'Back'),
+          face(pf + 1.5 * W, W / 2, 'หลังซีกซ้าย', 'Back, left half'),
           face(pf + 2 * W, pf, 'ครีบซีล', 'Fin seal'),
         ]
       : [
@@ -707,7 +708,9 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
         ]
 
   return {
-    label: { width, height: filmH, segments, panels, dims, ...(faces ? { faces } : {}), ...(tear === 'zigzag' ? { zigDepth } : {}) },
+    label: { width, height: filmH, segments, panels, dims, ...(faces ? { faces } : {}), ...(tear === 'zigzag' ? { zigDepth } : {}),
+      // ครีบซีลกว้าง pf พับแนบหลังไปทางซีกขวา (ตรงกับ regions ด้านบนและครีบใน PouchViewer3D) — ช่วงนี้ถูกบัง
+      ...(pillow ? { covered: [{ x: pf, y: 0, w: pf, h: filmH, th: 'ครีบทับ', en: 'Under seam' }] } : {}) },
     style,
     W,
     H,

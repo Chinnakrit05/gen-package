@@ -69,6 +69,7 @@ import { rotatedSelectionBounds, layerRows, isWholeGroup, transformSelection, ty
   makeTextEl,
   makeShapeEl,
   decoLabel,
+  layerLabels,
   alignToFace,
   fontCss,
   FONTS,
@@ -185,8 +186,8 @@ import { SwitchGuardModal } from './components/SwitchGuardModal'
 import { BgRemoveModal } from './components/BgRemoveModal'
 import { FileDropZone } from './components/FileDropZone'
 import { isLetterKey } from './core/hotkey'
-import { newTextColor } from './core/newText'
-import { avoidHoles, placeInView } from './core/placeInView'
+import { newPathColor, newTextColor } from './core/newText'
+import { avoidHoles, offsetStacked, placeInView } from './core/placeInView'
 import { DROP_MAX_FILES, isSvgFile, pickImageFiles, placeDropped } from './core/fileDrop'
 import { LegacyArtworkMatchDialog } from './components/LegacyArtworkMatchDialog'
 import { BODY_MIN, canRectBottle, defaultRectDepth, RECT_DEPTH_MAX, rectDepthMin, generateVessel, hasNeck, LABEL_STYLES, NECK_MIN, resolveNeckH, resolveShoulderH, SHOULDER_MIN, SHOULDER_STYLES, shoulderMax, LABEL_MIN, LABEL_OVERLAP, CAP_STYLES, defaultCapColor, keepLabelBox, neckDiameter, neckMaxD, TUBE_CAP_COLOR, TUBE_CAP_STYLES, type CapStyle, type LabelBox, type LabelStyle, type ShoulderStyle, type Vessel, type VesselShape } from './core/vessel'
@@ -733,7 +734,7 @@ function DimField({ label, value, min, max, disabled, unit: unitProp, step = 0.5
           createPortal(
             <div
               ref={menuRef}
-              className="field-pop-menu card"
+              className={`field-pop-menu card${btnRef.current?.closest('.editor-v2') ? ' v2-pop' : ''}`}
               style={{ position: 'fixed', left: menuPos.left, top: menuPos.top }}
             >
               <span className="field-head">
@@ -2744,6 +2745,9 @@ export default function App({
   const [modelLightsOpen, setModelLightsOpen] = useState(false)
   const v2Model = isV2 && !readOnly && sideTab === 'design'
   const [v2Advanced, setV2Advanced] = useState(false)
+  // แถบ ••• ปิดไปพร้อมการเลิกเลือก — เลือกชิ้นถัดไปแล้วไม่เด้งกลับมาบังแบบ (U7 รายงานกระปุกโลหะ); เลือกชิ้นต่อชิ้นโดยไม่เลิกเลือก = ยังเปิดอยู่
+  const nothingSelected = selectedIds.length === 0
+  useEffect(() => { if (nothingSelected) setV2Advanced(false) }, [nothingSelected])
   const [v2StyleTab, setV2StyleTab] = useState<'style' | 'print'>('style')
   const [v2ColorTarget, setV2ColorTarget] = useState<'fill' | 'stroke'>('fill')
   const [v2PanelClosed, setV2PanelClosed] = useState(false)
@@ -2864,6 +2868,8 @@ export default function App({
   const showNeck = kind === 'vessel' && hasNeck(mat.id)
   const neckEff = showNeck ? resolveNeckH(mat.id, H, neckH) : 0
   const bodyH = H - neckEff
+  const isTin = mat.id === 'aluminum' // กระป๋อง/กระปุกโลหะ: ใช้คำกลาง "ภาชนะ" แทน "ขวด" (U9 รายงานกระปุกโลหะ)
+  const vesselMatLabel = isTin ? t('วัสดุภาชนะ', 'Container material') : t('วัสดุขวด', 'Bottle material')
   const neckD = showNeck ? neckDiameter(W, D, vesselPolygon) : D // ⌀ คอที่ 3D วาดจริง (ไม่เกินตัวขวด)
   const capShown = capColor ?? (isTube ? TUBE_CAP_COLOR : defaultCapColor(capStyle)) // สีฝาที่ 3D ใช้อยู่จริง
   const shoulderEff = showNeck ? resolveShoulderH(mat.id, bodyH, shoulderH) : 0
@@ -4125,7 +4131,7 @@ export default function App({
               })()
             : t(`ภาชนะ ${t(mat.nameTh, mat.nameEn)} + ฉลากพันรอบ`, `${mat.nameEn} container + wrap label`),
       materialNameTh: t(mat.nameTh, mat.nameEn),
-      materialLabel: showNeck ? t('วัสดุขวด', 'Bottle material') : undefined,
+      materialLabel: showNeck ? vesselMatLabel : undefined,
       materialThickness: mat.thickness,
       W,
       D: neckD,
@@ -4202,7 +4208,7 @@ export default function App({
 
   // ชิ้นที่กดเพิ่ม → กึ่งกลางส่วนของแบบที่เห็นบนจอ (ผู้ใช้ขอ 23 ธ.ค. 2026; เห็นทั้งแผ่นอยู่ = กลางหน้าโชว์ตามเดิม)
   const sheetViewRef = useRef<SheetView | null>(null)
-  const inView = <T extends Deco>(els: T[]): T[] => (dieline ? avoidHoles(dieline, placeInView(dieline, els, sheetViewRef.current?.visible() ?? null)) : els)
+  const inView = <T extends Deco>(els: T[]): T[] => (dieline ? avoidHoles(dieline, offsetStacked(dieline, placeInView(dieline, els, sheetViewRef.current?.visible() ?? null), decos)) : els)
   const addImage = async (file: File | undefined) => {
     if (!file || !dieline) return
     if (cloud && !cloud.online) {
@@ -4381,7 +4387,7 @@ export default function App({
     if (sideTab === 'design') setPenMode(false)
   }, [sideTab])
   const addPath = (raw: RawAnchor[], closed: boolean) => {
-    const el = makePathEl(raw, closed)
+    const el = makePathEl(raw, closed, newPathColor(decos, closed)) // สีล่าสุดของงาน (U11 รายงานกระปุกโลหะ)
     if (!el) return
     setDecos((ds) => [...ds, el])
     setSelectedIds([el.id])
@@ -4583,11 +4589,11 @@ export default function App({
     if (selectedIds.length < 2 || isWholeGroup(decos, selectedIds)) return // เป็นกลุ่มเดียวอยู่แล้ว ไม่สร้างกลุ่มซ้ำ
     const gid = newGroupId()
     const sel = new Set(selectedIds)
-    setDecos((ds) => ds.map((d) => (sel.has(d.id) ? { ...d, groupId: gid } : d)))
+    setDecos((ds) => ds.map((d) => (sel.has(d.id) ? { ...d, groupId: gid, groupName: undefined } : d)))
   }
   const ungroupSelected = () => {
     const sel = new Set(selectedIds)
-    setDecos((ds) => ds.map((d) => (sel.has(d.id) ? { ...d, groupId: undefined } : d)))
+    setDecos((ds) => ds.map((d) => (sel.has(d.id) ? { ...d, groupId: undefined, groupName: undefined } : d)))
   }
   // รวม/หักลบ/ซ้อนทับรูปร่างที่เลือก (แผงสไตล์รูปร่าง V2 — ผู้ใช้ขอ 7 ธ.ค. 2026) → path ชิ้นเดียว ณ เลเยอร์ของชิ้นล่างสุด; undo ก้าวเดียว
   const booleanSelected = (op: ShapeBooleanOp) => {
@@ -4684,6 +4690,9 @@ export default function App({
     setDecos((ds) =>
       ds.map((d) => (d.id === id ? { ...d, name: name.trim() ? name.trim().slice(0, 40) : undefined } : d)),
     )
+  const layerNames = useMemo(() => layerLabels(decos, lang), [decos, lang])
+  const renameGroup = (gid: string, name: string) =>
+    setDecos((ds) => ds.map((d) => (d.groupId === gid ? { ...d, groupName: name.trim() ? name.trim().slice(0, 40) : undefined } : d)))
 
   // คีย์ลัด: Ctrl+Z/Ctrl+Shift+Z undo/redo, Delete ลบ, Esc เลิกเลือก, ลูกศรเลื่อน, Ctrl+D สำเนา
   // ข้ามเมื่อกำลังพิมพ์ในช่อง input/textarea (ไม่แย่งคีย์); ตัวอักษรเทียบผ่าน isLetterKey — แป้นไทยใช้ได้ทุกคีย์
@@ -5676,7 +5685,7 @@ export default function App({
       <div className="size-warn" role="status">
         {squeezed !== null && <p>
           <b>{t(`ฉลากเหลือสูง ${squeezed} ${mm}`, `Label is only ${squeezed} ${mm} high`)}{labelBox?.h !== undefined && t(` จากที่ตั้งไว้ ${labelBox.h}`, ` (set to ${labelBox.h})`)}</b>
-          {t('ลดความสูงไหล่ หรือเพิ่มความสูงตัวขวด', 'Lower the shoulder or make the body taller')}
+          {t(`ลดความสูงไหล่ หรือเพิ่มความสูง${isTin ? 'ตัวภาชนะ' : 'ตัวขวด'}`, 'Lower the shoulder or make the body taller')}
         </p>}
         {small.length > 0 && <p>
           <b>{t(`ตัวอักษรเล็กเกินอ่าน ${small.length} ชิ้น`, `${small.length} text item(s) too small to read`)}</b>
@@ -5805,17 +5814,17 @@ export default function App({
                 {LENGTH_UNITS.map((option) => <option key={option} value={option}>{t(unitLabelOf(option), option === 'in' ? 'inch' : option)}</option>)}
               </select>
             </div>
-            <h3>{t('ตัวขวด', 'Bottle body')}</h3>
+            <h3>{isTin ? t('ตัวภาชนะ', 'Container body') : t('ตัวขวด', 'Bottle body')}</h3>
             <DimField compact lengthUnit={unit} label={t('ความกว้าง', 'Body width')} value={W} min={30} max={250}
               disabled={modelBusy} onChange={(value) => changeDimension('W', value)} onEditBoundary={sizeEditBoundary} />
-            <DimField compact lengthUnit={unit} label={t('ความยาว', 'Body height')} value={bodyH} min={Math.max(BODY_MIN, 30 - neckEff)}
+            <DimField compact lengthUnit={unit} label={t('ความสูง', 'Body height')} value={bodyH} min={Math.max(BODY_MIN, 30 - neckEff)}
               max={300 - neckEff} disabled={modelBusy} onChange={setBodyH} onEditBoundary={sizeEditBoundary} />
             {vessel.rect && !vesselPolygon && <DimField compact lengthUnit={unit} label={t('ความลึก', 'Body depth')}
               value={Math.round(vessel.rect.b * 4) / 2} min={rectDepthMin(neckD)} max={RECT_DEPTH_MAX} disabled={modelBusy} onChange={(v) => changeRectDepth(v)} onEditBoundary={sizeEditBoundary} />}
-            <h3>{t('คอขวด', 'Bottle neck')}</h3>
-            <DimField compact lengthUnit={unit} label={t('ความกว้างคอขวด', 'Neck width')} value={neckD} min={20} max={neckMaxD(W, vesselPolygon)}
+            <h3>{isTin ? t('คอภาชนะ', 'Container neck') : t('คอขวด', 'Bottle neck')}</h3>
+            <DimField compact lengthUnit={unit} label={isTin ? t('ความกว้างคอ', 'Neck width') : t('ความกว้างคอขวด', 'Neck width')} value={neckD} min={20} max={neckMaxD(W, vesselPolygon)}
               disabled={modelBusy} onChange={(value) => changeDimension('D', value)} onEditBoundary={sizeEditBoundary} />
-            <DimField compact lengthUnit={unit} label={t('ความสูงคอขวด', 'Neck height')} value={neckEff} min={NECK_MIN}
+            <DimField compact lengthUnit={unit} label={isTin ? t('ความสูงคอ', 'Neck height') : t('ความสูงคอขวด', 'Neck height')} value={neckEff} min={NECK_MIN}
               max={Math.max(NECK_MIN, Math.min(150, 300 - bodyH))} disabled={modelBusy} onChange={setNeckLen} onEditBoundary={sizeEditBoundary} />
           </section>
           <section className="v2-model-section">
@@ -6276,7 +6285,7 @@ export default function App({
               onRemoveBg={() => { if (selected) { setPenMode(false); setBgRemoveId(selected.id) } }} />}
             {v2Tool === 'layers' && <EditorLayersPanel decos={decos} sheet={dieline} selectedIds={selectedIds} disabled={aiBusy || projectBusy}
               lockAspect={lockAspect} onLockAspect={setLockAspect} onSelect={selectDeco} onSelectOnly={selectOnly}
-              onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco}
+              onToggleHidden={toggleHidden} onToggleLocked={toggleLocked} onRename={renameDeco} onRenameGroup={renameGroup}
               onEdit={editDecos} onPatch={patchSelected} onAlign={alignSelected} onRestack={restackSelected}
               onAdvanced={() => setV2Advanced(true)} onClose={() => chooseV2Tool('elements')} />}
             {v2Tool === 'account' && <div className="v2-insertion-panel"><h2>{t('พื้นที่ทำงาน', 'Workspace')}</h2><p>{cloud ? t('พื้นที่ทำงานบนคลาวด์', 'Cloud workspace') : t('ทำงานบนเครื่องนี้', 'On this device')}</p><p className="hint">{cloud ? cloudSaveLabel(cloud.saveState, cloud.saveError, t) : t('งานบันทึกอัตโนมัติในเบราว์เซอร์นี้ สำรองงานได้ในเมนูส่งออก', 'Projects are saved in this browser. Back up your work from Export & files.')}</p>{cloud && <button type="button" onClick={() => setPricingOpen(true)}>{t('แพ็กเกจและเครดิต', 'Plan & credits')}</button>}<button type="button" onClick={() => chooseV2Tool('export')}>{t('สำรองและส่งออกงาน', 'Back up & export')}</button><div className="v2-version-row"><span>{t('หน้าตาเครื่องมือ', 'Editor layout')}</span><EditorVersionSwitch value={editorVersion} onChange={changeEditorVersion} /></div></div>}
@@ -6864,7 +6873,7 @@ export default function App({
             {showNeck && (
               <DimField
                 lengthUnit={unit}
-                label={t('สูงตัวขวด', 'Body height')}
+                label={isTin ? t('สูงตัวภาชนะ', 'Body height') : t('สูงตัวขวด', 'Body height')}
                 value={bodyH}
                 min={Math.max(BODY_MIN, 30 - neckEff)}
                 max={300 - neckEff}
@@ -6886,7 +6895,7 @@ export default function App({
                         ? t('จีบข้าง D', 'Side gusset D')
                         : t('ลึกก้น D', 'Bottom depth D')
                       : showNeck
-                        ? t('⌀ คอขวด D', '⌀ neck D')
+                        ? isTin ? t('⌀ คอภาชนะ D', '⌀ neck D') : t('⌀ คอขวด D', '⌀ neck D')
                         : t('⌀ ปาก/คอ D', '⌀ mouth/neck D')
                 }
                 value={neckD}
@@ -6901,7 +6910,7 @@ export default function App({
               <>
                 <DimField
                   lengthUnit={unit}
-                  label={t('สูงคอขวด', 'Neck height')}
+                  label={isTin ? t('สูงคอภาชนะ', 'Neck height') : t('สูงคอขวด', 'Neck height')}
                   value={neckEff}
                   min={NECK_MIN}
                   max={Math.max(NECK_MIN, Math.min(150, 300 - bodyH))}
@@ -7210,7 +7219,10 @@ export default function App({
                         </button>
                       )}
                       <p className="hint">
-                        {t(
+                        {notchInTopSeal(pouchStyle) ? t(
+                          `วัดจากขอบบนถุง: ซีลบน ${fmtMm(pouch.frontRect.y)} มม. — ถุงแบบนี้ข้างเป็นรอยพับ รอยฉีกจึงต้องอยู่ในแนวซีลบน${zipper ? ' ส่วนซิปอยู่ใต้ซีล ทั่วไป ~25–40 มม.' : ''} — ยืนยันกับโรงพิมพ์อีกครั้ง`,
+                          `Measured from the top edge: top seal ${fmtMm(pouch.frontRect.y)} mm — this pouch has folded sides, so the tear notch must sit within the top seal${zipper ? '; the zipper goes below it, typically ~25–40 mm' : ''} — confirm with your converter`,
+                        ) : t(
                           `วัดจากขอบบนถุง: ซีลบน ${fmtMm(pouch.frontRect.y)} มม. → รอยฉีก (ต้องพ้นซีล) → ซิป; ทั่วไปรอยฉีก ~12–20 มม. ซิป ~25–40 มม. (มีรูแขวน/ถุงใหญ่ลงได้ถึง ~50) — ยืนยันกับโรงพิมพ์อีกครั้ง`,
                           `Measured from the top edge: top seal ${fmtMm(pouch.frontRect.y)} mm → tear notch (below the seal) → zipper; typically notch ~12–20 mm, zipper ~25–40 mm (down to ~50 with a hang hole/large bags) — confirm with your converter`,
                         )}
@@ -7560,19 +7572,29 @@ export default function App({
                         const allSel = row.members.every((m) => isSelected(m.id))
                         return (
                           <li key={`grp-${row.groupId}`} className="deco-row group-head">
-                            <button
+                            {renamingId === row.groupId ? <div className="deco-item renaming">
+                              <span className="deco-tico group-ico" aria-hidden="true">▣</span>
+                              <input className="deco-name-edit" aria-label={t('ชื่อกลุ่ม', 'Group name')} defaultValue={row.name ?? ''} maxLength={40} placeholder={t('กลุ่ม', 'Group')} autoFocus
+                                onFocus={(e) => e.currentTarget.select()}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') { renameGroup(row.groupId, e.currentTarget.value); setRenamingId(null) }
+                                  else if (e.key === 'Escape') setRenamingId(null)
+                                }}
+                                onBlur={(e) => { renameGroup(row.groupId, e.currentTarget.value); setRenamingId(null) }} />
+                            </div> : <button
                               className={`deco-item${allSel ? ' active' : ''}`}
                               onClick={(e) => selectDeco(row.members[0].id, e.shiftKey || e.ctrlKey || e.metaKey)}
-                              title={t('กลุ่ม — คลิกเพื่อเลือกทั้งกลุ่ม', 'Group — click to select the whole group')}
+                              onDoubleClick={() => setRenamingId(row.groupId)}
+                              title={t('กลุ่ม — คลิกเพื่อเลือกทั้งกลุ่ม · ดับเบิลคลิกเพื่อตั้งชื่อ', 'Group — click to select the whole group · double-click to rename')}
                             >
                               <span className="deco-tico group-ico" aria-hidden="true">▣</span>
-                              <span className="deco-name">{t(`กลุ่ม (${row.members.length} ชิ้น)`, `Group (${row.members.length} items)`)}</span>
-                            </button>
+                              <span className="deco-name">{row.name ? `${row.name} (${row.members.length})` : t(`กลุ่ม (${row.members.length} ชิ้น)`, `Group (${row.members.length} items)`)}</span>
+                            </button>}
                             <button
                               className="deco-toggle"
                               title={t('แยกกลุ่ม', 'Ungroup')}
                               aria-label={t('แยกกลุ่มนี้', 'Ungroup this group')}
-                              onClick={() => setDecos((ds) => ds.map((x) => (x.groupId === row.groupId ? { ...x, groupId: undefined } : x)))}
+                              onClick={() => setDecos((ds) => ds.map((x) => (x.groupId === row.groupId ? { ...x, groupId: undefined, groupName: undefined } : x)))}
                             >
                               ⊟
                             </button>
@@ -7642,7 +7664,7 @@ export default function App({
                             title={t(`${decoLabel(d, lang)} — คลิกเลือก · ดับเบิลคลิกเพื่อตั้งชื่อ · Shift/Ctrl เลือกหลายชิ้น`, `${decoLabel(d, lang)} — click to select · double-click to rename · Shift/Ctrl to multi-select`)}
                           >
                             {thumb}
-                            <span className="deco-name">{decoLabel(d, lang)}</span>
+                            <span className="deco-name">{layerNames.get(d.id) ?? decoLabel(d, lang)}</span>
                           </button>
                         )}
                         <button
@@ -9448,7 +9470,7 @@ export default function App({
               qty, onQty: setQty, gutter, onGutter: setGutter,
               sheets: SHEET_PRESETS.filter((s) => s.id !== '24x35in').map((s, i) => ({ id: s.id, label: t(s.nameTh.replace(/ \(.*\)$/, '').replace('×', ' x '), s.nameEn.replace(/ \(.*\)$/, '').replace('×', ' x ')), recommended: i === 0 })),
               sheetId, onSheet: setSheetId,
-              materialLabel: showNeck ? t('วัสดุขวด', 'Bottle material') : undefined, // แผ่นนี้คือฉลาก — ยังเลือกวัสดุฉลากไม่ได้ (T8 รายงานขวด)
+              materialLabel: showNeck ? vesselMatLabel : undefined, // แผ่นนี้คือฉลาก — ยังเลือกวัสดุฉลากไม่ได้ (T8 รายงานขวด)
               custom: customSheet, onCustom: (c) => setCustomSheet({ w: clamp(c.w, 50, 2000), h: clamp(c.h, 50, 2000) }),
               material: t(mat.nameTh, mat.nameEn),
               diagram: imposition && imposition.count > 0

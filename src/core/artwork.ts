@@ -34,6 +34,7 @@ export interface BaseEl {
   locked?: boolean // ล็อก = ลาก/หมุน/ลบบน canvas ไม่ได้ (กันเผลอ)
   name?: string // ชื่อที่ผู้ใช้ตั้งเอง (โชว์ในแผงเลเยอร์แทนป้ายอัตโนมัติ)
   groupId?: string // ชิ้นที่ groupId เดียวกัน = กลุ่มเดียวกัน (เลือก/ย้ายพร้อมกัน)
+  groupName?: string // ชื่อกลุ่มที่ผู้ใช้ตั้งเอง (เก็บที่สมาชิกทุกชิ้น; ใช้คู่กับ groupId) — PROJECT_FILE_VERSION 45
   cell?: { r: number; c: number; h?: number } // h = ความสูงแถวที่ตั้งไว้ (มม.) เมื่อแถวถูกข้อความดันให้สูงกว่านั้น — ข้อความสั้นลงแล้วหดกลับถึงค่านี้; ช่องของตารางแบบปกติ (แถว/คอลัมน์ นับจาก 0; groupId = ตาราง) — tableOps.ts, PROJECT_FILE_VERSION 42
   flipX?: boolean // พลิกแนวนอน (สะท้อนรอบแกนตั้งผ่านจุดกึ่งกลาง)
   flipY?: boolean // พลิกแนวตั้ง
@@ -1722,6 +1723,24 @@ export function decoLabel(e: Deco, lang: 'th' | 'en' = 'th'): string {
   return n ? n[en ? 1 : 0] : en ? 'Shape' : 'รูปทรง'
 }
 
+/**
+ * ป้ายของทุกชิ้นในแผงเลเยอร์ — ชิ้นที่ยังไม่ได้ตั้งชื่อและป้ายซ้ำกัน (รูปวาด/สี่เหลี่ยม หลายสิบชิ้น) ต่อเลขตามลำดับวาด
+ * ข้อความใช้เนื้อความของมันเอง ไม่ต่อเลข
+ */
+export function layerLabels(decos: readonly Deco[], lang: 'th' | 'en' = 'th'): Map<string, string> {
+  const auto = (d: Deco) => d.type !== 'text' && !d.name?.trim()
+  const total = new Map<string, number>()
+  for (const d of decos) if (auto(d)) total.set(decoLabel(d, lang), (total.get(decoLabel(d, lang)) ?? 0) + 1)
+  const used = new Map<string, number>()
+  return new Map(decos.map((d) => {
+    const label = decoLabel(d, lang)
+    if (!auto(d) || (total.get(label) ?? 0) < 2) return [d.id, label]
+    const n = (used.get(label) ?? 0) + 1
+    used.set(label, n)
+    return [d.id, `${label} ${n}`]
+  }))
+}
+
 export function makeShapeEl(dieline: Dieline, shape: ShapeKind): ShapeEl {
   const b = faceBounds(dieline)
   const fw = b.x1 - b.x0
@@ -2055,7 +2074,7 @@ export function transformSelection(decos: Deco[], ids: Iterable<string>, op: Sel
 
 // แถวในแผงเลเยอร์ (บนสุด = หน้าสุด): กลุ่มที่มี ≥ 2 ชิ้นได้แถวหัวกลุ่ม ณ ตำแหน่งชิ้นบนสุดของกลุ่ม แล้วตามด้วยสมาชิกทั้งหมด
 // (ย่อหน้า) เรียงตามลำดับวาด — สมาชิกที่ไม่ได้อยู่ติดกันใน array ก็ถูกรวบมาไว้ใต้หัวกลุ่มเดียว
-export type LayerRow = { kind: 'head'; groupId: string; members: Deco[] } | { kind: 'item'; d: Deco; inGroup: boolean }
+export type LayerRow = { kind: 'head'; groupId: string; name?: string; members: Deco[] } | { kind: 'item'; d: Deco; inGroup: boolean }
 export function layerRows(decos: Deco[]): LayerRow[] {
   const rev = [...decos].reverse()
   const seen = new Set<string>()
@@ -2073,7 +2092,8 @@ export function layerRows(decos: Deco[]): LayerRow[] {
       rows.push({ kind: 'item', d, inGroup: false })
       continue
     }
-    rows.push({ kind: 'head', groupId: gid, members })
+    const name = members.find((x) => x.groupName)?.groupName
+    rows.push({ kind: 'head', groupId: gid, ...(name ? { name } : {}), members })
     for (const m of members) rows.push({ kind: 'item', d: m, inGroup: true })
   }
   return rows
@@ -2633,7 +2653,7 @@ export interface RawAnchor {
   ix?: number
   iy?: number
 }
-export function makePathEl(raw: RawAnchor[], closed: boolean): PathEl | null {
+export function makePathEl(raw: RawAnchor[], closed: boolean, color?: string): PathEl | null {
   if (raw.length < 2) return null
   const xs = raw.map((a) => a.x)
   const ys = raw.map((a) => a.y)
@@ -2659,8 +2679,8 @@ export function makePathEl(raw: RawAnchor[], closed: boolean): PathEl | null {
     x: x0,
     y: y0,
     rot: 0,
-    fill: closed ? '#2f8a99' : 'none',
-    stroke: closed ? 'none' : '#222222',
+    fill: closed ? color ?? '#2f8a99' : 'none',
+    stroke: closed ? 'none' : color ?? '#222222',
     strokeW: closed ? 0 : 2,
   }
 }
@@ -2789,7 +2809,7 @@ function drawPathBody(ctx: CanvasRenderingContext2D, e: PathEl, s: number, paint
 }
 
 // ================= ตารางข้อมูลโภชนาการ (อย.) =================
-// ค่าเริ่มต้นแบบมาตรฐานไทย (ตัวเลขตัวอย่าง ให้ผู้ใช้แก้)
+// ค่าเริ่มต้นแบบมาตรฐานไทย — ตัวเลขเป็น 0 ทั้งหมด เห็นชัดว่ายังไม่ได้กรอก (เดิมเป็นตัวเลขสมจริง เสี่ยงลืมแก้แล้วพิมพ์ผิด; U8 รายงาน Chips)
 export function makeNutritionEl(dieline: Dieline): NutritionEl {
   const b = faceBounds(dieline)
   const w = Math.max(40, Math.min(70, (b.x1 - b.x0) * 0.55))
@@ -2800,26 +2820,26 @@ export function makeNutritionEl(dieline: Dieline): NutritionEl {
     x: 0,
     y: 0,
     rot: 0,
-    serving: '1 ซอง (30 ก.)',
+    serving: '1 ซอง (0 ก.)',
     servings: '1',
-    energy: '150',
-    energyFat: '30',
+    energy: '0',
+    energyFat: '0',
     rows: [
-      { label: 'ไขมันทั้งหมด', value: '3 ก.', rdi: '5' },
-      { label: 'ไขมันอิ่มตัว', value: '1 ก.', rdi: '5', indent: true },
+      { label: 'ไขมันทั้งหมด', value: '0 ก.', rdi: '0' },
+      { label: 'ไขมันอิ่มตัว', value: '0 ก.', rdi: '0', indent: true },
       { label: 'โคเลสเตอรอล', value: '0 มก.', rdi: '0' },
-      { label: 'โปรตีน', value: '5 ก.' },
-      { label: 'คาร์โบไฮเดรตทั้งหมด', value: '25 ก.', rdi: '8' },
-      { label: 'ใยอาหาร', value: '1 ก.', rdi: '4', indent: true },
-      { label: 'น้ำตาล', value: '10 ก.', indent: true },
-      { label: 'โซเดียม', value: '150 มก.', rdi: '6' },
+      { label: 'โปรตีน', value: '0 ก.' },
+      { label: 'คาร์โบไฮเดรตทั้งหมด', value: '0 ก.', rdi: '0' },
+      { label: 'ใยอาหาร', value: '0 ก.', rdi: '0', indent: true },
+      { label: 'น้ำตาล', value: '0 ก.', indent: true },
+      { label: 'โซเดียม', value: '0 มก.', rdi: '0' },
     ],
     vitamins: [
-      { label: 'วิตามินเอ', value: '', rdi: '8' },
-      { label: 'วิตามินบี1', value: '', rdi: '10' },
-      { label: 'วิตามินบี2', value: '', rdi: '8' },
-      { label: 'แคลเซียม', value: '', rdi: '6' },
-      { label: 'เหล็ก', value: '', rdi: '4' },
+      { label: 'วิตามินเอ', value: '', rdi: '0' },
+      { label: 'วิตามินบี1', value: '', rdi: '0' },
+      { label: 'วิตามินบี2', value: '', rdi: '0' },
+      { label: 'แคลเซียม', value: '', rdi: '0' },
+      { label: 'เหล็ก', value: '', rdi: '0' },
     ],
     footnote: '* ร้อยละของปริมาณสารอาหารที่แนะนำต่อวัน สำหรับพลังงาน 2,000 กิโลแคลอรี',
   }
@@ -3278,6 +3298,7 @@ function parseBase(o: Record<string, unknown>): Omit<BaseEl, 'id'> {
     ...(o.locked === true ? { locked: true } : {}),
     ...(typeof o.name === 'string' && o.name.trim() ? { name: o.name.slice(0, 40) } : {}),
     ...(typeof o.groupId === 'string' && o.groupId ? { groupId: o.groupId.slice(0, 40) } : {}),
+    ...(typeof o.groupId === 'string' && o.groupId && typeof o.groupName === 'string' && o.groupName.trim() ? { groupName: o.groupName.slice(0, 40) } : {}),
     ...(o.cell && typeof o.cell === 'object' && Number.isInteger((o.cell as { r?: unknown }).r) && Number.isInteger((o.cell as { c?: unknown }).c)
       && (o.cell as { r: number }).r >= 0 && (o.cell as { c: number }).c >= 0 && (o.cell as { r: number }).r < 200 && (o.cell as { c: number }).c < 200
       ? { cell: { r: (o.cell as { r: number }).r, c: (o.cell as { c: number }).c, ...cellFloor((o.cell as { h?: unknown }).h) } } : {}),

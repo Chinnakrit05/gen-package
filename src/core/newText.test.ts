@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { faceBounds, makeTextEl, type TextEl } from './artwork'
 import { getMaterial } from './materials'
-import { newTextColor } from './newText'
+import { newPathColor, newTextColor } from './newText'
 import { generatePouch, POUCH_STYLES } from './pouch'
 import { TEMPLATES } from './templates'
 import { generateVessel } from './vessel'
@@ -35,5 +35,20 @@ describe('ข้อความใหม่เข้ากับงาน (U4 �
     expect(newTextColor([], '#2f3a2c')).toBe('#ffffff')
     expect(newTextColor([t('#fff7e6')], null)).toBe('#fff7e6')
     expect(newTextColor([t('#aa0000', { hidden: true })], '#ffffff')).toBe('#222222')
+  })
+})
+
+describe('สีชิ้นใหม่จากปากกา (U11 รายงานกระปุกโลหะ)', () => {
+  const shape = (o: object) => ({ id: 's', type: 'shape', shape: 'rect', x: 0, y: 0, w: 9, h: 9, rot: 0, fill: '#112233', stroke: 'none', strokeW: 0, ...o }) as never
+  it('รูปปิดใช้สีพื้นล่าสุด เส้นเปิดใช้สีเส้นล่าสุด ข้ามชิ้นซ่อน/เจาะ/ไล่สี/ช่องตาราง', () => {
+    const line = shape({ shape: 'line', fill: 'none', stroke: '#aa0000', strokeW: 1 })
+    const work = [shape({}), line, shape({ fill: '#445566' }), shape({ fill: '#000001', hidden: true }), shape({ fill: '#000002', cutout: true }),
+      shape({ fill: '#000003', cell: { r: 0, c: 0 } }), shape({ fill: '#000004', grad: { from: '#000000', to: '#ffffff', angle: 0 } })]
+    expect(newPathColor(work, true)).toBe('#445566')
+    expect(newPathColor(work, false)).toBe('#aa0000')
+  })
+  it('ยังไม่มีรูป = undefined (สีเริ่มต้นเดิม)', () => {
+    expect(newPathColor([t('#ff0000')], true)).toBeUndefined()
+    expect(newPathColor([shape({})], false)).toBeUndefined()
   })
 })

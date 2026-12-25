@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { elH, elW, makeImageEl, makeNutritionEl, makeShapeEl, makeTextEl, type Deco, type ShapeEl } from './artwork'
 import { makeTableGroup } from './editorElements'
 import { getMaterial } from './materials'
-import { avoidHoles, placeInView } from './placeInView'
+import { avoidHoles, offsetStacked, placeInView } from './placeInView'
 import { generatePouch } from './pouch'
 import { TEMPLATES } from './templates'
 import type { Dieline } from './types'
@@ -91,5 +91,22 @@ describe('ขนาดชิ้นใหม่คิดจากด้านห�
   it('ซองหลังกลาง: อิงด้านหน้า ไม่ใช่ทั้งแผ่นที่พันไปด้านหลัง', () => {
     const d = generatePouch({ W: 110, D: 50, H: 180 }, getMaterial('pouch-foil'), { style: 'pillow' }).label
     expect(makeShapeEl(d, 'ellipse').w).toBeCloseTo(44, 6)
+  })
+})
+
+describe('offsetStacked (U12 รายงานกระปุกโลหะ)', () => {
+  it('กดเพิ่มชนิดเดิมซ้ำ ๆ → เยื้องทีละ 5 มม. ไม่ทับกันพอดี', () => {
+    const work: Deco[] = [box(100, 80)]
+    for (let i = 1; i <= 3; i++) {
+      const [e] = offsetStacked(sheet, [{ ...box(100, 80), id: `n${i}` }], work)
+      expect([e.x, e.y]).toEqual([100 + 5 * i, 80 + 5 * i])
+      work.push(e)
+    }
+  })
+  it('ชนิดต่างกัน (ข้อความกลางกรอบ) หรือชิ้นซ่อน = อยู่กึ่งกลางตามเดิม และไม่เยื้องจนหลุดแผ่น', () => {
+    const circle: ShapeEl = { ...box(100, 80), shape: 'ellipse' }
+    expect(offsetStacked(sheet, [circle], [box(100, 80)])[0].x).toBe(100)
+    expect(offsetStacked(sheet, [box(100, 80)], [{ ...box(100, 80), hidden: true }])[0].x).toBe(100)
+    expect(offsetStacked(sheet, [box(278, 188)], [box(278, 188)])[0]).toMatchObject({ x: 278, y: 188 })
   })
 })

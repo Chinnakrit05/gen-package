@@ -1,7 +1,8 @@
 import { memo, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
-import { delHandlePos } from './delHandle'
+import { delCoversItem, delHandlePos } from './delHandle'
+import { coveredItems } from '../core/coveredZone'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
 import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, type SelectionTransform, elW, elH, elCenter, frameRect, isCurvedText, localFrame, MIN_ITEM_MM, flipTransform, fontCss, gradientId, gradientSVGString, hasImageMask, imageBorderSVG, imageDefsSVG, imageDrawAttrs, imageFilterUrl, imageUnderSVG, loadImageStyles, needsSilhouette, imageCoverRect, maskId, panelsBBox, fillImageRect, shapeVertices, isPolyShape, isRounded, roundedShapeD, hasEdge, edgedShapeD, dashArray, textInnerSVG, nutritionInnerSVG, pathSVG, pathDataString, pathAbsMap, pathPointEditable, isCutout, shapeUnderSVG, hasPattern, shapeSVG, type Deco, type FillImage, type ImageEl, type RawAnchor, type PathAnchor, type PathEl } from '../core/artwork'
@@ -1104,7 +1105,8 @@ export const DielineSVG = memo(function DielineSVG({
 
   // --- Pen tool: วาดเส้น/รูปเวกเตอร์ ---
   const [pen, setPen] = useState<RawAnchor[] | null>(null)
-  const [penHover, setPenHover] = useState<{ x: number; y: number } | null>(null)
+  // close = คลิกตรงนี้จะปิดรูป, join = คลิกตรงนี้จะวาดต่อจากปลายเส้นเดิม — บอกให้เห็นก่อนคลิก (U2/U10 รายงานกระปุกโลหะ 25 ธ.ค. 2026)
+  const [penHover, setPenHover] = useState<{ x: number; y: number; close?: boolean; join?: { id: string; first: boolean } } | null>(null)
   const penDrag = useRef<{ idx: number; ax: number; ay: number; moved: boolean } | null>(null)
   const penClosing = useRef(false) // กำลังปิดวง (ลากได้เพื่อทำโค้งที่จุดปิด)
   const penLastDown = useRef<{ t: number; x: number; y: number } | null>(null) // ตรวจดับเบิลคลิกเอง (pointer capture กิน dblclick)
@@ -1174,6 +1176,16 @@ export const DielineSVG = memo(function DielineSVG({
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [penMode, decos, onExtendPath])
+  // ปลายเส้นเดิมที่คลิกตรงนี้แล้วจะวาดต่อ — กด Alt = เริ่มเส้นใหม่แม้อยู่ชิดปลายเดิม
+  const penEndAt = (p: { x: number; y: number }, alt: boolean) => {
+    let hit: (typeof penEnds)[number] | null = null
+    let best = alt || pen?.length ? -1 : pxToMm(PEN_CLOSE_PX)
+    for (const en of penEnds) {
+      const dd = Math.hypot(p.x - en.x, p.y - en.y)
+      if (dd <= best) { best = dd; hit = en }
+    }
+    return hit
+  }
   // เป้าดูดของปากกา: ชุดเดียวกับลากชิ้น (กึ่งกลางแผ่น/ขอบ-กึ่งกลางแผง/ชิ้นอื่น) + เส้นไกด์ — จุดที่วาดอยู่บวกตอนใช้
   const penSnapT = useMemo(() => {
     if (!penMode) return null
@@ -1182,6 +1194,14 @@ export const DielineSVG = memo(function DielineSVG({
     return t
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [penMode, dieline, decos, shownGuides])
+  // กากบาทลบจะทับชิ้นเล็กข้าง ๆ พอดี = ไม่แสดง (ที่อยู่ของกากบาทไม่เปลี่ยน; ลบด้วยถังขยะ/Delete แทน)
+  const delHidden = (d: Deco, fx: number, fy: number, w: number, h: number) => {
+    const p = delHandlePos(fx, fy, w, h, d.rot + rot, hpx(DEL_GAP_PX))
+    const c = elCenter(d)
+    const a = (d.rot * Math.PI) / 180
+    const at = { x: c.x + (p.x - c.x) * Math.cos(a) - (p.y - c.y) * Math.sin(a), y: c.y + (p.x - c.x) * Math.sin(a) + (p.y - c.y) * Math.cos(a) }
+    return delCoversItem(at, hpx(HANDLE_HIT_PX + 1), decos.flatMap((o) => (o.id === d.id || o.hidden || o.locked ? [] : rotatedSelectionBounds([o], [o.id]) ?? [])))
+  }
   const setSnapLines = (vx: number | null, vy: number | null) => {
     if (vx !== snap.vx || vy !== snap.vy) setSnap({ vx, vy })
   }
@@ -1270,15 +1290,7 @@ export const DielineSVG = memo(function DielineSVG({
     }
     // คลิกที่ปลายเส้นเปิดเดิม (ยังไม่ได้วาด) = วาดต่อจากปลายนั้น — ปลายแรกกลับทิศให้ปลายที่คลิกเป็นจุดล่าสุด
     if (!pts.length && penEnds.length) {
-      let hit: (typeof penEnds)[number] | null = null
-      let best = pxToMm(PEN_CLOSE_PX)
-      for (const en of penEnds) {
-        const dd = Math.hypot(raw.x - en.x, raw.y - en.y)
-        if (dd <= best) {
-          best = dd
-          hit = en
-        }
-      }
+      const hit = penEndAt(raw, e.altKey)
       const src = hit && decos.find((d) => d.id === hit!.id)
       if (hit && src && src.type === 'path') {
         let rawPts = pathToRaw(src)
@@ -1339,7 +1351,9 @@ export const DielineSVG = memo(function DielineSVG({
       })
     } else {
       const p = penPoint(e, raw)
-      setPenHover({ x: p.x, y: p.y })
+      const join = penEndAt(raw, e.altKey)
+      const close = penHit(pen ?? [], raw, pxToMm(1), e.pointerType === 'touch') === 'close'
+      setPenHover({ x: p.x, y: p.y, ...(close ? { close } : {}), ...(join ? { join: { id: join.id, first: join.first } } : {}) })
     }
   }
 
@@ -2721,7 +2735,7 @@ export const DielineSVG = memo(function DielineSVG({
                         </g>
                       )
                     })}
-                {editable && single && pointEdit !== d.id && onRemove && !d.locked && (
+                {editable && single && pointEdit !== d.id && onRemove && !d.locked && !delHidden(d, fx, fy, w, h) && (
                   // กากบาทลบ — เยื้องออกนอกมุมขวาบนเล็กน้อยให้พ้นมือจับปรับขนาด
                   <g
                     className="del-handle"
@@ -2804,6 +2818,21 @@ export const DielineSVG = memo(function DielineSVG({
           {penEnds.map((en) => (
             <circle key={`${en.id}-${en.first ? 0 : 1}`} cx={en.x} cy={en.y} r={hpx(4)} fill={HANDLE_FILL} stroke={SEL_COLOR} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
           ))}
+          {(() => {
+            const j = penHover?.join
+            const en = j && penEnds.find((o) => o.id === j.id && o.first === j.first)
+            if (!en) return null
+            // ชี้อยู่ในระยะวาดต่อ: วงทึบ + คำบอก (ตั้งตรงบนจอเสมอแม้หมุนมุมมอง)
+            return <g className="pen-join">
+              <circle cx={en.x} cy={en.y} r={hpx(PEN_CLOSE_PX)} fill={SEL_COLOR} fillOpacity={0.15} stroke={SEL_COLOR} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+              <circle cx={en.x} cy={en.y} r={hpx(5)} fill={SEL_COLOR} stroke={HANDLE_FILL} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+              <g transform={rot ? `rotate(${-rot} ${en.x} ${en.y})` : undefined}>
+                <text x={en.x} y={en.y - hpx(18)} textAnchor="middle" fontSize={hpx(12)} fontWeight={600} fill={SEL_COLOR} stroke="#ffffff" strokeWidth={hpx(3)} strokeLinejoin="round" paintOrder="stroke">
+                  {t('วาดต่อจากเส้นเดิม · กด Alt เพื่อเริ่มเส้นใหม่', 'Continue this line · hold Alt to start a new one')}
+                </text>
+              </g>
+            </g>
+          })()}
         </g>
       )}
 
@@ -2824,7 +2853,17 @@ export const DielineSVG = memo(function DielineSVG({
         return (
           <g className="pen-preview" pointerEvents="none">
             <path d={d} fill="none" stroke={SEL_COLOR} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
-            {penHover && (
+            {penHover?.close && (() => {
+              // คลิกตรงนี้ = ปิดรูป: แสดงช่วงปิดจริง (รวมแขนโค้งของจุดแรก) + พื้นรูปจาง ๆ ก่อนคลิก
+              const f = pen[0]
+              const seg = `C ${last.ox ?? last.x} ${last.oy ?? last.y} ${f.ix ?? f.x} ${f.iy ?? f.y} ${f.x} ${f.y}`
+              return <g className="pen-close">
+                <path d={`${d} ${seg} Z`} fill={SEL_COLOR} fillOpacity={0.12} stroke="none" />
+                <path d={`M ${last.x} ${last.y} ${seg}`} fill="none" stroke={SEL_COLOR} strokeWidth={1.4} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+                <circle cx={f.x} cy={f.y} r={hpx(7)} fill="none" stroke={SEL_COLOR} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
+              </g>
+            })()}
+            {penHover && !penHover.close && (
               <path
                 d={
                   last.ox != null
@@ -2924,6 +2963,29 @@ export const DielineSVG = memo(function DielineSVG({
         </g>
       )}
 
+      {/* ช่วงที่อีกชั้นพับทับเมื่อขึ้นรูป (ครีบซีลหลังกลาง) — ลายทแยงจาง ๆ; มีเนื้อหาล้ำเข้าไป = สีส้ม + จำนวนชิ้น (พรีวิวเท่านั้น) */}
+      {guides && dieline.covered?.map((z, i) => {
+        const n = coveredItems(dieline, z, decos).length
+        const ink = n ? '#b45309' : '#5f7a80'
+        const cx = z.x + z.w / 2
+        const cy = z.y + z.h / 2
+        const fs = Math.max(2.5, Math.min(5, z.w * 0.5))
+        return (
+          <g key={`cov${i}`} className={`covered-zone${n ? ' is-hit' : ''}`} filter={markFilter} pointerEvents="none">
+            <defs>
+              <pattern id={`${holeId}-cov${i}`} width={3} height={3} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line x1={0} y1={0} x2={0} y2={3} stroke={ink} strokeWidth={0.5} />
+              </pattern>
+            </defs>
+            <rect x={z.x} y={z.y} width={z.w} height={z.h} fill={`url(#${holeId}-cov${i})`} opacity={n ? 0.6 : 0.3} />
+            <line x1={z.x + z.w} y1={z.y} x2={z.x + z.w} y2={z.y + z.h} stroke={ink} strokeWidth={1} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+            <text x={cx} y={cy} transform={`rotate(-90 ${cx} ${cy})`} textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight={700}
+              fill={ink} stroke="#ffffff" strokeWidth={fs * 0.25} strokeLinejoin="round" paintOrder="stroke">
+              {t(z.th, z.en)}{n > 0 && t(` · บังอยู่ ${n} ชิ้น`, ` · hides ${n} item${n > 1 ? 's' : ''}`)}
+            </text>
+          </g>
+        )
+      })}
       {guides && (
         <g className="guides" filter={markFilter} pointerEvents="none">
           {guides.safe.map((poly, i) => (

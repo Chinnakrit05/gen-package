@@ -23,6 +23,29 @@ export function placeInView<T extends Deco>(dieline: Pick<Dieline, 'width' | 'he
   return els.map((e) => ({ ...e, x: e.x + dx, y: e.y + dy }))
 }
 
+const STACK_STEP = 5 // มม. เท่าระยะเยื้องตอนวาง (Ctrl+V)
+const STACK_SAME = 0.5 // มม. กึ่งกลางห่างกันไม่เกินนี้ = ทับกันพอดี
+/**
+ * ชิ้นใหม่ที่กึ่งกลางตรงกับชิ้นชนิดเดียวกันที่มีอยู่ (กดเพิ่มข้อความ/รูปทรงเดิมซ้ำ) → เยื้องลงขวาทีละ 5 มม. ให้เห็นว่ามีสองชิ้น
+ * (U12 รายงานกระปุกโลหะ); เทียบเฉพาะชนิดเดียวกัน ข้อความชิ้นแรกบนรูปทรงจึงยังอยู่กึ่งกลางรูป และไม่เยื้องจนหลุดแผ่น
+ */
+export function offsetStacked<T extends Deco>(dieline: Pick<Dieline, 'width' | 'height'>, els: readonly T[], decos: readonly Deco[]): T[] {
+  const kind = (d: Deco) => (d.type === 'shape' ? `shape:${d.shape}` : d.type)
+  const mid = (d: Deco) => ({ x: d.x + elW(d) / 2, y: d.y + elH(d) / 2 })
+  const there = decos.filter((d) => !d.hidden).map((d) => ({ kind: kind(d), ...mid(d) }))
+  const stacked = (shift: number) => els.some((e) => {
+    const m = mid(e)
+    return there.some((o) => o.kind === kind(e) && Math.abs(o.x - m.x - shift) <= STACK_SAME && Math.abs(o.y - m.y - shift) <= STACK_SAME)
+  })
+  if (!els.length || !stacked(0)) return [...els]
+  const x1 = Math.max(...els.map((e) => e.x + elW(e)))
+  const y1 = Math.max(...els.map((e) => e.y + elH(e)))
+  for (let s = STACK_STEP; x1 + s <= dieline.width && y1 + s <= dieline.height; s += STACK_STEP) {
+    if (!stacked(s)) return els.map((e) => ({ ...e, x: e.x + s, y: e.y + s }))
+  }
+  return [...els]
+}
+
 type Rect = SheetRect
 const HOLE_GAP = 3 // มม. ห่างช่องเจาะและขอบแผง
 const MIN_SHORT = 8 // มม. ชิ้นเดี่ยวย่อแล้วด้านสั้นเล็กกว่านี้ = ไปแผงอื่นดีกว่า
