@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BLEED_MM, computeGuides, offsetPolygon } from './guides'
 import { TEMPLATES } from './templates'
 import { getMaterial } from './materials'
+import { generatePouch } from './pouch'
 import type { Panel, Vec2 } from './types'
 
 const bb = (p: Vec2[]) => {
@@ -84,4 +85,20 @@ describe.each(TEMPLATES.map((t) => [t.id, t] as const))('guides: template %s', (
       ),
     ).toBe(true)
   })
+})
+
+describe('ไกด์ของขอบฟันปลา (T5 รายงาน Chips)', () => {
+  for (const [style, bottom] of [['pillow', true], ['flat', true], ['gusset', false], ['stand', false]] as const) {
+    it(`${style}: เส้นตัดตกตามขอบฟันปลาเป็นเส้นตรงยาว ห่างก้นร่องเท่าระยะตัดตก`, () => {
+      const d = generatePouch({ W: 150, D: 60, H: 220, handle: false }, getMaterial('pouch-foil'), { style, addons: { tear: 'zigzag' } }).label
+      for (const bleed of [3, 5]) {
+        const g = computeGuides(d, bleed)
+        const total = (l: { x: number; y: number }[]) => l.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - l[i].x, p.y - l[i].y), 0)
+        expect(Math.min(...g.bleed.map(total))).toBeGreaterThan(20) // ไม่มีขีดสั้นกระจาย
+        const ys = g.bleed.flat().map((p) => p.y)
+        expect(Math.min(...ys)).toBeCloseTo(d.zigDepth!.top! + bleed, 1)
+        expect(Math.max(...ys)).toBeCloseTo(d.height - (bottom ? d.zigDepth!.bottom! : 0) - bleed, 1)
+      }
+    })
+  }
 })

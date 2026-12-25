@@ -1810,6 +1810,15 @@ export function alignToFace(dieline: Dieline, e: Deco, mode: AlignMode): Deco {
   return { ...e, x: e.x + x - from.x, y: e.y + y - from.y }
 }
 
+// ชิ้นที่ปุ่มสีหลักลงที่ "เส้น" ไม่ใช่สีพื้น: เส้นตรง และเส้นปากกาเปิดที่พื้นไม่มีทางเห็น (สองจุดไม่มีแขน);
+// เลือกหลายชิ้น (ไม่มีปุ่มสีเส้นแยก) นับเส้นเปิดที่ยังไม่มีสีพื้นด้วย — T3 รายงาน Chips ai-pilot (25 ธ.ค. 2026)
+export function paintsStroke(d: Deco, multi = false): boolean {
+  if (d.type === 'shape') return d.shape === 'line'
+  if (d.type !== 'path' || d.closed || d.subpaths?.length) return false
+  if (d.anchors.length <= 2 && d.anchors.every((a) => a.ox === undefined && a.ix === undefined)) return true
+  return multi && !d.grad && (!d.fill || d.fill === 'none')
+}
+
 // ขนาดข้อความเปลี่ยน (ขนาดตัวอักษร/ฟอนต์/น้ำหนัก/ระยะห่าง/พิมพ์แก้) → วางใหม่ให้จุดยึดไม่เลื่อน (T7 รายงาน ai-pilot รอบ 3)
 // จัดกลาง = คงกึ่งกลาง, ชิดขวา = คงขอบขวา, ชิดซ้าย = คงขอบซ้าย; ชิ้นที่อยู่กึ่งกลางด้านของมันพอดี (เช่นเพิ่งเพิ่ม) = คงกึ่งกลางทุกแบบ
 // แนวตั้งคงขอบบน (บรรทัดใหม่งอกลงล่าง) ยกเว้นอยู่กึ่งกลางด้าน/ช่องตาราง/อักษรโค้ง — ส่ง dieline = null ตอนพิมพ์แก้ ไม่ดูกึ่งกลางด้าน

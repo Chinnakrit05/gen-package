@@ -251,7 +251,13 @@ export function pouchZipLayout(st: number, H: number, addons: PouchAddons = {}):
 // ตำแหน่ง marker ร่วม dieline/ตรวจไฟล์
 export const HANG_HOLE_R = 4
 export const FLAT_HANG_HEADER = 2 * HANG_HOLE_R + 4 // หัวซองแบนเมื่อมีรูแขวน (มม.)
-export const hangHoleY = (st: number) => Math.min(st * 0.5, st - HANG_HOLE_R - 1)
+// รูแขวน + บาก V บนถุงข้างพับ: ทั้งคู่ต้องอยู่ในซีลบน → รูชิดขอบบน บากอยู่ใต้รู หัวซองสูงอย่างน้อย NOTCH_HANG_HEADER
+// (ซีล 10 มม. ของซองหลังกลางไม่มีตำแหน่งที่ผ่านทั้งสองอย่าง — T4 รายงาน Chips ai-pilot, 25 ธ.ค. 2026)
+export const NOTCH_HANG_HEADER = 20
+const NOTCH_HANG_HOLE_Y = HANG_HOLE_R + 3
+export const hangHoleY = (st: number, aboveNotch = false) => aboveNotch ? NOTCH_HANG_HOLE_Y : Math.min(st * 0.5, st - HANG_HOLE_R - 1)
+/** แนวรอยบากอัตโนมัติ กึ่งกลางช่วงที่ใช้ได้: พ้นรูแขวน 1 มม. และไม่เลยซีลบน */
+const tearUnderHole = (st: number) => (NOTCH_HANG_HOLE_Y + HANG_HOLE_R + 1 + st) / 2
 // จุก (spout): r = รัศมีคอจุก; "เรือ" (ส่วนเชื่อม) กว้าง bw สอดลงจากขอบบนลึก bh ระหว่างฟิล์มสองชั้น
 export const spoutMarker = (W: number, st: number) => {
   const r = Math.min(W, 90) * 0.1
@@ -305,7 +311,10 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
   const flatHeader = flat && hung ? FLAT_HANG_HEADER : FLAT_SEAL
   // ถุงตั้ง: ซีลบนแคบ 5 มม. (รอยฉีกยังพ้นซีลได้) — มีรูแขวน → หัวถุงกว้างพอเจาะรู
   const standTop = hung ? Math.max(DOYPACK_TOP_SEAL, FLAT_HANG_HEADER) : DOYPACK_TOP_SEAL
-  const st = gus ? BRICK_SEAL : flat ? flatHeader : style === 'stand' || kseal ? standTop : POUCH_TOP_SEAL
+  // ข้างพับ + รูแขวน + บาก V: หัวซองสูงพอให้อยู่ด้วยกัน (ซองข้างจีบ 20 มม. พออยู่แล้ว)
+  const notchHang = hung && notchInTopSeal(style) && resolveTear(zipper, addons, style) === 'notch'
+  const st = gus ? BRICK_SEAL : flat ? flatHeader : style === 'stand' || kseal ? standTop : notchHang ? NOTCH_HANG_HEADER : POUCH_TOP_SEAL
+  const holeY = hangHoleY(st, notchHang)
   const sb = gus ? BRICK_SEAL : flat ? FLAT_SEAL : pillow ? POUCH_TOP_SEAL : 0 // ไม่มีก้น → ใช้ริมซีลล่างแทน
   const pss = flat ? FLAT_SEAL : style === 'stand' || kseal ? DOYPACK_SEAL : ss // ซีลข้างบนแผง (แบบแผงแยก)
   // doypack: แต่ละแผงยาวลงไปครึ่งก้น (ก้น gusset พับ W สอดระหว่างหน้า-หลัง สูง D/2)
@@ -332,7 +341,7 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
     tear !== 'notch'
       ? undefined
       : foldedSides
-        ? Math.min(st + H - 3, Math.max(3, addons.tearAt ?? tearInSealAt(st)))
+        ? Math.min(st + H - 3, Math.max(3, addons.tearAt ?? (notchHang ? tearUnderHole(st) : tearInSealAt(st))))
         : zl
           ? zl.tearY
           : Math.min(st + H - 3, Math.max(3, addons.tearAt ?? tearAtDefault(st, H)))
@@ -410,10 +419,11 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
   const foldRegions = regions.filter((r) => r.b - r.a > 1e-6)
   // ขอบบนฟันปลา: แทนขอบบนของเส้นตัดรอบแผ่น — ร่องที่ตัดทิ้งเข้า trims ให้ 3D
   const zigGaps: Vec2[][] = []
+  const zigDepth: NonNullable<Dieline['zigDepth']> = {}
   const topEdge = (() => {
     if (tear !== 'zigzag') return ` L ${width} 0`
-    const hy = hung ? hangHoleY(st) - HANG_HOLE_R - 1 : Infinity // ร่องฟันไม่กินถึงรูแขวน
-    const d = Math.max(0.8, Math.min(zigzagDepth(st), hy))
+    const hy = hung ? holeY - HANG_HOLE_R - 1 : Infinity // ร่องฟันไม่กินถึงรูแขวน
+    const d = (zigDepth.top = Math.max(0.8, Math.min(zigzagDepth(st), hy)))
     // ระยะฟันลงตัวพอดีกับกว้างหน้า — ขอบถุงสองข้างเป็นยอดฟัน
     const p = W / Math.max(1, Math.round(W / ZIGZAG_PITCH))
     const z = zigzagEdge(foldRegions, d, p)
@@ -425,7 +435,7 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
   const zigBottom = tear === 'zigzag' && (flat || pillow)
   const bottomEdge = (() => {
     if (!zigBottom) return ` L ${width} ${filmH} L 0 ${filmH}`
-    const d = Math.max(0.8, zigzagDepth(sb))
+    const d = (zigDepth.bottom = Math.max(0.8, zigzagDepth(sb)))
     const p = W / Math.max(1, Math.round(W / ZIGZAG_PITCH))
     const z = zigzagEdge(foldRegions, d, p)
     for (const g of z.gaps) zigGaps.push(g.map((q) => P(q.x, filmH - q.y)))
@@ -611,8 +621,8 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
     const hr = HANG_HOLE_R
     // เจาะทะลุทั้งสองชั้น → doypack มีรูทั้งแผงหน้าและหลัง
     for (const cx of two ? [fcx, W + W / 2] : [fcx]) {
-      segments.push(cut(circlePath(cx, hangHoleY(st), hr)))
-      hangHoles.push({ x: cx, y: hangHoleY(st), r: hr, cut: true })
+      segments.push(cut(circlePath(cx, holeY, hr)))
+      hangHoles.push({ x: cx, y: holeY, r: hr, cut: true })
     }
     // ถุงฟิล์มม้วน (แผ่นเดียว): ชั้นอื่นที่ซ้อนตรงรูทะลุด้วยตอนเจาะหลังขึ้นรูป — หาจากตำแหน่งจริงกลางถุง (X = W/2) ทุกช่วงฟิล์ม
     // ซองหลังกลาง: กลางหลังคือรอยต่อ → รูคร่อมปลายฟิล์มทั้งสองข้าง (หลังซีกซ้าย+ครีบ / หลังซีกขวา+ครีบ) ไม่งั้นหลังปิดรูไว้
@@ -626,7 +636,7 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
         const key = Math.round(u * 1000)
         if (seen.has(key)) continue
         seen.add(key)
-        hangHoles.push({ x: u, y: hangHoleY(st), r: hr, cut: false })
+        hangHoles.push({ x: u, y: holeY, r: hr, cut: false })
       }
     }
     dims.push({ a: P(fcx - hr, 0), b: P(fcx + hr, 0), label: `รูแขวน ⌀${fmt(2 * hr)}` })
@@ -697,7 +707,7 @@ export function generatePouch(box: BoxParams, _mat: Material, opts: PouchOpts = 
         ]
 
   return {
-    label: { width, height: filmH, segments, panels, dims, ...(faces ? { faces } : {}) },
+    label: { width, height: filmH, segments, panels, dims, ...(faces ? { faces } : {}), ...(tear === 'zigzag' ? { zigDepth } : {}) },
     style,
     W,
     H,

@@ -125,3 +125,18 @@ describe('pouchAddons: เก็บตำแหน่งซิป/รอยฉ�
     expect(back.ok && back.project.pouchAddons).toEqual({ zipAt: 40, tearAt: 22 })
   })
 })
+
+describe('บาก V + รูแขวนบนถุงข้างพับ (T4 รายงาน Chips)', () => {
+  for (const style of ['pillow', 'gusset'] as const)
+    for (const zipper of [false, true])
+      it(`${style}${zipper ? ' + ซิป' : ''}: ค่าอัตโนมัติผ่านหลักการผลิต`, () => {
+        const make = (addons: object) => generatePouch({ W: 150, D: 60, H: 220, handle: false }, getMaterial('pouch-foil'), { style, zipper, addons: { tear: 'notch', ...addons } })
+        const p = make({ hangHole: true })
+        expect(pouchZipIssues(p).filter((i) => i.level === 'error')).toEqual([])
+        const hole = p.hangHoles[0]
+        expect(hole.y - hole.r).toBeGreaterThanOrEqual(3)
+        expect(p.tearY! - 2.5).toBeGreaterThanOrEqual(hole.y + hole.r + 1)
+        expect(p.tearY! + 2.5).toBeLessThanOrEqual(p.frontRect.y)
+        if (style === 'pillow') expect([make({}).frontRect.y, p.frontRect.y]).toEqual([10, 20]) // หัวซองสูงขึ้นเฉพาะเมื่อใช้คู่กัน
+      })
+})

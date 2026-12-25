@@ -144,7 +144,7 @@ export const MATERIALS: Material[] = [
     processEn: 'Print + laminate + edge-seal into a pouch',
     color: '#e7e3d8',
     roughness: 0.32,
-    metalness: 0.55,
+    metalness: 0.3, // 0.55 กินสีพิมพ์ไปครึ่งหนึ่ง เหลืองในเงาออกมะกอก (T7 รายงาน Chips; วัด ΔE 12.6 → 8.0)
     note: 'ถุงฟิล์มซีลขอบ — blueprint ที่เห็นคือแผ่นฟิล์มแบนก่อนขึ้นรูปถุง พร้อมส่งพิมพ์',
     noteEn: 'Edge-sealed film pouch — the blueprint shows the flat film before forming, ready to print',
   },

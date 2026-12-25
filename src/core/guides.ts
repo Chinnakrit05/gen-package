@@ -308,7 +308,29 @@ export function guidesSVGLayer(g: Guides): string {
   return `  <g id="guides" inkscape:groupmode="layer" inkscape:label="guides">\n${safe}\n${bleed}\n  </g>\n`
 }
 
-export function computeGuides(d: Pick<Dieline, 'panels' | 'segments'>, bleed = BLEED_MM): Guides {
+// ขอบฟันปลา → เส้นตรงที่ก้นร่อง (ทั้งเส้นตัดและ outline) ก่อนคิดไกด์: offset ตามฟันทีละซี่แตกเป็นขีดสั้น (T5 รายงาน Chips)
+type GuideSource = Pick<Dieline, 'panels' | 'segments'> & Partial<Pick<Dieline, 'zigDepth' | 'height'>>
+function flattenZigzag(d: GuideSource): Pick<Dieline, 'panels' | 'segments'> {
+  const top = d.zigDepth?.top ?? 0
+  const bottom = d.zigDepth?.bottom ?? 0
+  if (!top && !bottom) return d
+  const y1 = bottom && d.height ? d.height - bottom : Infinity
+  const flat = (p: Vec2): Vec2 => ({ x: p.x, y: Math.min(y1, Math.max(top, p.y)) })
+  return {
+    panels: d.panels.map((p) => ({ ...p, outline: p.outline.map(flat) })),
+    segments: d.segments.flatMap((s) =>
+      s.kind !== 'cut'
+        ? [s]
+        : pathToPolylines(s.d).map((l) => {
+            const pts = simplifyCollinear(dedupe(l.map(flat)))
+            return { ...s, d: pts.map((p, i) => `${i ? 'L' : 'M'} ${p.x} ${p.y}`).join(' ') }
+          }),
+    ),
+  }
+}
+
+export function computeGuides(source: GuideSource, bleed = BLEED_MM): Guides {
+  const d = flattenZigzag(source)
   const safe: Vec2[][] = []
   for (const p of d.panels) {
     const b = bbox(p.outline)

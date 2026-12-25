@@ -58,6 +58,7 @@ import { dielineDXFString } from './core/dxf'
 import { localizeDieline } from './core/dimLabelI18n'
 import { dimTextSize } from './core/templates/shared'
 import { fileDimGap, fileDimTick, layoutFileDims } from './core/dimLayout'
+import { itemsChanged } from './core/undoSteps'
 import { dielinePDFBytes, type PdfSpotPlate } from './core/pdf'
 import { renderDimTextMasks } from './core/pdfDimText'
 import { specSheetPDFBytes } from './core/specSheet'
@@ -79,6 +80,7 @@ import { rotatedSelectionBounds, layerRows, isWholeGroup, transformSelection, ty
   newGroupId,
   type AlignMode,
   recenter,
+  paintsStroke,
   reflowText,
   frameRect,
   offSheet,
@@ -1820,10 +1822,10 @@ function dielineSVGString(
     const gap = fileDimGap(fs)
     const ext = laid.ext.map((e) => `    <line x1="${e.a.x}" y1="${e.a.y}" x2="${e.b.x}" y2="${e.b.y}"/>\n`).join('')
     const marks = ext + laid.dims
-      .map((m) => {
+      .map((m, i) => {
         const vert = Math.abs(m.a.x - m.b.x) < 0.001
-        const mx = (m.a.x + m.b.x) / 2
-        const my = (m.a.y + m.b.y) / 2
+        const mx = (m.a.x + m.b.x) / 2 + (vert ? 0 : laid.shift[i])
+        const my = (m.a.y + m.b.y) / 2 + (vert ? laid.shift[i] : 0)
         const ticks = vert
           ? `<line x1="${m.a.x - tk}" y1="${m.a.y}" x2="${m.a.x + tk}" y2="${m.a.y}"/><line x1="${m.b.x - tk}" y1="${m.b.y}" x2="${m.b.x + tk}" y2="${m.b.y}"/>`
           : `<line x1="${m.a.x}" y1="${m.a.y - tk}" x2="${m.a.x}" y2="${m.a.y + tk}"/><line x1="${m.b.x}" y1="${m.b.y - tk}" x2="${m.b.x}" y2="${m.b.y + tk}"/>`
@@ -2489,10 +2491,14 @@ export default function App({
           const width = withTextW(d).w
           if (Math.abs(width - d.w) < 0.01) return d
           changed = true
-          return { ...d, w: width }
+          // ความกว้างจริงมาทีหลัง: คงจุดยึดเหมือนตอนพิมพ์ (จัดกลาง/ข้อความใหม่กลางหน้า = กึ่งกลางเดิม)
+          return reflowText(d.id === freshText.current ? dielineRef.current : null, d, { ...d, w: width })
         })
         // วัดใหม่จากฟอนต์จริงไม่ใช่การแก้ของผู้ใช้ — ถ้าไม่มีการแก้ค้างรอลง undo อยู่ ห้ามกลายเป็นก้าว undo (ลากแถบขนาดกล่องเคยถูกหั่นเป็นสองก้าว)
-        if (changed && lastSnap.current?.decos === current) skipCapture.current = true
+        if (changed) {
+          if (lastSnap.current?.decos === current) skipCapture.current = true
+          else absorbEdit.current = true
+        }
         return changed ? measured : current
       })
     })
@@ -2500,6 +2506,7 @@ export default function App({
     // The key tracks text, face, weight, and size without rerunning after width-only corrections.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [textFontKey])
+  const freshText = useRef<string | null>(null) // ข้อความที่เพิ่งเพิ่ม: พิมพ์ครั้งแรกแล้วยังอยู่กลางหน้า
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [renamingId, setRenamingId] = useState<string | null>(null) // เลเยอร์ที่กำลังแก้ชื่อ (ดับเบิลคลิก)
   const [lockAspect, setLockAspect] = useState(true) // ล็อกสัดส่วนกรอบรูป: ปรับกว้าง/สูงพร้อมกันตามสัดส่วนรูปจริง
@@ -2816,6 +2823,9 @@ export default function App({
   // ข้ามการบันทึกลง undo หนึ่งครั้ง — ใช้ตอน apply undo/redo หรือสลับงาน (ไม่ใช่การแก้ของผู้ใช้)
   const skipCapture = useRef(false)
   const lastSnap = useRef<EditSnapshot | null>(null)
+  const seenSnap = useRef<EditSnapshot | null>(null) // สถานะล่าสุดที่เห็น (รวมที่ยังรอลง undo)
+  const burstItems = useRef(false) // การแก้ที่รออยู่เปลี่ยนชุดชิ้นงาน (เพิ่ม/ลบ/จัดกลุ่ม)
+  const absorbEdit = useRef(false) // การแก้ถัดไปเป็นผลตามมาของระบบ — รวมกับก้าวที่รออยู่
   const resizingArtwork = useRef(false)
   const followMemory = useRef<FollowMemory>(new Map()) // ขนาดเดิมของลายก่อนถูกย่อตามแผง (panelFollow.ts)
   const raf = useRef(0)
@@ -2924,6 +2934,8 @@ export default function App({
     [baseDieline, cutoutDecos],
   )
   const dieline = cut.dieline
+  const dielineRef = useRef(dieline)
+  dielineRef.current = dieline
   const cutoutStatus = useMemo(() => new Map(cut.results.map((r) => [r.id, r.status] as const)), [cut])
   const hexFaceWidth = vessel?.rect?.polygon ? vessel.rect.a : undefined
   const artworkFollowsPanels = (kind === 'box' && templateId === 'tuck-end') || hexFaceWidth !== undefined || kind === 'pouch'
@@ -3398,8 +3410,25 @@ export default function App({
     const cur = snapshot()
     if (skipCapture.current || lastSnap.current === null) {
       skipCapture.current = false
-      lastSnap.current = cur
+      lastSnap.current = seenSnap.current = cur
+      burstItems.current = absorbEdit.current = false
       return
+    }
+    // คำสั่งที่เปลี่ยนชุดชิ้นงาน (ทำสำเนา/ลบ/จัดกลุ่ม) แยกก้าวจากการแก้ก่อนและหลังเสมอ ไม่รอให้ค่านิ่ง
+    const seen = seenSnap.current ?? lastSnap.current
+    if (!sameSnap(seen, cur)) {
+      const items = itemsChanged(seen.decos, cur.decos)
+      if (absorbEdit.current && !items) absorbEdit.current = false
+      else {
+        const done = lastSnap.current
+        if ((items || burstItems.current) && !sameSnap(done, seen)) {
+          setUndoStack((s) => [...s.slice(-49), done])
+          setRedoStack([])
+          lastSnap.current = seen
+        }
+        burstItems.current = items
+      }
+      seenSnap.current = cur
     }
     const t = setTimeout(() => {
       if (lastSnap.current && !sameSnap(lastSnap.current, cur)) {
@@ -3408,6 +3437,7 @@ export default function App({
         setRedoStack([])
       }
       lastSnap.current = cur
+      burstItems.current = false
     }, 350)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3456,8 +3486,21 @@ export default function App({
     projectHistory: { history, histIdx, artSnapshots, artCurrentId },
   })
 
+  // การแก้ที่ยังรอลง undo (ภายใน 350 มส.): ย้อน = กลับไปก่อนการแก้นั้นก้าวเดียว ไม่ข้ามไปถึงก้าวก่อนหน้า
+  const pendingFrom = () => {
+    const last = lastSnap.current
+    return last && !skipCapture.current && !sameSnap(last, snapshot()) ? last : null
+  }
+
   const undo = () => {
-    if (aiBusy || undoStack.length === 0) return
+    if (aiBusy) return
+    const pending = pendingFrom()
+    if (pending) {
+      setRedoStack([snapshot()])
+      applySnapshot(pending)
+      return
+    }
+    if (undoStack.length === 0) return
     const prev = undoStack[undoStack.length - 1]
     setRedoStack((r) => [...r, prev.projectHistory ? snapshotWithProjectHistory() : snapshot()])
     setUndoStack((u) => u.slice(0, -1))
@@ -3465,7 +3508,7 @@ export default function App({
   }
 
   const redo = () => {
-    if (aiBusy || redoStack.length === 0) return
+    if (aiBusy || redoStack.length === 0 || pendingFrom()) return
     const next = redoStack[redoStack.length - 1]
     setUndoStack((u) => [...u, next.projectHistory ? snapshotWithProjectHistory() : snapshot()])
     setRedoStack((r) => r.slice(0, -1))
@@ -4230,14 +4273,15 @@ export default function App({
   }
 
   // ข้อความใหม่ใช้สีของงาน แล้วเข้าโหมดพิมพ์ทันที (U4 รายงาน ai-pilot รอบ 3) — ระหว่างพิมพ์ครั้งแรกคงอยู่กลางแผง
-  const freshText = useRef<string | null>(null)
   const makeText = (text: string): TextEl => ({
     ...makeTextEl(dieline, text),
     color: newTextColor(decos, fillImage || fillGrad ? null : fillColor ?? (kind === 'box' ? mat.color : kind === 'pouch' ? pouchBaseColor(mat) : '#ffffff')),
   })
   const addText = (font?: string) => {
     if (!dieline) return
-    const [el] = inView([withTextW({ ...makeText(font ? t('ข้อความของคุณ', 'Your text') : t('ข้อความ', 'Text')), ...(font ? { font } : {}) })])
+    // makeText จัดกลางด้วยความกว้างของฟอนต์เริ่มต้น — การ์ดฟอนต์อื่นกว้างต่างกัน ต้องจัดกลางใหม่ (T2 รายงาน Chips)
+    const base = withTextW(makeText(font ? t('ข้อความของคุณ', 'Your text') : t('ข้อความ', 'Text')))
+    const [el] = inView([font ? reflowText(dieline, base, withTextW({ ...base, font })) : base])
     setDecos((ds) => [...ds, el])
     setSelectedIds([el.id])
     freshText.current = el.id
@@ -5803,7 +5847,7 @@ export default function App({
   // แผงสี V2 แก้ทั้งชุดที่เลือก (U1): ข้อความ/รูปทรง/เส้นวาดที่ไม่ล็อก — ตารางทั้งกลุ่ม = เฉพาะตัวอักษร (ช่องกับข้อความเป็นสีเดียวกันแล้วอ่านไม่ออก)
   // ค่าที่แสดงในแผง = ชิ้นแรกของชุด; ในชุดผสม "เส้น" ใช้สีเส้นแทนสีพื้นเสมอ และไม่ถูกล้างสีจนหาย
   type PaintDeco = Extract<Deco, { type: 'text' | 'shape' | 'path' }>
-  const isLine = (d: Deco) => d.type === 'shape' && d.shape === 'line'
+  const isLine = (d: Deco) => paintsStroke(d, multi)
   const paintItems = (multi ? decos.filter((d) => selectedIds.includes(d.id) && !d.locked && (!tableSel || d.type === 'text')) : selected ? [selected] : [])
     .filter((d): d is PaintDeco => d.type === 'text' || d.type === 'shape' || d.type === 'path')
   const selectedPaint: PaintDeco | undefined = paintItems[0]
@@ -7087,7 +7131,14 @@ export default function App({
                             className={pouch.tear === id ? 'active' : ''}
                             aria-pressed={pouch.tear === id}
                             disabled={aiBusy}
-                            onClick={() => setPouchAddons((a) => ({ ...a, tear: id }))}
+                            onClick={() => {
+                              // บาก V + รูแขวนบนซองหลังกลาง = หัวซองสูงขึ้น ลายจึงต้องตามแผ่น
+                              const addons = { ...pouchAddons, tear: id }
+                              endSizeEdit()
+                              resizeArtworkForPouch({ W, D, H, handle }, addons)
+                              setPouchAddons(addons)
+                              endSizeEdit()
+                            }}
                           >
                             {label}
                           </button>

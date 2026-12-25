@@ -77,20 +77,24 @@ const ASCENT = 1.05 // เท่าของขนาดตัวอักษร
 export const dimLabelWidth = (label: string, fs: number) => label.replace(/\p{M}/gu, '').length * 0.6 * fs
 
 export interface Box { x0: number; y0: number; x1: number; y1: number }
-/** กรอบของเส้น + ขีดปลาย + ป้าย (ป้ายอยู่เหนือเส้นนอน / ซ้ายของเส้นตั้ง ทั้ง PDF และ SVG) */
-export function fileDimBox(d: DimMark, fs: number, labelW: number): Box {
+/** กรอบของเส้น + ขีดปลาย + ป้าย (ป้ายอยู่เหนือเส้นนอน / ซ้ายของเส้นตั้ง ทั้ง PDF และ SVG); shift = ป้ายเลื่อนตามแนวเส้นจากกึ่งกลาง */
+export function fileDimBox(d: DimMark, fs: number, labelW: number, shift = 0): Box {
   const vert = Math.abs(d.a.x - d.b.x) < 1e-3
   const tk = fileDimTick(fs)
   const up = fileDimGap(fs) + ASCENT * fs
   const c = vert ? (d.a.y + d.b.y) / 2 : (d.a.x + d.b.x) / 2
-  const half = Math.max(Math.abs(vert ? d.b.y - d.a.y : d.b.x - d.a.x), labelW) / 2
-  return vert ? { x0: d.a.x - up, x1: d.a.x + tk, y0: c - half, y1: c + half } : { x0: c - half, x1: c + half, y0: d.a.y - up, y1: d.a.y + tk }
+  const span = Math.abs(vert ? d.b.y - d.a.y : d.b.x - d.a.x) / 2
+  const lo = Math.min(c - span, c + shift - labelW / 2)
+  const hi = Math.max(c + span, c + shift + labelW / 2)
+  return vert ? { x0: d.a.x - up, x1: d.a.x + tk, y0: lo, y1: hi } : { x0: lo, x1: hi, y0: d.a.y - up, y1: d.a.y + tk }
 }
 
 export interface FileDims {
   dims: DimMark[] // ลำดับเดิม
   ext: { a: { x: number; y: number }; b: { x: number; y: number } }[] // เส้นต่อจากขอบแผ่นถึงเส้นที่ถูกดันออก
   pad: number // ขอบกระดาษรอบแผ่น (มม.)
+  // ป้ายเลื่อนจากกึ่งกลางเส้นตามแนวเส้น (มม.) — ช่วงแคบกว่าป้าย วางป้ายไว้ข้างเส้น ไม่ให้เส้นต่อพาดทับ (T6 รายงาน Chips)
+  shift: number[]
 }
 
 /** @param widths ความกว้างป้ายจริง (มม.) ตามลำดับ — ไม่มี = ประมาณจากตัวอักษร */
@@ -120,6 +124,7 @@ export function layoutFileDims(dims: DimMark[], W: number, H: number, fs: number
   items.sort((p, q) => p.dist - q.dist || p.len - q.len)
   const out = [...dims]
   const ext: FileDims['ext'] = []
+  const shift = dims.map(() => 0)
   // ด้านเดียวกันต่อปลายชนกันได้ (โซ่ W|D|W|D) คนละด้าน (มุมแผ่น) เว้น 1 มม.
   const hit = (p: Box, q: Box, gap: number) => p.x0 < q.x1 + gap && q.x0 < p.x1 + gap && p.y0 < q.y1 + gap && q.y0 < p.y1 + gap
   for (const it of items) {
@@ -128,14 +133,26 @@ export function layoutFileDims(dims: DimMark[], W: number, H: number, fs: number
       const v = it.side === 0 || it.side === 3 ? -off : it.side === 1 ? W + off : H + off
       return it.side === 1 || it.side === 3 ? { ...d, a: { x: v, y: d.a.y }, b: { x: v, y: d.b.y } } : { ...d, a: { x: d.a.x, y: v }, b: { x: d.b.x, y: v } }
     }
+    const blocked = (b: Box) => placed.some((p) => hit(p.box, b, p.side === it.side ? -0.05 : 1))
     let off = it.dist
     let m = at(off)
+    let sh = 0
     let box = fileDimBox(m, fs, wOf(it.i))
-    while (placed.some((p) => hit(p.box, box, p.side === it.side ? -0.05 : 1))) {
+    // ฝั่งขวา/ล่าง ป้ายอยู่ระหว่างเส้นกับแผ่น: ถูกดันออกจนมีเส้นต่อ และป้ายยาวกว่าช่วง → ป้ายไปอยู่ข้างเส้น (ฝั่งห่างกลางแผ่น)
+    const onSide = it.side === 1 || it.side === 2
+    const vertical = it.side === 1
+    const span = Math.abs(vertical ? d.b.y - d.a.y : d.b.x - d.a.x)
+    if (onSide && wOf(it.i) > span && blocked(box)) {
+      const mid = vertical ? (d.a.y + d.b.y) / 2 : (d.a.x + d.b.x) / 2
+      sh = (mid >= (vertical ? H : W) / 2 ? 1 : -1) * (span / 2 + fileDimGap(fs) + wOf(it.i) / 2)
+      box = fileDimBox(m, fs, wOf(it.i), sh)
+    }
+    while (blocked(box)) {
       off += 0.5
       m = at(off)
-      box = fileDimBox(m, fs, wOf(it.i))
+      box = fileDimBox(m, fs, wOf(it.i), sh)
     }
+    shift[it.i] = sh
     boxes.push(box)
     out[it.i] = m
     if (off > it.dist) {
@@ -154,5 +171,5 @@ export function layoutFileDims(dims: DimMark[], W: number, H: number, fs: number
     placed.push({ box, side: it.side })
   }
   const over = Math.max(0, ...boxes.flatMap((b) => [-b.x0, -b.y0, b.x1 - W, b.y1 - H]))
-  return { dims: out, ext, pad: Math.max(FILE_DIM_PAD, Math.ceil(over + 3)) }
+  return { dims: out, ext, shift, pad: Math.max(FILE_DIM_PAD, Math.ceil(over + 3)) }
 }

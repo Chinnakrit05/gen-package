@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Bold, FoldVertical, Group, IndentIncrease, Italic, List, SquareRoundCorner, Underline, Ungroup } from 'lucide-react'
-import { FONTS, gradCss, hasCorners, type GradientDef, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
+import { FONTS, gradCss, hasCorners, type GradientDef, paintsStroke, shapeRadiusMax, withTextW, type AlignMode, type Deco, type TextEl } from '../../core/artwork'
 import { LETTER_SPACING_RANGE } from '../../core/textFx'
 import { useT } from '../../i18n'
 import * as assets from './assets'
@@ -25,18 +25,19 @@ function useFinePointer(): boolean {
 const NO_COLOR = 'linear-gradient(to top right, transparent calc(50% - 1.2px), #e5484d calc(50% - 1.2px), #e5484d calc(50% + 1.2px), transparent calc(50% + 1.2px)), #ffffff'
 const NOT_APPLICABLE = '#dfe5e7'
 const isNone = (c: string | null | undefined) => !c || c === 'none'
-const fillPaint = (d: Deco): string | null => {
+const fillPaint = (d: Deco, multi: boolean): string | null => {
   if (d.type !== 'text' && d.type !== 'shape' && d.type !== 'path') return null
-  if (d.grad && !(d.type === 'shape' && d.shape === 'line')) return gradCss(d.grad)
-  const c = d.type === 'text' ? d.color : d.type === 'shape' && d.shape === 'line' ? d.stroke : d.fill
+  const line = paintsStroke(d, multi)
+  if (d.grad && !line) return gradCss(d.grad)
+  const c = d.type === 'text' ? d.color : line ? d.stroke : d.fill
   return isNone(c) ? NO_COLOR : c
 }
 export function swatchPaint(items: Deco[]): string {
-  const paints = [...new Set(items.map(fillPaint).filter((p): p is string => !!p))]
+  const paints = [...new Set(items.map((d) => fillPaint(d, items.length > 1)).filter((p): p is string => !!p))]
   if (paints.length <= 1) return paints[0] ?? NOT_APPLICABLE
   // ช่องของวงแบ่งต้องเป็นสีเดียว: ไล่สี/ไม่มีสีแทนด้วยสีแรกของไล่สี/ขาว
   const solid = [...new Set(items.flatMap((d) => {
-    const p = fillPaint(d)
+    const p = fillPaint(d, items.length > 1)
     return p === null ? [] : p === NO_COLOR ? ['#ffffff'] : 'grad' in d && d.grad ? [d.grad.from] : [p]
   }))].slice(0, 6)
   const step = 100 / solid.length

@@ -77,7 +77,7 @@ export function pouchZipIssues(p: Pouch): PouchIssue[] {
     )
   }
   if (tearY !== undefined && p.hangHole) {
-    const hy = hangHoleY(st)
+    const hy = hangHoleY(st, folded && tearY !== undefined)
     if (tearY - 2.5 < hy + HANG_HOLE_R + 1) {
       add(
         'zip-hang',
@@ -145,7 +145,7 @@ export function pouchZipIssues(p: Pouch): PouchIssue[] {
   const zip0 = zipY - ZIP_HALF
   const zip1 = zipY + ZIP_HALF
   if (p.hangHole) {
-    const hy = hangHoleY(st)
+    const hy = hangHoleY(st, folded && tearY !== undefined)
     if (overlap(zip0, zip1, hy - HANG_HOLE_R - 1, hy + HANG_HOLE_R + 1)) {
       add(
         'zip-hang',

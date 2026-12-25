@@ -183,8 +183,8 @@ export function dielinePDFBytes(
     const labels = laid!.dims
       .map((m, i) => {
         const vert = Math.abs(m.a.x - m.b.x) < 0.001
-        const mx = tx((m.a.x + m.b.x) / 2)
-        const my = ty((m.a.y + m.b.y) / 2)
+        const mx = tx((m.a.x + m.b.x) / 2 + (vert ? 0 : laid!.shift[i]))
+        const my = ty((m.a.y + m.b.y) / 2 + (vert ? laid!.shift[i] : 0))
         const mask = dimMasks?.[i]
         if (mask) {
           // ภาพตัวอักษร: baseline วางที่เดียวกับข้อความ Helvetica (ห่างเส้น gap) จัดกึ่งกลางเส้นบอกขนาด

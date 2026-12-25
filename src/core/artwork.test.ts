@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
+  paintsStroke,
   dashNums,
   elCenter,
   elH,
@@ -1172,5 +1173,22 @@ describe('กล่องข้อความกว้างคงที่ Tex
     expect(parsed.boxW).toBe(40)
     expect(parsed.sx).toBeUndefined()
     expect(parsed.w).toBe(40)
+  })
+})
+
+describe('paintsStroke — ปุ่มสีหลักลงที่เส้น (T3 รายงาน Chips)', () => {
+  const path = (o: object) => ({ id: 'p', type: 'path', closed: false, x: 0, y: 0, w: 10, h: 10, rot: 0, fill: 'none', stroke: '#222222', strokeW: 1, anchors: [{ nx: 0, ny: 0 }, { nx: 1, ny: 1 }], ...o }) as Deco
+  const three = [{ nx: 0, ny: 0 }, { nx: 0.5, ny: 1 }, { nx: 1, ny: 0 }]
+  it('เส้นเปิดสองจุด = สีเส้นเสมอ แม้เคยมีสีพื้นที่มองไม่เห็น', () => {
+    expect(paintsStroke(path({}))).toBe(true)
+    expect(paintsStroke(path({ fill: '#ff0000' }), true)).toBe(true)
+  })
+  it('เส้นเปิดหลายจุด: เลือกหลายชิ้นลงที่เส้น เว้นแต่มีสีพื้นแล้ว; เลือกชิ้นเดียวยังเติมพื้นได้', () => {
+    expect(paintsStroke(path({ anchors: three }), true)).toBe(true)
+    expect(paintsStroke(path({ anchors: three }))).toBe(false)
+    expect(paintsStroke(path({ anchors: three, fill: '#ff0000' }), true)).toBe(false)
+  })
+  it('เส้นปิด/รูปทรง = สีพื้น', () => {
+    expect(paintsStroke(path({ closed: true, anchors: three }), true)).toBe(false)
   })
 })

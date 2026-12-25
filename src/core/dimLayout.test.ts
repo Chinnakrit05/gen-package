@@ -82,7 +82,7 @@ describe('layoutFileDims — เส้นบอกขนาดในไฟล์
   const problems = (d: Dieline): string[] => {
     const fs = dimTextSize(d.width, d.height)
     const f = layoutFileDims(d.dims, d.width, d.height, fs)
-    const boxes = f.dims.map((m): Box => fileDimBox(m, fs, dimLabelWidth(m.label, fs)))
+    const boxes = f.dims.map((m, i): Box => fileDimBox(m, fs, dimLabelWidth(m.label, fs), f.shift[i]))
     const out: string[] = []
     for (const e of f.ext) {
       const mid = { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }
@@ -113,5 +113,29 @@ describe('layoutFileDims — เส้นบอกขนาดในไฟล์
       expect(m.label).toBe(o.label)
       expect(Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y)).toBeCloseTo(Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y), 6)
     })
+  })
+})
+
+describe('เส้นต่อไม่พาดทับป้าย (T6 รายงาน Chips)', () => {
+  it('ทุกรูปแบบถุง × รอยฉีก × ขนาด', () => {
+    for (const { id } of POUCH_STYLES) for (const tear of ['none', 'notch', 'zigzag'] as const) for (const W of [80, 150]) {
+      const d = generatePouch({ W, D: 40, H: 160, handle: false }, getMaterial('pouch-foil'), { style: id, addons: { tear } }).label
+      const fs = dimTextSize(d.width, d.height)
+      const f = layoutFileDims(d.dims, d.width, d.height, fs)
+      f.dims.forEach((m, i) => {
+        const vert = Math.abs(m.a.x - m.b.x) < 1e-3
+        const half = dimLabelWidth(m.label, fs) / 2
+        const c = (vert ? m.a.y + m.b.y : m.a.x + m.b.x) / 2 + f.shift[i]
+        const at = vert ? m.a.x : m.a.y
+        for (const e of f.ext) {
+          const evert = Math.abs(e.a.x - e.b.x) < 1e-3
+          if (evert === vert) continue
+          const t = evert ? e.a.x : e.a.y
+          const [lo, hi] = [evert ? e.a.y : e.a.x, evert ? e.b.y : e.b.x].sort((p, q) => p - q)
+          const crosses = t > c - half && t < c + half && hi > at - fs && lo < at - fs / 3
+          expect(crosses, `${id} ${tear} W${W} ${m.label}`).toBe(false)
+        }
+      })
+    }
   })
 })
