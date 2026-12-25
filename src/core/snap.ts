@@ -1,5 +1,5 @@
-import type { Panel } from './types'
-import { frameRect, type Deco } from './artwork'
+import type { Dieline, Panel } from './types'
+import { frameRect, sideOf, type Deco } from './artwork'
 
 // "ดูด" ชิ้น artwork ให้เข้าแนวขณะลากบน blueprint — pure ล้วนเพื่อเทสต์เชิงตัวเลขได้
 // แนวที่ดูดติด (snap line) เก็บเป็นค่าพิกัดเส้นตั้ง (x) / เส้นนอน (y) บนแผ่นคลี่ หน่วย มม.
@@ -57,6 +57,33 @@ export function snapTargets(
     ys.push(f.y, f.y + f.h / 2, f.y + f.h)
   }
   return { xs: dedupe(xs), ys: dedupe(ys) }
+}
+
+// เป้าดูดตามด้านของแพ็กเกจ: แนวของแผ่น/แผง/เส้นไกด์ใช้ทุกที่ ส่วนแนวของชิ้นใช้เฉพาะชิ้นที่อยู่ด้านเดียวกับจุดที่ถาม
+export function sideSnapTargets(
+  dieline: Dieline,
+  decos: Deco[],
+  guides: readonly { axis: 'x' | 'y'; pos: number }[] = [],
+): (p: { x: number; y: number }) => SnapTargets {
+  const keyOf = (d: Deco) => { const s = sideOf(dieline, d); return `${s.x0},${s.y0},${s.x1},${s.y1}` }
+  const base = snapTargets(dieline.panels, [], '', dieline.width, dieline.height)
+  for (const g of guides) (g.axis === 'x' ? base.xs : base.ys).push(g.pos)
+  const bySide = new Map<string, Deco[]>()
+  for (const d of decos) {
+    const k = keyOf(d)
+    bySide.set(k, [...(bySide.get(k) ?? []), d])
+  }
+  const cache = new Map<string, SnapTargets>()
+  return (p) => {
+    const k = keyOf({ id: '', type: 'shape', shape: 'rect', x: p.x, y: p.y, w: 0, h: 0, rot: 0, fill: 'none', stroke: 'none', strokeW: 0 })
+    let t = cache.get(k)
+    if (!t) {
+      const own = snapTargets([], bySide.get(k) ?? [], '', dieline.width, dieline.height)
+      t = { xs: dedupe([...base.xs, ...own.xs]), ys: dedupe([...base.ys, ...own.ys]) }
+      cache.set(k, t)
+    }
+    return t
+  }
 }
 
 // หาเส้นเป้าหมายที่ใกล้ที่สุดกับจุดอ้างอิงชุดหนึ่ง (ซ้าย/กึ่งกลาง/ขวา หรือ บน/กึ่งกลาง/ล่าง)

@@ -177,6 +177,7 @@ export function addGradStops(cg: CanvasGradient, g: GradientDef): CanvasGradient
 }
 // CSS gradient (ตัวอย่างบน UI)
 // diamond ใช้ได้กับ `background` (shorthand) เท่านั้น — สี่ส่วนไล่แนวทแยงออกจากกลาง
+// มุมไล่สีของงาน: 0° = ซ้ายไปขวา (`gradVec`) แต่ linear-gradient ของ CSS 0° = ล่างขึ้นบน → บวก 90 (T3 รายงานถุงมัทฉะ)
 export function gradCss(g: GradientDef, angle = g.angle): string {
   const list = (k = 1) => gradStops(g).map((st) => `${st.alpha !== undefined ? rgbaOf(st.color, st.alpha) : st.color} ${Math.round(st.at * 1000 * k) / 10}%`).join(', ')
   switch (gradKind(g)) {
@@ -187,7 +188,7 @@ export function gradCss(g: GradientDef, angle = g.angle): string {
       const end = `${last.alpha !== undefined ? rgbaOf(last.color, last.alpha) : last.color} 100%`
       return (['top left', 'top right', 'bottom left', 'bottom right'] as const).map((to) => `linear-gradient(to ${to}, ${list(0.5)}, ${end}) ${to} / 50% 50% no-repeat`).join(', ')
     }
-    default: return `linear-gradient(${angle}deg, ${list()})`
+    default: return `linear-gradient(${(angle + 90) % 360}deg, ${list()})`
   }
 }
 
@@ -2653,7 +2654,7 @@ export interface RawAnchor {
   ix?: number
   iy?: number
 }
-export function makePathEl(raw: RawAnchor[], closed: boolean, color?: string): PathEl | null {
+export function makePathEl(raw: RawAnchor[], closed: boolean, color?: string, strokeW = 2): PathEl | null {
   if (raw.length < 2) return null
   const xs = raw.map((a) => a.x)
   const ys = raw.map((a) => a.y)
@@ -2681,7 +2682,7 @@ export function makePathEl(raw: RawAnchor[], closed: boolean, color?: string): P
     rot: 0,
     fill: closed ? color ?? '#2f8a99' : 'none',
     stroke: closed ? 'none' : color ?? '#222222',
-    strokeW: closed ? 0 : 2,
+    strokeW: closed ? 0 : strokeW,
   }
 }
 

@@ -77,10 +77,23 @@ export function EditorLayersPanel(props: EditorLayersPanelProps) {
   const sortRef = useRef<(() => void) | null>(null)
   useEffect(() => () => sortRef.current?.(), [])
   const tabId = useId()
+  // เปิดเลเยอร์/เลือกชิ้นบนแผ่น → เลื่อนรายการไปหาแถวของชิ้นที่เลือก ถ้ายังไม่เห็นแถวใดเลย (U3 รายงานถุงมัทฉะ)
+  const selectedKey = props.selectedIds.join()
+  useEffect(() => {
+    const list = listRef.current
+    const box = list?.closest<HTMLElement>('.v2-panel')
+    if (tab !== 'layers' || !list || !box || !selectedKey || list.classList.contains('is-sorting')) return
+    const ids = new Set(selectedKey.split(','))
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-layer-id]')].filter((el) => ids.has(el.dataset.layerId!))
+    const view = box.getBoundingClientRect()
+    const seenRow = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return r.top >= view.top && r.bottom <= view.bottom }
+    if (rows.length && !rows.some(seenRow)) rows[0].scrollIntoView({ block: 'center' })
+  }, [tab, selectedKey])
   const selected = props.decos.filter((deco) => props.selectedIds.includes(deco.id))
   const single = selected.length === 1 ? selected[0] : undefined
-  const bounds = selectionBounds(props.decos, props.selectedIds)
   const seen = rotatedSelectionBounds(props.decos, props.selectedIds) // กรอบที่ตาเห็นหลังหมุน — ช่อง X/Y (U25)
+  // ช่องกว้าง/สูง: ชิ้นเดียว = ขนาดของชิ้นเอง, หลายชิ้น = กรอบรวมที่ตาเห็นหลังหมุน เท่ากรอบเลือกบนแผ่น (T1 รายงานถุงมัทฉะ)
+  const bounds = selected.length > 1 ? seen : selectionBounds(props.decos, props.selectedIds)
   const off = props.sheet ? offSheet(props.sheet, props.decos, props.selectedIds) : null
   const labels = layerLabels(props.decos, lang)
   const blocked = props.disabled || !selected.length || selected.some((deco) => deco.locked)

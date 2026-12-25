@@ -8,6 +8,8 @@ import { imgSectionDefaultIconPlusStateNormal } from './assets'
 import './editor-color-panel.css'
 
 export interface EditorColorPanelProps {
+  /** ข้อความเมื่อไม่มีชิ้นให้ตั้งสี — แสดงแทนเนื้อหาแผงทั้งหมด */
+  empty?: string
   title?: string
   value: string | null
   onChange(hex: string): void
@@ -295,7 +297,7 @@ export function ColorDotPicker({ value, label, disabled, onChange }: { value: st
   </>
 }
 
-export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient: applied, onGradientChange, initialOpen = false, keepOpen, disabled, children, onClose, suggested, maxSwatches = 2, controls, topControls, swatchTitle, colors }: EditorColorPanelProps) {
+export function EditorColorPanel({ title, value, onChange, palette, onSave, onClear, opacity = 1, onOpacityChange, gradient: applied, onGradientChange, initialOpen = false, keepOpen, disabled, children, onClose, suggested, maxSwatches = 2, controls, topControls, swatchTitle, colors, empty }: EditorColorPanelProps) {
   const t = useT()
   const [open, setOpen] = useState(initialOpen || (!disabled && !!keepOpen?.current))
   const focusOnOpen = useRef(initialOpen) // เปิดค้างจากชิ้นก่อน = ไม่แย่งโฟกัส (Delete ยังลบชิ้นที่เพิ่งเลือก)
@@ -388,6 +390,8 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
   const head = onClose
     ? <div className="v2-cp-head"><h3>{panelTitle}</h3><button type="button" className="v2-cp-head-close" aria-label={t('ปิด', 'Close')} title={t('ปิด', 'Close')} onClick={onClose}><X size={20} aria-hidden="true" /></button></div>
     : <h3>{panelTitle}</h3>
+  // ไม่มีชิ้นให้ตั้งสี = บอกตรง ๆ แทนช่องสีที่กดแล้วไม่มีผล (U7 รายงานถุงมัทฉะ)
+  if (empty) return <div className={`v2-color-panel${onClose ? ' has-head' : ''}`}>{head}<p className="hint">{empty}</p></div>
   return <div className={`v2-color-panel${onClose ? ' has-head' : ''}`}>
     {onClose && head}
     {topControls}
@@ -437,7 +441,7 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
           if (event.button !== 0 || event.target !== event.currentTarget) return
           addStop(barAt(event.clientX, event.currentTarget.getBoundingClientRect()))
         }}>
-          <span className="v2-cp-gradient-fill" style={{ backgroundImage: gradCss(gradWithKind(gradient, 'linear'), 90) }} />
+          <span className="v2-cp-gradient-fill" style={{ backgroundImage: gradCss(gradWithKind(gradient, 'linear'), 0) }} />
           {stops.map((st, i) => <button key={i} type="button" className="v2-cp-gradient-handle" style={{ left: `${st.at * 100}%`, '--stop': st.color } as CSSProperties} aria-pressed={i === sel}
             aria-label={`${t('จุดสี', 'Color stop')} ${i + 1} ${Math.round(st.at * 100)}%`} title={`${st.color.toUpperCase()} · ${Math.round(st.at * 100)}%`}
             onPointerDown={event => {

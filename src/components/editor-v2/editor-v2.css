@@ -563,6 +563,9 @@
 .editor-v2 .v2-panel .v2-color-panel { padding: 0; }
 
 /* ===== Copilot ในแผงซ้าย (V2, ดีไซน์ผู้ใช้ 3 ธ.ค. 2026) — แทนเนื้อหาเครื่องมือทั้งแผงเมื่อกดปุ่ม Copilot ในแถบซ้าย ===== */
+/* Shift+คลิกในแผง (เลือกหลายเลเยอร์) ไม่คลุมข้อความแบบหน้าเว็บ (U6 รายงานถุงมัทฉะ) — บทสนทนา Copilot ยังคัดลอกได้ */
+.editor-v2 aside.v2-panel:not(.copilot-on) { -webkit-user-select: none; user-select: none; }
+.editor-v2 aside.v2-panel :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 .editor-v2 aside.v2-panel.copilot-on { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .editor-v2 aside.v2-panel.copilot-on > :not(.copilot-panel) { display: none; }
 /* position/inset/z-index: ล้างกฎ V1 จอ < 1200 ที่ให้แผง Copilot ลอย fixed ด้านขวา — iPad แนวนอนแผง V2 หลุดออกจากแผงซ้าย (ผู้ใช้แจ้ง 8 ธ.ค. 2026) */

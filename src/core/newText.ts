@@ -21,6 +21,16 @@ export function newTextColor(decos: readonly Deco[], base: string | null): strin
   return base && HEX.test(base) && contrast('#222222', base) < contrast('#ffffff', base) ? '#ffffff' : '#222222'
 }
 
+/** ความหนาเส้นเปิดที่วาดใหม่ = เส้นล่าสุดในงาน (U5 รายงานถุงมัทฉะ); ไม่ต่ำกว่าความหนาต่ำสุดของช่องตั้งค่า */
+export function newPathWidth(decos: readonly Deco[], min = 1): number | undefined {
+  for (let i = decos.length - 1; i >= 0; i--) {
+    const d = decos[i]
+    if ((d.type !== 'shape' && d.type !== 'path') || d.hidden || d.cutout || d.cell) continue
+    if ((paintsStroke(d) || (d.type === 'path' && !d.closed && d.fill === 'none')) && d.strokeW > 0) return Math.max(min, d.strokeW)
+  }
+  return undefined
+}
+
 /**
  * สีของชิ้นที่วาดด้วยปากกา (U11 รายงานกระปุกโลหะ): รูปปิด = สีพื้นล่าสุดของรูปทรง/รูปวาดในงาน,
  * เส้นเปิด = สีเส้นล่าสุดของเส้น/เส้นวาด; ยังไม่มี = undefined ใช้สีเริ่มต้นเดิม

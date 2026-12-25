@@ -20,6 +20,7 @@ import {
   pouchSection,
   doypackRows,
   doypackFold,
+  filmToArc,
   doypackBaseLift,
   doypackBasePoint,
   doypackRimH,
@@ -411,7 +412,7 @@ export function buildPouchGeometry(pouch: Pouch) {
             const sf = u - ss
             if (sf <= flat) return -inner + sf
             if (sf >= Wi - flat) return r.ai + (sf - (Wi - flat))
-            const tg = ((sf - flat) / (Wi - 2 * flat)) * L
+            const tg = L / 2 + filmToArc(sf - Wi / 2, Wi / 2 - flat, L / 2)
             while (j < M - 1 && cum[j + 1] < tg) j++
             const tt = cum[j + 1] > cum[j] ? Math.min(1, (tg - cum[j]) / (cum[j + 1] - cum[j])) : 0
             return px[j] + (px[j + 1] - px[j]) * tt
@@ -419,7 +420,7 @@ export function buildPouchGeometry(pouch: Pouch) {
           const u = u0
           if (u <= ss) return -r.a + u * ((r.a - r.ai) / ss)
           if (u >= W - ss) return r.ai + (u - (W - ss)) * ((r.a - r.ai) / ss)
-          const target = ((u - ss) / Wi) * L
+          const target = L / 2 + filmToArc(u - W / 2, Wi / 2, L / 2)
           while (j < M - 1 && cum[j + 1] < target) j++
           const t = cum[j + 1] > cum[j] ? Math.min(1, (target - cum[j]) / (cum[j + 1] - cum[j])) : 0
           return px[j] + (px[j + 1] - px[j]) * t

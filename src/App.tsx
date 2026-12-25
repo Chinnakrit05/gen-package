@@ -186,7 +186,7 @@ import { SwitchGuardModal } from './components/SwitchGuardModal'
 import { BgRemoveModal } from './components/BgRemoveModal'
 import { FileDropZone } from './components/FileDropZone'
 import { isLetterKey } from './core/hotkey'
-import { newPathColor, newTextColor } from './core/newText'
+import { newPathColor, newPathWidth, newTextColor } from './core/newText'
 import { avoidHoles, offsetStacked, placeInView } from './core/placeInView'
 import { DROP_MAX_FILES, isSvgFile, pickImageFiles, placeDropped } from './core/fileDrop'
 import { LegacyArtworkMatchDialog } from './components/LegacyArtworkMatchDialog'
@@ -202,7 +202,7 @@ import {
   type TearStyle,
   notchInTopSeal,
   resolveTear, type Pouch } from './core/pouch'
-import { pouchZipIssues } from './core/pouchPreflight'
+import { pouchZipArtIssues, pouchZipIssues } from './core/pouchPreflight'
 import { boxVolumeMl, pouchVolumeMl, vesselVolumeMl, tubeVolumeMl, formatCapacity } from './core/capacity'
 import {
   applyVents,
@@ -1431,7 +1431,7 @@ function V2StylePanel({ selected, selection, disabled, onClose, patch, tab, onTa
   // หัวแผงตามชนิดที่เลือก — รูปร่าง (รูปทรง/เส้นวาดเอง) = สไตล์รูปร่าง (ผู้ใช้แจ้ง 7 ธ.ค. 2026 เดิมขึ้นสไตล์ตัวอักษรทุกชนิด)
   const shapeSel = !text && selection.length > 0 && selection.every((d) => d.type === 'shape' || d.type === 'path')
   const imageSel = !text && selection.length > 0 && selection.every((d) => d.type === 'image')
-  const styleTitle = text || !selection.length ? t('สไตล์ตัวอักษร', 'Text style')
+  const styleTitle = text ? t('สไตล์ตัวอักษร', 'Text style')
     : shapeSel ? t('สไตล์รูปร่าง', 'Shape style') : imageSel ? t('สไตล์รูปภาพ', 'Image style') : t('สไตล์', 'Style')
   const title = tab === 'style' ? styleTitle : t('ปรับแต่งการพิมพ์', 'Print finish')
   // หัวข้อที่รูปร่างกับรูปภาพใช้ร่วมกัน
@@ -2887,7 +2887,7 @@ export default function App({
         : null,
     [W, D, H, handle, mat, kind, pouchStyle, zipper, pouchAddons],
   )
-  const zipIssues = useMemo(() => (pouch ? pouchZipIssues(pouch) : []), [pouch])
+  const zipIssues = useMemo(() => (pouch ? [...pouchZipIssues(pouch), ...pouchZipArtIssues(pouch, pouch.label, decos)] : []), [pouch, decos])
   // สติกเกอร์: alpha ของลาย (ไม่รวมสีพื้น) — ใช้ทั้งไดคัทตามรูปและตรวจไฟล์ตามข้อจำกัดผลิต
   // หน่วงหลังแก้ลาย/ขนาด (raster + distance transform หนัก ไม่ควรทำทุกครั้งที่ state ขยับ)
   const [stickerArt, setStickerArt] = useState<AlphaMask | null>(null)
@@ -3484,7 +3484,10 @@ export default function App({
       setArtSnapshots(s.projectHistory.artSnapshots)
       setArtCurrentId(s.projectHistory.artCurrentId)
     }
-    setSelectedIds([])
+    // คืนการเลือก (U4 รายงานถุงมัทฉะ): ชิ้นที่เลือกอยู่และยังมีในงาน + ชิ้นที่กลับมาจากการย้อน (ลบ/รวมรูปร่าง)
+    // ย้อนข้ามผลของ AI ลายเปลี่ยนทั้งชุด = ไม่เลือกอะไร
+    const had = new Set(decos.map((d) => d.id))
+    setSelectedIds(s.projectHistory ? [] : expandGroups(s.decos, s.decos.filter((d) => !d.hidden && (had.has(d.id) ? selectedIds.includes(d.id) : !d.locked)).map((d) => d.id)))
   }
 
   const snapshotWithProjectHistory = (): EditSnapshot => ({
@@ -4387,7 +4390,7 @@ export default function App({
     if (sideTab === 'design') setPenMode(false)
   }, [sideTab])
   const addPath = (raw: RawAnchor[], closed: boolean) => {
-    const el = makePathEl(raw, closed, newPathColor(decos, closed)) // สีล่าสุดของงาน (U11 รายงานกระปุกโลหะ)
+    const el = makePathEl(raw, closed, newPathColor(decos, closed), newPathWidth(decos, SHAPE_STROKE_MIN)) // สี/ความหนาล่าสุดของงาน
     if (!el) return
     setDecos((ds) => [...ds, el])
     setSelectedIds([el.id])
@@ -6252,7 +6255,8 @@ export default function App({
             </div>}
             {/* สีรูปร่าง / สีเส้นขอบ ตามดีไซน์ผู้ใช้ 3 ธ.ค. 2026: หัว + ✕ กลับแถบตกแต่ง → ความทึบแสง (→ ความหนา) → สีพื้น → สีแนะนำ */}
             {v2Tool === 'color' && <EditorColorPanel keepOpen={colorPopoverOpen} key={`${paintItems.map((d) => d.id).join() || 'none'}-${paintIsStroke}`}
-              title={`${paintIsStroke ? t('สีเส้นขอบ', 'Stroke color') : paintAllText ? t('สีตัวอักษร', 'Text color') : paintItems.some((d) => d.type === 'text') ? t('สีองค์ประกอบ', 'Element color') : t('สีรูปร่าง', 'Shape color')}${paintItems.length > 1 ? ` · ${t(`${paintItems.length} ชิ้น`, `${paintItems.length} items`)}` : ''}`}
+              empty={selectedPaint ? undefined : t('ยังไม่ได้เลือกชิ้น — คลิกข้อความหรือรูปทรงบนแบบเพื่อปรับสี', 'Nothing selected — click text or a shape on the design to edit its color')}
+              title={!selectedPaint ? t('สี', 'Color') : `${paintIsStroke ? t('สีเส้นขอบ', 'Stroke color') : paintAllText ? t('สีตัวอักษร', 'Text color') : paintItems.some((d) => d.type === 'text') ? t('สีองค์ประกอบ', 'Element color') : t('สีรูปร่าง', 'Shape color')}${paintItems.length > 1 ? ` · ${t(`${paintItems.length} ชิ้น`, `${paintItems.length} items`)}` : ''}`}
               onClose={() => chooseV2Tool('elements')} suggested={BG_SUGGESTED_COLORS} colors={usedColors}
               swatchTitle={paintIsStroke ? t('สีเส้น', 'Line color') : t('สีพื้น', 'Fill color')}
               topControls={paintIsStroke && selectedPaint && selectedPaint.type !== 'text' ? <StrokeStyleRow value={strokeStyle} disabled={paintBlocked}
@@ -6275,7 +6279,6 @@ export default function App({
                 if (!paintBlocked) patchPaint((deco) => !isLine(deco) && (deco.type === 'text' || deco.type === 'shape' || deco.type === 'path')
                   ? { ...deco, grad: gradient } : deco)
               } : undefined}>
-              {!selectedPaint && <p className="hint">{t('เลือกข้อความหรือรูปทรงบนแบบเพื่อปรับสี', 'Select text or a shape to edit its color')}</p>}
             </EditorColorPanel>}
             {v2Tool === 'style' && <V2StylePanel selected={selected ?? null} selection={decos.filter((d) => selectedIds.includes(d.id))} disabled={aiBusy || projectBusy}
               tab={v2StyleTab} onTab={setV2StyleTab} onClose={() => chooseV2Tool('elements')} patch={patchSelected}

@@ -9,7 +9,7 @@ import { fillGradSVGDef, type GradientDef, decosInRect, rotatedSelectionBounds, 
 import { clickLayers, isSeeThrough, nextLayer } from '../core/clickLayers'
 import { isLetterKey } from '../core/hotkey'
 import { insertPathAnchor, isPenDoubleClick, PEN_CLOSE_PX, penAlignPoints, penHit, penSnapCollapses } from '../core/penTool'
-import { snapTargets, applySnap, type SnapTargets } from '../core/snap'
+import { snapTargets, sideSnapTargets, applySnap, type SnapTargets } from '../core/snap'
 import type { Guides } from '../core/guides'
 import type { SheetRect } from '../core/placeInView'
 import { luminance } from '../core/artworkReview'
@@ -1107,7 +1107,8 @@ export const DielineSVG = memo(function DielineSVG({
   const [pen, setPen] = useState<RawAnchor[] | null>(null)
   // close = คลิกตรงนี้จะปิดรูป, join = คลิกตรงนี้จะวาดต่อจากปลายเส้นเดิม — บอกให้เห็นก่อนคลิก (U2/U10 รายงานกระปุกโลหะ 25 ธ.ค. 2026)
   const [penHover, setPenHover] = useState<{ x: number; y: number; close?: boolean; join?: { id: string; first: boolean } } | null>(null)
-  const penDrag = useRef<{ idx: number; ax: number; ay: number; moved: boolean } | null>(null)
+  // dx/dy = ระยะที่จุดถูกดูดออกจากเมาส์ตอนกด: แขนโค้งวัดจากระยะที่ลากจริง ไม่เอียงตามระยะดูด (T5 รายงานถุงมัทฉะ)
+  const penDrag = useRef<{ idx: number; ax: number; ay: number; dx: number; dy: number; moved: boolean } | null>(null)
   const penClosing = useRef(false) // กำลังปิดวง (ลากได้เพื่อทำโค้งที่จุดปิด)
   const penLastDown = useRef<{ t: number; x: number; y: number } | null>(null) // ตรวจดับเบิลคลิกเอง (pointer capture กิน dblclick)
   const penExtend = useRef<string | null>(null) // id เส้นเปิดที่กำลังวาดต่อจากปลาย (null = เส้นใหม่)
@@ -1186,12 +1187,11 @@ export const DielineSVG = memo(function DielineSVG({
     }
     return hit
   }
-  // เป้าดูดของปากกา: ชุดเดียวกับลากชิ้น (กึ่งกลางแผ่น/ขอบ-กึ่งกลางแผง/ชิ้นอื่น) + เส้นไกด์ — จุดที่วาดอยู่บวกตอนใช้
+  // เป้าดูดของปากกา: กึ่งกลางแผ่น/ขอบ-กึ่งกลางแผง + เส้นไกด์ + ชิ้นที่อยู่ด้านเดียวกับเมาส์เท่านั้น — จุดที่วาดอยู่บวกตอนใช้
+  // (U8 รายงานถุงมัทฉะ: วาดด้านหน้าแล้วจุดถูกดึงไปตรงกับชิ้นด้านหลัง)
   const penSnapT = useMemo(() => {
     if (!penMode) return null
-    const t = snapTargets(dieline.panels, decos, '', dieline.width, dieline.height)
-    for (const gu of shownGuides) (gu.axis === 'x' ? t.xs : t.ys).push(gu.pos)
-    return t
+    return sideSnapTargets(dieline, decos.filter((d) => !d.hidden), shownGuides)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [penMode, dieline, decos, shownGuides])
   // กากบาทลบจะทับชิ้นเล็กข้าง ๆ พอดี = ไม่แสดง (ที่อยู่ของกากบาทไม่เปลี่ยน; ลบด้วยถังขยะ/Delete แทน)
@@ -1220,7 +1220,8 @@ export const DielineSVG = memo(function DielineSVG({
       return snap45(pts[pts.length - 1], raw)
     }
     const near = penAlignPoints(pts, raw, pxToMm(1))
-    const t = penSnapT && { xs: [...penSnapT.xs, ...near.map((a) => a.x)], ys: [...penSnapT.ys, ...near.map((a) => a.y)] }
+    const side = penSnapT?.(raw)
+    const t = side ? { xs: [...side.xs, ...near.map((a) => a.x)], ys: [...side.ys, ...near.map((a) => a.y)] } : null
     let s = snapPt(raw, t, e.altKey)
     if (penSnapCollapses(pts, s, pxToMm(1))) s = { x: raw.x, y: raw.y, vx: null, vy: null }
     setSnapLines(s.vx, s.vy)
@@ -1299,7 +1300,7 @@ export const DielineSVG = memo(function DielineSVG({
         penExtend.current = src.id
         setPen(rawPts)
         const last = rawPts[rawPts.length - 1]
-        penDrag.current = { idx: rawPts.length - 1, ax: last.x, ay: last.y, moved: false }
+        penDrag.current = { idx: rawPts.length - 1, ax: last.x, ay: last.y, dx: last.x - raw.x, dy: last.y - raw.y, moved: false }
         penClosing.current = false
         return
       }
@@ -1308,7 +1309,7 @@ export const DielineSVG = memo(function DielineSVG({
     if (hitKind === 'close') {
       const f = pts[0]
       penClosing.current = true
-      penDrag.current = { idx: 0, ax: f.x, ay: f.y, moved: false }
+      penDrag.current = { idx: 0, ax: f.x, ay: f.y, dx: f.x - raw.x, dy: f.y - raw.y, moved: false }
       return
     }
     // คลิกจุดล่าสุดซ้ำ = ตัดแขนออกของจุดนั้น (ช่วงถัดไปเริ่มเป็นเส้นตรง/มุม แบบ Illustrator) — ไม่วางจุดซ้อน
@@ -1323,7 +1324,7 @@ export const DielineSVG = memo(function DielineSVG({
     const idx = pts.length
     penMark()
     setPen([...pts, { x: p.x, y: p.y }])
-    penDrag.current = { idx, ax: p.x, ay: p.y, moved: false }
+    penDrag.current = { idx, ax: p.x, ay: p.y, dx: p.x - raw.x, dy: p.y - raw.y, moved: false }
     penClosing.current = false
   }
 
@@ -1332,7 +1333,8 @@ export const DielineSVG = memo(function DielineSVG({
     if (!raw) return
     const pd = penDrag.current
     if (pd) {
-      const p = e.shiftKey ? snap45({ x: pd.ax, y: pd.ay }, raw) : raw
+      const at = { x: raw.x + pd.dx, y: raw.y + pd.dy }
+      const p = e.shiftKey ? snap45({ x: pd.ax, y: pd.ay }, at) : at
       const moved = Math.hypot(p.x - pd.ax, p.y - pd.ay) >= pxToMm(3)
       if (!moved && !pd.moved) return
       pd.moved = true
@@ -1844,7 +1846,13 @@ export const DielineSVG = memo(function DielineSVG({
       handlePress.current = null
       const under = clickLayers(decosAt(e.clientX, e.clientY))
       const mine = under.find((x) => selectedIds.includes(x.id))
-      if (mine) {
+      if (e.shiftKey || e.ctrlKey || e.metaKey) {
+        // Shift+คลิกชิ้นที่อยู่ใต้มือจับ = เพิ่มเข้าชุด ไม่แทนที่ (T2 รายงานถุงมัทฉะ); กดโดนชิ้นที่เลือกอยู่ = คงชุดเดิม
+        if (under.length && !selectedIds.includes(under[0].id)) {
+          onPress?.(under[0].id, true)
+          onSelect?.(under[0].id, true)
+        }
+      } else if (mine) {
         if (selectedIds.length === 1 && mine.type === 'text' && !mine.locked) setEditing(mine.id)
       } else if (under.length) {
         onPress?.(under[0].id, false)

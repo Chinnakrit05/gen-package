@@ -39,7 +39,8 @@ describe('ไล่สีหลายจุด + ความทึบต่อ�
     const g = gradWithStops(base, [{ color: '#ffffff', at: 0, alpha: 0.25 }, { color: '#061fa6', at: 1 }])
     addGradStops({ addColorStop: (o: number, c: string) => calls.push([o, c]) } as unknown as CanvasGradient, g)
     expect(calls).toEqual([[0, 'rgba(255, 255, 255, 0.25)'], [1, '#061fa6']])
-    expect(gradCss(g)).toBe('linear-gradient(90deg, rgba(255, 255, 255, 0.25) 0%, #061fa6 100%)')
+    expect(gradCss(g)).toBe('linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0%, #061fa6 100%)') // 90° ของงาน = บนลงล่าง
+    expect(gradCss({ ...g, angle: 0 })).toContain('linear-gradient(90deg') // 0° = ซ้ายไปขวา เหมือนที่วาดบนแบบ
   })
 
   it('สีกลางทางสำหรับจุดใหม่', () => {

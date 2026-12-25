@@ -1,3 +1,6 @@
+import type { Deco } from './artwork'
+import { coveredItems } from './coveredZone'
+import type { Dieline } from './types'
 import {
   HANG_HOLE_R,
   TEAR_GAP,
@@ -26,6 +29,7 @@ export type PouchIssueCode =
   | 'zip-valve'
   | 'zip-tintie'
   | 'tear-fold'
+  | 'zip-art'
 
 export interface PouchIssue {
   code: PouchIssueCode
@@ -36,6 +40,18 @@ export interface PouchIssue {
 
 const f = (v: number) => String(Math.round(v * 10) / 10)
 const overlap = (a0: number, a1: number, b0: number, b1: number) => a0 < b1 && b0 < a1
+
+/** เนื้อหา (ข้อความ/รูป/ตาราง) ที่ซิปพาดทับ — ซิปเป็นสันนูนตลอดความกว้าง ตัวอักษรตรงนั้นอ่านยาก (U1 รายงานถุงมัทฉะ) */
+export function pouchZipArtIssues(p: Pouch, dieline: Pick<Dieline, 'width'>, decos: Deco[]): PouchIssue[] {
+  if (!p.zipper || p.zipY === undefined) return []
+  const n = coveredItems(dieline, { x: 0, y: p.zipY - ZIP_HALF, w: dieline.width, h: 2 * ZIP_HALF, th: '', en: '' }, decos).length
+  return n ? [{
+    code: 'zip-art',
+    level: 'warn',
+    th: `ซิปพาดทับข้อความหรือรูป ${n} ชิ้น — ย้ายลายหรือตำแหน่งซิปให้พ้นกัน`,
+    en: `The zipper crosses ${n} text or image item${n > 1 ? 's' : ''} — move the artwork or the zipper`,
+  }] : []
+}
 
 // ซิปล็อกกับรอยบากเป็นออปชันแยกกัน — ตรวจเฉพาะส่วนที่เปิด (ขอบฟันปลาอยู่ในซีลบนเสมอ ไม่มีตำแหน่งให้ตรวจ)
 export function pouchZipIssues(p: Pouch): PouchIssue[] {
