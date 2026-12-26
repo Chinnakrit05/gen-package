@@ -2366,6 +2366,30 @@ button[aria-disabled='true'] {
   pointer-events: none;
   transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
 }
+/* ป้ายองศาข้างเมาส์ระหว่างลากหมุน (ตำแหน่ง/ขนาดคิดจาก rotateTip.ts: 64×28) */
+.rot-tip {
+  position: absolute;
+  z-index: 12;
+  box-sizing: border-box;
+  width: 64px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #154049;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 3px 8px #15404933;
+}
+[data-theme='dark'] .rot-tip {
+  background: #e1f1f2;
+  color: #154049;
+}
 /* เส้นไกด์ที่ลากพ้นแผ่นแล้ว (ปล่อย = ลบ) */
 .guide-del.hot {
   background: var(--danger);

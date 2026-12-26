@@ -2,6 +2,7 @@ import { memo, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, 
 import { faceLabel } from '../core/faceLabel'
 import { layoutDims } from '../core/dimLayout'
 import { delCoversItem, delHandlePos } from './delHandle'
+import { angle180, rotateTipPos, rotateTipText } from './rotateTip'
 import { coveredItems } from '../core/coveredZone'
 import { Captions, Grid3x3, PanelBottomDashed, PanelLeftDashed, RotateCcwSquare, Ruler, SquareDashed } from 'lucide-react'
 import type { Dieline, DimMark, PaperSurface } from '../core/types'
@@ -689,6 +690,12 @@ export const DielineSVG = memo(function DielineSVG({
   const grab = useRef<Grab | null>(null)
   const snapT = useRef<SnapTargets | null>(null)
   const [active, setActive] = useState(false)
+  // ป้ายองศาข้างเมาส์ระหว่างลากหมุน (px เทียบ .bp-canvas) — แสดงเฉพาะตอน active
+  const [rotTip, setRotTip] = useState<{ left: number; top: number; text: string } | null>(null)
+  const showRotTip = (e: React.PointerEvent, deg: number, signed = false) => {
+    const host = svgRef.current?.parentElement?.getBoundingClientRect()
+    if (host) setRotTip({ ...rotateTipPos(e.clientX - host.left, e.clientY - host.top, host.width, host.height, e.pointerType === 'touch'), text: rotateTipText(deg, signed) })
+  }
   // แก้ข้อความในที่ (คลิกข้อความที่เลือกอยู่อีกที / ดับเบิลคลิก → พิมพ์แก้บน blueprint ได้เลย)
   const [editing, setEditing] = useState<string | null>(null)
   // การ์ดคำแนะนำโหมดเลือกหลายรายการ: ออกจากโหมดแล้วค้างไว้ช่วงแอนิเมชันหาย (เลื่อนลง + จางแบบ dissolve) ก่อนถอดออก
@@ -1637,7 +1644,9 @@ export const DielineSVG = memo(function DielineSVG({
     if (g.mode === 'grot') {
       let deg = ((Math.atan2(p.y - g.cy, p.x - g.cx) - g.a0) * 180) / Math.PI
       if (e.shiftKey) deg = Math.round(deg / ROTATE_SNAP) * ROTATE_SNAP // Shift = ล็อกทีละ 45°
-      onGroupTransform?.({ kind: 'rotate', deg: Math.round(deg), cx: g.cx, cy: g.cy })
+      deg = angle180(Math.round(deg))
+      onGroupTransform?.({ kind: 'rotate', deg, cx: g.cx, cy: g.cy })
+      showRotTip(e, deg, true)
       return
     }
     const d = decos.find((x) => x.id === g.id)
@@ -1709,7 +1718,9 @@ export const DielineSVG = memo(function DielineSVG({
       const sgn = g.end === 1 ? 1 : -1
       const cx = g.fx + (sgn * vx) / 2
       const cy = g.fy + (sgn * vy) / 2
-      onLineEnds?.(g.id, cx - len / 2, cy - elH(d) / 2, len, Math.round(((a * 180) / Math.PI) * 10) / 10)
+      const deg = angle180(Math.round(((a * 180) / Math.PI) * 10) / 10)
+      onLineEnds?.(g.id, cx - len / 2, cy - elH(d) / 2, len, deg)
+      showRotTip(e, deg)
       return
     }
     if (g.mode === 'resize') {
@@ -1786,7 +1797,9 @@ export const DielineSVG = memo(function DielineSVG({
       // handle อยู่เหนือกล่อง → ชี้ขึ้น = 0 องศา จึงบวก 90
       let deg = (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI + 90
       if (e.shiftKey) deg = Math.round(deg / ROTATE_SNAP) * ROTATE_SNAP // Shift = ล็อกที่ 0/45/90/135/180…
-      onRotate?.(d.id, Math.round(deg))
+      deg = angle180(Math.round(deg))
+      onRotate?.(d.id, deg)
+      showRotTip(e, deg)
     }
   }
 
@@ -1831,6 +1844,7 @@ export const DielineSVG = memo(function DielineSVG({
     grab.current = null
     snapT.current = null
     setActive(false)
+    setRotTip(null)
     setSnap({ vx: null, vy: null })
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
     // คลิกข้อความที่เลือกอยู่แล้วโดยไม่ลาก → เข้าโหมดพิมพ์แก้บน blueprint
@@ -2145,6 +2159,7 @@ export const DielineSVG = memo(function DielineSVG({
       guideDrag.current = null
       snapT.current = null
       setActive(false)
+      setRotTip(null)
       setSnap({ vx: null, vy: null })
       const [a, b] = [...pointers.current.values()]
       pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1 }
@@ -3232,6 +3247,7 @@ export const DielineSVG = memo(function DielineSVG({
         </svg>
       </div>
     )}
+    {active && rotTip && <div className="rot-tip" style={{ left: rotTip.left, top: rotTip.top }} aria-hidden="true">{rotTip.text}</div>}
     {/* โหมดเลือกหลายรายการขั้นเลือก: การ์ดคำแนะนำกึ่งกลางล่างพื้นที่วางแบบ (พิกัดจอ ไม่ซูม/เลื่อนตามแผ่น — ผู้ใช้ขอ 8 ธ.ค. 2026) */}
     {hintOn && (
       <div className={`bp-multi-hint${hintLeaving ? ' leaving' : ''}${svgPx.w > 0 && svgPx.w < 640 ? ' narrow' : ''}`} role="status">{t('กดยืนยันเพื่อขยับชิ้นส่วน', 'Confirm to move the pieces')}</div>
