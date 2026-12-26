@@ -25,10 +25,10 @@ export function rotateTipPos(x: number, y: number, w: number, h: number, touch: 
     const above = y - 48 - TIP_H
     return { left: fit(x - TIP_W / 2, TIP_W, w), top: fit(above < EDGE ? y + 48 : above, TIP_H, h) }
   }
-  const right = x + 18
-  const below = y + 18
+  const right = x + 10
+  const below = y + 14
   return {
-    left: fit(right + TIP_W > w - EDGE ? x - 14 - TIP_W : right, TIP_W, w),
-    top: fit(below + TIP_H > h - EDGE ? y - 14 - TIP_H : below, TIP_H, h),
+    left: fit(right + TIP_W > w - EDGE ? x - 6 - TIP_W : right, TIP_W, w),
+    top: fit(below + TIP_H > h - EDGE ? y - 8 - TIP_H : below, TIP_H, h),
   }
 }

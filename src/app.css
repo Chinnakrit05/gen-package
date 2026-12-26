@@ -2376,19 +2376,22 @@ button[aria-disabled='true'] {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: #154049;
-  color: #fff;
-  font-size: 14px;
+  /* ไม่มีพื้นหลัง (ผู้ใช้ขอ 26 ธ.ค. 2026) — ขอบเรืองบางรอบตัวเลขให้อ่านออกเมื่ออยู่บนลาย แบบเดียวกับตัวเลขเส้นไกด์ */
+  --halo: #e7f4f7;
+  color: #154049;
+  -webkit-text-stroke: 3px var(--halo);
+  paint-order: stroke fill;
+  text-shadow: 0 0 3px var(--halo);
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: 0 3px 8px #15404933;
 }
-[data-theme='dark'] .rot-tip {
-  background: #e1f1f2;
-  color: #154049;
+/* V1 พื้นที่วางแบบขาวเสมอแม้โหมดมืด จึงกลับสีเฉพาะ V2 */
+[data-theme='dark'] .editor-v2 .rot-tip {
+  --halo: #15282f;
+  color: #e7f4f7;
 }
 /* เส้นไกด์ที่ลากพ้นแผ่นแล้ว (ปล่อย = ลบ) */
 .guide-del.hot {
