@@ -79,6 +79,15 @@ describe('preflightSticker', () => {
     expect(codes([rr(0, 0, 60, 60)], undefined, false)).not.toContain('edge')
   })
 
+  it('เส้นตัดชนขอบแผ่น → บอกด้านที่ชนทั้งสองภาษา (U19)', () => {
+    const edge = (loop: Vec2[]) => preflightSticker({ loops: [loop], sheet: { w: 60, h: 60 }, contour: true }).find((i) => i.code === 'edge')!
+    expect(edge(rr(0, 10, 50, 50)).th).toContain('ขอบแผ่นด้านซ้าย —')
+    expect(edge(rr(10, 10, 60, 50)).en).toContain('on the right —')
+    expect(edge(rr(0, 0, 50, 50)).th).toContain('ด้านซ้ายและบน')
+    expect(edge(rr(0, 0, 60, 50)).en).toContain('on the left, right and top')
+    expect(edge(rr(0, 0, 60, 60)).th).toContain('ทั้งสี่ด้าน')
+  })
+
   it('ฟิล์มใสไม่รองขาว: ลายสีอ่อนมาก หรือสีพื้นอ่อน → เตือน; สีเข้ม/รองขาว → ไม่เตือน', () => {
     const a = art(15, 15, 45, 45)
     const run = (lightRatio: number, lightFill = false, clear = true) =>

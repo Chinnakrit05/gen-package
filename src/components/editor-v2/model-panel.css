@@ -178,8 +178,9 @@
   border-radius: 12px;
   background: var(--model-control);
   color: var(--model-muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .v2-model-panel .v2-model-filters button:hover {

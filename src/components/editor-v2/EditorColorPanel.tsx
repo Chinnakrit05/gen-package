@@ -472,12 +472,12 @@ export function EditorColorPanel({ title, value, onChange, palette, onSave, onCl
               setStops(stops.map((x, j) => j === i ? moved : x), moved)
             }} />)}
         </div>
-        <div className="v2-cp-gradient-head"><h4>Gradient</h4><button type="button" aria-label={t('เพิ่มจุดสี', 'Add color stop')} title={t('เพิ่มจุดสี', 'Add color stop')} disabled={stops.length >= GRADIENT_MAX_STOPS} onClick={addStopInGap}><Plus size={18} aria-hidden="true" /></button></div>
+        <div className="v2-cp-gradient-head"><h4>{t('ไล่สี', 'Gradient')}</h4><button type="button" aria-label={t('เพิ่มจุดสี', 'Add color stop')} title={t('เพิ่มจุดสี', 'Add color stop')} disabled={stops.length >= GRADIENT_MAX_STOPS} onClick={addStopInGap}><Plus size={18} aria-hidden="true" /></button></div>
         <div className="v2-cp-stop-list">{stops.map((st, i) => <GradientStopRow key={i} stop={st} index={i} selected={i === sel} canRemove={stops.length > 2} onSelect={() => setStopIndex(i)}
           onColor={hex => { dirtyColor.current = hex; setStops(stops.map((x, j) => j === i ? { ...x, color: hex } : x)) }}
           onAlpha={alpha => setStops(stops.map((x, j) => j === i ? { ...x, alpha: clamp(alpha) } : x))}
           onRemove={() => removeStop(i)} />)}</div>
-        <h4>Style</h4>
+        <h4>{t('รูปแบบ', 'Style')}</h4>
         <div className="v2-cp-gradient-styles">{GRADIENT_STYLES.map(style => <button key={style.id} type="button" className="v2-cp-gradient-style" aria-pressed={!isDraft && gradKind(gradient) === style.id}
           aria-label={t(style.th, style.en)} title={t(style.th, style.en)} onClick={() => onGradientChange(gradWithKind(gradient, style.id))}><span style={{ background: style.css }} /></button>)}</div>
         {(gradKind(gradient) === 'linear' || gradKind(gradient) === 'angular') && <div className="v2-cp-gradient-options"><NumericField label={gradKind(gradient) === 'angular' ? t('มุมเริ่ม', 'Start') : t('มุม', 'Angle')} value={gradient.angle} max={360} suffix="°" onCommit={angle => onGradientChange({ ...gradient, angle })} /></div>}

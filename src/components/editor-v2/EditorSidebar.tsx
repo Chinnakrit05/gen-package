@@ -142,7 +142,7 @@ export function ElementLibrary({ disabled, onShape, onFreeShape, onNutrition, on
             ['all', t('ทั้งหมด', 'All'), null], ['geometry', t('รูปร่างเรขาคณิต', 'Geometry'), assets.imgIconButton13],
             ['free', t('รูปร่างอิสระ', 'Free shapes'), assets.imgIconButton14], ['table', t('ตาราง', 'Tables'), assets.imgIconButton15],
             ['ribbon', t('ริบบิ้น', 'Ribbons'), assets.imgCategoryRibbon],
-          ].map(([id, label, src]) => <button key={id} type="button" title={label!} aria-label={label!} aria-pressed={category === id} onClick={() => setCategory(id!)}>{src ? <img src={src} alt="" /> : 'All'}</button>)}
+          ].map(([id, label, src]) => <button key={id} type="button" title={label!} aria-label={label!} aria-pressed={category === id} onClick={() => setCategory(id!)}>{src ? <img src={src} alt="" /> : label}</button>)}
         </div>
         <div ref={catBarRef} className="v2-categories-bar" aria-hidden="true"><span /></div>
         </div>

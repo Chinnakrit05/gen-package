@@ -8,15 +8,18 @@ const contrast = (a: string, b: string) => {
 }
 const MIN_CONTRAST = 3
 
+/** ตัวอักษรสีนี้อ่านออกบนพื้นสีนี้ (ไม่รู้สีพื้น = อ่านออก) */
+export const readableOn = (color: string, base: string | null): boolean =>
+  HEX.test(color) && (!base || !HEX.test(base) || contrast(color, base) >= MIN_CONTRAST)
+
 /**
  * สีของข้อความใหม่ (U4 รายงาน ai-pilot รอบ 3): สีของข้อความล่าสุดในงานที่ยังอ่านออกบนพื้นแพ็กเกจ
  * ไม่มี = เทาเข้มเดิม หรือขาวเมื่อพื้นเข้ม; `base` null = ไม่รู้สีพื้น (มีรูปพื้นหลัง) ใช้สีล่าสุดเลย
  */
 export function newTextColor(decos: readonly Deco[], base: string | null): string {
-  const readable = (c: string) => HEX.test(c) && (!base || !HEX.test(base) || contrast(c, base) >= MIN_CONTRAST)
   for (let i = decos.length - 1; i >= 0; i--) {
     const d = decos[i]
-    if (d.type === 'text' && !d.hidden && !d.grad && !d.cell && readable(d.color)) return d.color
+    if (d.type === 'text' && !d.hidden && !d.grad && !d.cell && readableOn(d.color, base)) return d.color
   }
   return base && HEX.test(base) && contrast('#222222', base) < contrast('#ffffff', base) ? '#ffffff' : '#222222'
 }

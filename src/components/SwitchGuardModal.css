@@ -129,3 +129,44 @@
     order: 0;
   }
 }
+
+/* ถามก่อนปรับขนาดดวงตามจำนวนต่อแผ่น (StickerResizeModal): ขนาดก่อน → หลัง */
+.modal.sticker-resize {
+  width: min(400px, 92vw);
+}
+
+.sticker-resize h3 {
+  font-size: 20px;
+}
+
+.sticker-resize p {
+  font-size: 14px;
+  text-align: center;
+}
+
+.sticker-resize-sizes {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 0 0 4px;
+}
+
+.sticker-resize-sizes > div {
+  flex: 1;
+  padding: 10px 6px;
+  border-radius: 12px;
+  background: var(--surface-2, #f3f4f7);
+  text-align: center;
+}
+
+.sticker-resize-sizes dt {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.sticker-resize-sizes dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+}

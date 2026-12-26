@@ -159,6 +159,41 @@ export function fitScaleForCount(
   return lo * 0.999 // เผื่อเศษทศนิยม/เส้นตัดที่คำนวณใหม่ต่างเล็กน้อย
 }
 
+/**
+ * ขนาดดวงใหม่เมื่อกำหนดจำนวนต่อแผ่น — คำนวณอย่างเดียว ไม่แก้งาน (U20: ต้องถามผู้ใช้ก่อนปรับ)
+ * scale = ตัวคูณลาย; null = ใส่ไม่ครบแม้ย่อถึงขนาดเล็กสุด
+ */
+export function planStickerCount(o: {
+  n: number
+  size: { w: number; h: number } // แผ่นออกแบบปัจจุบัน
+  cut: { w: number; h: number } // กรอบเส้นตัดปัจจุบัน
+  edge: number // ขอบขาว (ไม่ย่อตามลาย) / ติดลบเมื่อตัดเข้าเนื้อ
+  sheet: StickerSheet
+  margin: number
+  gap: number
+  slack: number
+}): { w: number; h: number; scale: number } | null {
+  const { w: W, h: H } = o.size
+  const k0 = fitScaleForCount(o.n, { w: o.cut.w - 2 * o.edge, h: o.cut.h - 2 * o.edge }, o.edge, o.sheet, o.margin, o.gap, o.slack)
+  if (!k0) return null
+  const k = Math.min(k0, 250 / W, 300 / H)
+  const w = Math.floor(W * k * 10) / 10 // ปัดลง 0.1 มม. — ไม่เกินช่องที่คำนวณไว้
+  const h = Math.floor(H * k * 10) / 10
+  if (w < STICKER_MIN_SIZE || h < STICKER_MIN_SIZE) return null
+  return { w, h, scale: Math.min(w / W, h / H) }
+}
+
+/**
+ * จัดลายทั้งชุดไว้กลางแผ่น (U19): ระยะที่ต้องเลื่อน + แผ่นเล็กสุดที่เส้นตัดไม่ชนขอบ
+ * edge = ระยะเส้นตัดจากขอบลาย (ขอบขาว / ติดลบเมื่อตัดเข้าเนื้อ)
+ */
+export function centerOnSheet(b: { x0: number; y0: number; x1: number; y1: number }, sheet: { w: number; h: number }, edge: number) {
+  const need = { w: Math.ceil(b.x1 - b.x0 + 2 * edge + 1), h: Math.ceil(b.y1 - b.y0 + 2 * edge + 1) } // +1 = เว้นขอบข้างละ 0.5 มม.
+  const dx = sheet.w / 2 - (b.x0 + b.x1) / 2
+  const dy = sheet.h / 2 - (b.y0 + b.y1) / 2
+  return { dx, dy, off: Math.hypot(dx, dy) > 0.2, need, fits: need.w <= sheet.w && need.h <= sheet.h }
+}
+
 // แปลงพิกัดทุกจุดใน path (M/L/Q/A/Z แบบ absolute ที่ generator ของเราใช้) ด้วย placement
 export function placePath(d: string, pl: Placement): string {
   const tok = d.match(/[MLQAZ]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? []

@@ -130,7 +130,8 @@
 .v2-categories-bar > span { position: absolute; inset: 0 auto 0 0; width: var(--thumb-w, 100%); border-radius: 3px; background: #c3d3d7; transform: translateX(var(--thumb-x, 0%)); }
 [data-theme='dark'] .v2-categories-bar { background: #ffffff14; }
 [data-theme='dark'] .v2-categories-bar > span { background: #5d848c; }
-.editor-v2 .v2-categories button { width: auto; height: 38px; padding: 7px; border: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--surface-2); font-size: 14px; font-weight: 600; }
+.editor-v2 .v2-categories button { width: auto; height: 38px; padding: 7px; border: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--surface-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.editor-v2 .v2-categories button:first-child { padding: 0; } /* คำว่า "ทั้งหมด" กว้างกว่า All */
 .editor-v2 .v2-categories button[aria-pressed='true'] { color: white; background: #00a896; box-shadow: 0 3px 6px #00a89630; }
 .v2-categories button[aria-pressed='true'] img { filter: brightness(0) invert(1); }
 /* scrollbar-gutter: stable = เว้นที่แถบเลื่อนไว้เสมอ — หมวด All ยาวจนมีแถบเลื่อน หมวดเดียวไม่มี ความกว้างเนื้อหาจึงต่างกันเท่าความกว้างแถบ (2px)

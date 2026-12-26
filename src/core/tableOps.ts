@@ -2,6 +2,7 @@
 // ฟังก์ชันที่นี่เพิ่ม/ลบแถว-คอลัมน์และแก้ข้อความในช่อง โดยเลื่อนชิ้นตามแกนของตาราง (หมุนแล้วก็ถูก — ใช้มุม rot ของช่อง)
 // ผู้ใช้ขอ 9 ธ.ค. 2026 — pure ไม่มี DOM (วัดความกว้างข้อความผ่าน withTextW ซึ่ง fallback เมื่อไม่มี DOM)
 import { elCenter, elH, newId, withTextW, type Deco, type ShapeEl, type TextEl } from './artwork'
+import { newTextColor, readableOn } from './newText'
 
 export interface TableGrid {
   groupId: string
@@ -114,6 +115,22 @@ export function setTableText(decos: Deco[], g: TableGrid, r: number, c: number, 
   const tx = g.text(r, c)
   if (!tx) return decos
   return refitTable(decos.map((d) => (d.id === tx.id ? { ...tx, text } : d)), g.groupId)
+}
+
+/** ช่องที่จะเปลี่ยนสีพื้น: แถวหัว / ทุกแถวเนื้อหา / ช่องเดียว */
+export type TableFillTarget = 'head' | 'body' | { r: number; c: number }
+
+/** ตั้งสีพื้นของช่อง (U18) — ข้อความในช่องที่อ่านไม่ออกบนสีใหม่เปลี่ยนเป็นเข้ม/ขาวให้ ที่อ่านออกคงสีเดิม */
+export function setTableFill(decos: Deco[], g: TableGrid, target: TableFillTarget, color: string): Deco[] {
+  const hit = (d: Deco) =>
+    d.groupId === g.groupId && !!d.cell &&
+    (target === 'head' ? d.cell.r === 0 : target === 'body' ? d.cell.r > 0 : d.cell.r === target.r && d.cell.c === target.c)
+  return decos.map((d) => {
+    if (!hit(d)) return d
+    if (isCellRect(d)) return { ...d, fill: color, grad: undefined }
+    if (isCellText(d) && !d.grad && !readableOn(d.color, color)) return { ...d, color: newTextColor([], color) }
+    return d
+  })
 }
 
 export const TABLE_COL_MIN = 3 // มม.

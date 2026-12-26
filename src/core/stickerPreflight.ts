@@ -216,15 +216,24 @@ export function preflightSticker({ loops, art, sheet, contour = false, clearNoWh
 
   // เส้นตัดชนขอบแผ่น (ไดคัทตามรูปถูกตัดตรงที่ขอบแผ่น)
   const eps = 0.2
-  const touching = contour && loops.some((l) =>
-    l.some((p) => p.x <= eps || p.y <= eps || p.x >= sheet.w - eps || p.y >= sheet.h - eps),
-  )
-  if (touching) {
+  const touches = (hit: (p: Vec2) => boolean) => contour && loops.some((l) => l.some(hit))
+  // บอกด้านที่ชน (U19) — ผู้ใช้จะได้รู้ว่าต้องเลื่อนลายไปทางไหน
+  const sides = [
+    { th: 'ซ้าย', en: 'left', hit: touches((p) => p.x <= eps) },
+    { th: 'ขวา', en: 'right', hit: touches((p) => p.x >= sheet.w - eps) },
+    { th: 'บน', en: 'top', hit: touches((p) => p.y <= eps) },
+    { th: 'ล่าง', en: 'bottom', hit: touches((p) => p.y >= sheet.h - eps) },
+  ].filter((s) => s.hit)
+  if (sides.length) {
+    const list = (names: string[], and: string, sep: string) =>
+      names.length > 1 ? `${names.slice(0, -1).join(sep)}${and}${names[names.length - 1]}` : names[0]
+    const th = sides.length === 4 ? 'ทั้งสี่ด้าน' : `ด้าน${list(sides.map((s) => s.th), 'และ', ' ')}`
+    const en = sides.length === 4 ? 'on all four sides' : `on the ${list(sides.map((s) => s.en), ' and ', ', ')}`
     issues.push({
       code: 'edge',
       level: 'warn',
-      th: 'เส้นตัดชนขอบแผ่น — ขยายขนาดสติกเกอร์ หรือย้ายลายเข้ามาให้มีที่ว่างรอบตัว',
-      en: 'Cut line hits the sheet edge — enlarge the sticker or move the artwork inward',
+      th: `เส้นตัดชนขอบแผ่น${th} — ขยายขนาดสติกเกอร์ หรือย้ายลายเข้ามาให้มีที่ว่างรอบตัว`,
+      en: `Cut line hits the sheet edge ${en} — enlarge the sticker or move the artwork inward`,
     })
   }
 

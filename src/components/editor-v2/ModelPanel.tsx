@@ -132,7 +132,7 @@ export function ModelPanel({ tab, onTab, options, material, size, onNext, disabl
                       aria-label={label}
                       aria-pressed={filter === key}
                       onClick={() => setFilter(key)}
-                    >{image ? <img src={image} alt="" /> : 'All'}</button>
+                    >{image ? <img src={image} alt="" /> : label}</button>
                   ))}
                 </div>
                 <div ref={filtersBarRef} className="v2-model-filters-bar" aria-hidden="true"><span /></div>

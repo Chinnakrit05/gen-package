@@ -1,12 +1,13 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Plus, X } from 'lucide-react'
-import { TABLE_COL_MAX, TABLE_COL_MIN, TABLE_ROW_MAX, TABLE_ROW_MIN, type TableGrid } from '../../core/tableOps'
+import { TABLE_COL_MAX, TABLE_COL_MIN, TABLE_ROW_MAX, TABLE_ROW_MIN, type TableFillTarget, type TableGrid } from '../../core/tableOps'
 import { useT } from '../../i18n'
+import { ColorDotPicker } from './EditorColorPanel'
 import './nutrition-editor.css'
 
 // ตัวแก้ตารางแบบปกติ V2 ในแถบ ••• (ผู้ใช้ขอ 9 ธ.ค. 2026 — แบบเดียวกับตารางโภชนาการ): ช่องกรอกเรียงเป็นตารางเหมือนของจริง
 // พิมพ์ข้อความทุกช่องได้ที่เดียว · + แถว / + คอลัมน์ · ✕ หัวคอลัมน์ = ลบคอลัมน์ · ✕ ท้ายแถว = ลบแถว · Enter = ช่องเดียวกันแถวถัดไป
-export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemoveRow, onRemoveCol, onColWidth, onRowHeight }: {
+export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemoveRow, onRemoveCol, onColWidth, onRowHeight, onFill }: {
   grid: TableGrid
   disabled?: boolean
   onText(r: number, c: number, text: string): void
@@ -16,9 +17,17 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
   onRemoveCol(c: number): void
   onColWidth(c: number, width: number): void
   onRowHeight(r: number, height: number): void
+  onFill(target: TableFillTarget, color: string): void
 }) {
   const t = useT()
   const root = useRef<HTMLDivElement>(null)
+  // ช่องที่พิมพ์ล่าสุด = ช่องที่จุด "สีช่องนี้" เปลี่ยน (โฟกัสย้ายไปป๊อปอัปสีแล้วยังจำไว้)
+  const [last, setLast] = useState<{ r: number; c: number } | null>(null)
+  const active = last && last.r < grid.rows && last.c < grid.cols ? last : null
+  const fillOf = (r: number, c: number) => {
+    const fill = grid.rect(r, c)?.fill
+    return fill && fill !== 'none' ? fill : '#ffffff'
+  }
   const focusCell = (r: number, c: number) => {
     const input = root.current?.querySelector<HTMLInputElement>(`input[data-tb="${r}-${c}"]`)
     if (!input) return false
@@ -49,6 +58,13 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
           <button type="button" className="nf-add" disabled={disabled} onClick={() => { onAddRow(); later(() => focusCell(grid.rows, 0)) }}><Plus size={16} />{t('เพิ่มแถว', 'Add row')}</button>
           <button type="button" className="nf-add" disabled={disabled} onClick={() => { onAddCol(); later(() => focusCell(0, grid.cols)) }}><Plus size={16} />{t('เพิ่มคอลัมน์', 'Add column')}</button>
         </div>
+        <div className="tb-colors" role="group" aria-label={t('สีพื้นช่อง', 'Cell colours')}>
+          <span className="tb-color"><ColorDotPicker label={t('สีแถวหัวตาราง', 'Header row colour')} disabled={disabled} value={fillOf(0, 0)} onChange={(hex) => onFill('head', hex)} />{t('แถวหัว', 'Header')}</span>
+          {grid.rows > 1 && <span className="tb-color"><ColorDotPicker label={t('สีช่องเนื้อหาทั้งหมด', 'All body cells colour')} disabled={disabled} value={fillOf(1, 0)} onChange={(hex) => onFill('body', hex)} />{t('ช่องเนื้อหา', 'Body cells')}</span>}
+          {active
+            ? <span className="tb-color"><ColorDotPicker label={t(`สีช่อง แถว ${active.r + 1} คอลัมน์ ${active.c + 1}`, `Colour of row ${active.r + 1}, column ${active.c + 1}`)} disabled={disabled} value={fillOf(active.r, active.c)} onChange={(hex) => onFill(active, hex)} />{t(`ช่องนี้ (แถว ${active.r + 1} คอลัมน์ ${active.c + 1})`, `This cell (row ${active.r + 1}, col ${active.c + 1})`)}</span>
+            : <small>{t('คลิกช่องในตารางเพื่อเปลี่ยนสีเฉพาะช่อง', 'Click a cell to colour just that one')}</small>}
+        </div>
         <div className="tb-scroll">
           <div className="tb-grid" role="table" aria-label={t('ข้อความในตาราง', 'Table text')} style={colStyle}>
             {cols.map((c) => (
@@ -68,7 +84,7 @@ export function TableEditor({ grid, disabled, onText, onAddRow, onAddCol, onRemo
               ...cols.map((c) => {
                 const tx = grid.text(r, c)
                 return (
-                  <input key={`${r}-${c}`} data-tb={`${r}-${c}`} className={`nf-in${r === 0 ? ' tb-head' : ''}`} value={tx?.text ?? ''}
+                  <input key={`${r}-${c}`} data-tb={`${r}-${c}`} className={`nf-in${r === 0 ? ' tb-head' : ''}${active?.r === r && active.c === c ? ' tb-active' : ''}`} value={tx?.text ?? ''} onFocus={() => setLast({ r, c })}
                     aria-label={t(`แถว ${r + 1} คอลัมน์ ${c + 1}`, `Row ${r + 1}, column ${c + 1}`)} disabled={disabled || !tx}
                     onChange={(event) => onText(r, c, event.target.value)} onKeyDown={onKey(r, c)} />
                 )

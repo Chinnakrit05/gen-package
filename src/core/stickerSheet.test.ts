@@ -11,6 +11,8 @@ import {
   stickerSheetById,
   sheetsNeeded,
   fitScaleForCount,
+  centerOnSheet,
+  planStickerCount,
   resolveStickerSheet,
 } from './stickerSheet'
 import { generateSticker } from './templates/sticker'
@@ -205,5 +207,33 @@ describe('แผ่น A3 / กำหนดเอง', () => {
       expect(p.x).toBeGreaterThanOrEqual(12 - 1e-9)
       expect(p.y).toBeGreaterThanOrEqual(12 - 1e-9)
     }
+  })
+})
+
+describe('กำหนดจำนวน/จัดกลางแผ่น (U19, U20)', () => {
+  const plan = (n: number, w = 50, h = 50) =>
+    planStickerCount({ n, size: { w, h }, cut: { w, h }, edge: 0, sheet: a6, margin: SHEET_MARGIN, gap: SHEET_GAP, slack: 0 })
+
+  it('บอกขนาดหลังปรับที่ได้ครบจำนวนจริง และ null เมื่อเล็กเกินขั้นต่ำ', () => {
+    for (const n of [1, 4, 12, 30]) {
+      const p = plan(n)!
+      expect(p.scale).toBeCloseTo(p.w / 50, 2)
+      expect(layoutStickerSheet({ x0: 0, y0: 0, x1: p.w, y1: p.h }, a6).count).toBeGreaterThanOrEqual(n)
+    }
+    expect(plan(12)!.scale).toBeLessThan(1)
+    expect(plan(1)!.scale).toBeGreaterThan(1)
+    expect(plan(200)).toBeNull()
+  })
+
+  it('ขนาดที่ปรับแล้วคำนวณซ้ำได้เท่าเดิม (ไม่ถามซ้ำ)', () => {
+    const p = plan(12)!
+    expect(plan(12, p.w, p.h)!.scale).toBeCloseTo(1, 2)
+  })
+
+  it('จัดกลาง: ระยะเลื่อน + ขนาดที่ต้องใช้เมื่อลายใหญ่กว่าแผ่น', () => {
+    const c = centerOnSheet({ x0: 0, y0: 5, x1: 30, y1: 25 }, { w: 60, h: 60 }, 2)
+    expect([c.dx, c.dy, c.fits, c.off]).toEqual([15, 15, true, true])
+    const big = centerOnSheet({ x0: 0, y0: 10, x1: 60, y1: 50 }, { w: 60, h: 60 }, 2)
+    expect([big.off, big.fits, big.need.w]).toEqual([false, false, 65])
   })
 })

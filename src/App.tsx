@@ -1,7 +1,7 @@
 // สไตล์/ฟอนต์ของ Editor โหลดพร้อม chunk นี้ — หน้าเบาใช้ shell.css ใน entry
 import './app.css'
 import './editorFonts'
-import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { FileImage, Image as ImageIcon, ImagePlus, Link2, LogOut, Minus, Plus, Share, X } from 'lucide-react'
 import { EditorVersionSwitch, EDITOR_VERSION_KEY, loadEditorVersion, type EditorVersion } from './components/editor-v2/EditorVersionSwitch'
@@ -19,7 +19,7 @@ import { NutritionEditor } from './components/editor-v2/NutritionEditor'
 import { ExportModal, type ExportFormatOption } from './components/editor-v2/ExportModal'
 import { TableEditor } from './components/editor-v2/TableEditor'
 import { colorsTone } from './core/previewTone'
-import { addTableCol, addTableRow, removeTableCol, removeTableRow, refitTable, selectedTable, setTableColWidth, setTableRowHeight, setTableText, type TableGrid } from './core/tableOps'
+import { addTableCol, addTableRow, removeTableCol, removeTableRow, refitTable, selectedTable, setTableColWidth, setTableFill, setTableRowHeight, setTableText, type TableGrid } from './core/tableOps'
 import { OUTLINE_WIDTH_RANGE, OUTLINE_WIDTH_STEP, PATTERN_ANGLE_RANGE, PATTERN_DEFAULT_SIZE, PATTERN_SIZE_RANGE, SHAPE_PATTERN_KINDS, patternDefaultAngle, patternDefaultColor, type ShapePattern, type ShapePatternKind, SHAPE_FX_KINDS, SHAPE_FX_RANGE, resolveShapeFx, shapeFxAutoColor, type ShapeFx, type ShapeFxKind, type ShapeOutline } from './core/shapeFx'
 import { applyShapeBoolean, canShapeBoolean, SHAPE_BOOLEAN_OPS, type ShapeBooleanOp } from './core/shapeBoolean'
 import { DEFAULT_EDGE, EDGE_DEPTH_RANGE, EDGE_N_RANGE, SHAPE_EDGE_KINDS, type ShapeEdge, type ShapeEdgeKind } from './core/shapeEdge'
@@ -166,8 +166,9 @@ import {
   STICKER_MIN_SIZE,
   artClipBox,
   cutBox,
-  fitScaleForCount,
+  centerOnSheet,
   layoutStickerSheet,
+  planStickerCount,
   placePoint,
   placementSVG,
   sheetDieline,
@@ -183,6 +184,7 @@ import { isFreshWork, standardSizeFor, VESSEL_STANDARD, type StdSize } from './c
 import { hasDesignWork } from './core/designWork'
 import { freshProjectFor, type NewWorkTarget } from './core/newWork'
 import { SwitchGuardModal } from './components/SwitchGuardModal'
+import { StickerResizeModal } from './components/StickerResizeModal'
 import { BgRemoveModal } from './components/BgRemoveModal'
 import { FileDropZone } from './components/FileDropZone'
 import { isLetterKey } from './core/hotkey'
@@ -281,7 +283,7 @@ import { ProjectGallery, projectKind, projectTypeLabel } from './components/Proj
 import { ThumbnailCapture, type ThumbnailShot } from './components/ThumbnailCapture'
 import { thumbIsFresh, thumbNeedsFetch } from './core/thumbnail'
 import { reanchorBox, type ResizeAnchor } from './core/resizeAnchor'
-import { LENGTH_UNITS, dimValue, parseLengthUnit, toMm as unitToMm, unitLabel as unitLabelOf, unitStep, type LengthUnit } from './core/units'
+import { LENGTH_UNITS, dimValue, fmtDim, parseLengthUnit, toMm as unitToMm, unitLabel as unitLabelOf, unitStep, type LengthUnit } from './core/units'
 import { IndexedDbThumbStore, ThumbnailCache, base64ToBlob, blobToBase64, cloudThumbnailScope } from './services/thumbnails/thumbnailCache'
 import {
   IconImage,
@@ -373,7 +375,7 @@ function PerSheetField({
 }: {
   value: number
   disabled?: boolean
-  onCommit: (n: number) => void
+  onCommit: (n: number) => boolean // false = ยังไม่ตั้งค่า (รอผู้ใช้ยืนยันการปรับขนาด)
   label: string
   unit: string
 }) {
@@ -386,8 +388,7 @@ function PerSheetField({
       return
     }
     const v = Math.min(PER_SHEET_MAX, n)
-    setText(String(v))
-    if (v !== value) onCommit(v)
+    setText(String(v !== value && !onCommit(v) ? value : v))
   }
   return (
     <label className="per-sheet">
@@ -403,7 +404,9 @@ function PerSheetField({
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') commit()
+          if (e.key !== 'Enter') return
+          e.preventDefault() // หน้าต่างยืนยันรับโฟกัสทันที — ไม่ให้ Enter ตัวเดียวกันกดปุ่มในนั้นต่อ
+          commit()
         }}
       />
       <span>{unit}</span>
@@ -539,7 +542,7 @@ function StickerSheetPreview({
 // ผลตรวจไฟล์สติกเกอร์ — error (ต้องแก้ก่อนส่งผลิต) / warn (ควรแก้) + สรุปกติกาเมื่อผ่านหมด
 type IssueItem = Pick<PreflightIssue, 'level' | 'th' | 'en'> & { code: string }
 
-function StickerIssues({ issues, okText }: { issues: IssueItem[]; okText?: [string, string] }) {
+function StickerIssues({ issues, okText, actions }: { issues: IssueItem[]; okText?: [string, string]; actions?: Partial<Record<string, ReactNode>> }) {
   const t = useT()
   if (!issues.length && okText) {
     return (
@@ -573,6 +576,7 @@ function StickerIssues({ issues, okText }: { issues: IssueItem[]; okText?: [stri
         {issues.map((i) => (
           <li key={i.code} className={i.level}>
             {t(i.th, i.en)}
+            {actions?.[i.code]}
           </li>
         ))}
       </ul>
@@ -3058,33 +3062,67 @@ export default function App({
 
   // กำหนดจำนวนต่อแผ่น: ขนาดดวงถูกล็อกตามจำนวน (ช่อง W/H แก้เองไม่ได้)
   const perSheetLocked = isSticker && !!stickerCut.sheet && !!stickerCut.perSheet
-  // ย่อ/ขยายดวง (แผ่นออกแบบ + ลายทั้งชุด) ให้ได้ n ดวงต่อแผ่นที่ขนาดใหญ่สุด — คืน false ถ้าใส่ไม่ครบ
-  const fitStickerToCount = (n: number, cut: StickerCut = stickerCut): boolean => {
-    const sh = resolveStickerSheet(cut)
-    if (!sh || !dieline || n < 1) return false
+  // ไดคัทตามรูป: ขอบขาวกว้างคงที่ไม่ย่อตามลาย (ไม่มีขอบขาว = ตัดเข้าเนื้อ → ติดลบ); สี่เหลี่ยม = 0
+  const stickerEdge = stickerLoops ? (stickerCut.border === 'white' ? stickerCut.offset : -NO_BORDER_INSET) : 0
+  // ขนาดดวงใหญ่สุด (แผ่นออกแบบ + ลายทั้งชุด) ที่ได้ n ดวงต่อแผ่น — คำนวณอย่างเดียว; null = ใส่ไม่ครบ
+  const planCount = (n: number) => {
+    if (!stickerSheet || !dieline || n < 1) return null
     const box = cutBox(dieline)
-    // ไดคัทตามรูป: ขอบขาวกว้างคงที่ไม่ย่อตามลาย (ไม่มีขอบขาว = ตัดเข้าเนื้อ → ติดลบ); สี่เหลี่ยม = 0
-    const edge = stickerLoops ? (stickerCut.border === 'white' ? stickerCut.offset : -NO_BORDER_INSET) : 0
-    const art = { w: box.x1 - box.x0 - 2 * edge, h: box.y1 - box.y0 - 2 * edge }
     // ไดคัทตามรูป: เส้นตัดถูก trace ใหม่หลังย่อลาย (raster/เกลี่ยเส้น คลาด ~0.2 มม.) → เผื่อ 0.6 มม. ต่อดวง
-    const k0 = fitScaleForCount(n, art, edge, sh, cut.sheetMargin ?? SHEET_MARGIN, cut.sheetGap ?? SHEET_GAP, stickerLoops ? 0.6 : 0)
-    if (!k0) return false
-    const k = Math.min(k0, 250 / W, 300 / H)
-    const nW = Math.floor(W * k * 10) / 10 // ปัดลง 0.1 มม. — ไม่เกินช่องที่คำนวณไว้
-    const nH = Math.floor(H * k * 10) / 10
-    if (nW < STICKER_MIN_SIZE || nH < STICKER_MIN_SIZE) return false
-    setW(nW)
-    setH(nH)
-    setDecos(scaleDecos(decos, Math.min(nW / W, nH / H)))
+    return planStickerCount({
+      n,
+      size: { w: W, h: H },
+      cut: { w: box.x1 - box.x0, h: box.y1 - box.y0 },
+      edge: stickerEdge,
+      sheet: stickerSheet,
+      margin: sheetMargin,
+      gap: sheetGap,
+      slack: stickerLoops ? 0.6 : 0,
+    })
+  }
+  const countPlan = perSheetLocked ? planCount(stickerCut.perSheet ?? 0) : null
+  const perSheetErr = perSheetLocked && !!dieline && !countPlan
+  // แผ่น/ขอบ/ระยะห่างเปลี่ยน = ดวงคงขนาดเดิม (มีปุ่มจัดขนาดใหม่ให้กดเอง) — ห้ามย่อ/ขยายลายเองโดยไม่ถาม (U20)
+  const updateSheet = (patch: Partial<StickerCut>) => setStickerCut({ ...stickerCut, ...patch })
+  const [countAsk, setCountAsk] = useState<{ n: number; w: number; h: number; scale: number } | null>(null)
+  // กำหนดจำนวน: ขนาดต้องเปลี่ยน = ถามก่อน (คืน false = ยังไม่ตั้งค่า); ใส่ไม่ครบ/ขนาดพอดีอยู่แล้ว = ตั้งเลย
+  const askCount = (n: number): boolean => {
+    const plan = planCount(n)
+    if (plan && Math.abs(plan.scale - 1) > 0.005) {
+      setCountAsk({ n, ...plan })
+      return false
+    }
+    updateSheet({ perSheet: n })
     return true
   }
-  const [perSheetErr, setPerSheetErr] = useState(false)
-  // เปลี่ยนค่าตั้งแผ่น — ถ้าอยู่โหมดกำหนดจำนวน จัดขนาดดวงใหม่ตามแผ่น/ขอบ/จำนวนล่าสุดทันที
-  const updateSheet = (patch: Partial<StickerCut>) => {
-    const next = { ...stickerCut, ...patch }
-    setStickerCut(next)
-    setPerSheetErr(next.sheet && next.perSheet ? !fitStickerToCount(next.perSheet, next) : false)
+  const applyCount = () => {
+    if (!countAsk) return
+    updateSheet({ perSheet: countAsk.n })
+    setW(countAsk.w)
+    setH(countAsk.h)
+    setDecos(scaleDecos(decos, countAsk.scale))
+    setCountAsk(null)
   }
+  useEffect(() => setCountAsk(null), [activeId])
+  const sizeText = (w: number, h: number) => `${dimValue(w, unit)} × ${fmtDim(h, unit, lang)}`
+
+  // เส้นตัดชนขอบแผ่น: ปุ่มเลื่อนลายทั้งชุดมากลางแผ่น (คงตำแหน่งระหว่างกัน) + ขนาดที่ต้องใช้เมื่อลายใหญ่กว่าแผ่น (U19)
+  const edgeAction = (() => {
+    if (!stickerIssues.some((i) => i.code === 'edge')) return null
+    const b = rotatedSelectionBounds(decos, decos.filter(isInked).map((d) => d.id))
+    if (!b) return null
+    const c = centerOnSheet(b, { w: W, h: H }, stickerEdge)
+    return (
+      <span className="issue-action">
+        {!c.fits && <span>{t(`ลายชุดนี้ต้องใช้ขนาดอย่างน้อย ${sizeText(c.need.w, c.need.h)}`, `This artwork needs at least ${sizeText(c.need.w, c.need.h)}`)}</span>}
+        {c.off && (
+          <button type="button" disabled={aiBusy} onClick={() => setDecos(decos.map((d) => ({ ...d, x: d.x + c.dx, y: d.y + c.dy })))}>
+            {t('จัดลายไว้กลางแผ่น', 'Centre artwork')}
+          </button>
+        )}
+      </span>
+    )
+  })()
 
   // ภาพย่อลายดวงเดียว (ความละเอียดต่ำ) สำหรับพรีวิวแผ่น
   const [stickerThumb, setStickerThumb] = useState<string | null>(null)
@@ -5448,7 +5486,7 @@ export default function App({
               </p>
             </>
           )}
-          <StickerIssues issues={stickerIssues} />
+          <StickerIssues issues={stickerIssues} actions={{ edge: edgeAction }} />
         </Group>
       )}
 
@@ -5572,7 +5610,7 @@ export default function App({
                 <PerSheetField
                   value={stickerCut.perSheet}
                   disabled={aiBusy}
-                  onCommit={(n) => updateSheet({ perSheet: n })}
+                  onCommit={askCount}
                   label={t('จำนวนต่อแผ่น', 'Stickers per sheet')}
                   unit={t('ดวง', 'pcs')}
                 />
@@ -5588,13 +5626,24 @@ export default function App({
               {!perSheetErr && !!stickerCut.perSheet && sheetLayout.count < stickerCut.perSheet && (
                 <div className="sticker-issues" role="alert">
                   {t(
-                    `ตอนนี้ได้ ${sheetLayout.count} จาก ${stickerCut.perSheet} ดวง (ลายถูกแก้หลังจัดขนาด) — `,
-                    `Currently ${sheetLayout.count} of ${stickerCut.perSheet} fit (artwork changed after sizing) — `,
+                    `ตอนนี้ได้ ${sheetLayout.count} จาก ${stickerCut.perSheet} ดวงที่ขนาดนี้ — `,
+                    `Currently ${sheetLayout.count} of ${stickerCut.perSheet} fit at this size — `,
                   )}
-                  <button type="button" className="link-btn" onClick={() => updateSheet({})}>
+                  <button type="button" className="link-btn" onClick={() => askCount(stickerCut.perSheet!)}>
                     {t('จัดขนาดใหม่', 'Resize again')}
                   </button>
                 </div>
+              )}
+              {!!stickerCut.perSheet && sheetLayout.count >= stickerCut.perSheet && !!countPlan && countPlan.scale > 1.02 && (
+                <p className="hint">
+                  {t(
+                    `ที่ ${stickerCut.perSheet} ดวง ขยายได้ถึง ${sizeText(countPlan.w, countPlan.h)} — `,
+                    `At ${stickerCut.perSheet} per sheet it can grow to ${sizeText(countPlan.w, countPlan.h)} — `,
+                  )}
+                  <button type="button" className="link-btn" onClick={() => askCount(stickerCut.perSheet!)}>
+                    {t('ขยายให้เต็ม', 'Enlarge')}
+                  </button>
+                </p>
               )}
             </>
           )}
@@ -7831,7 +7880,8 @@ export default function App({
                       onRemoveRow={(r) => tableEdit((ds, g) => removeTableRow(ds, g, r))}
                       onRemoveCol={(c) => tableEdit((ds, g) => removeTableCol(ds, g, c))}
                       onColWidth={(c, w) => tableEdit((ds, g) => setTableColWidth(ds, g, c, w))}
-                      onRowHeight={(r, h) => tableEdit((ds, g) => refitTable(setTableRowHeight(ds, g, r, h), g.groupId))} />
+                      onRowHeight={(r, h) => tableEdit((ds, g) => refitTable(setTableRowHeight(ds, g, r, h), g.groupId))}
+                      onFill={(target, color) => tableEdit((ds, g) => setTableFill(ds, g, target, color))} />
                   </div>
                 ) : multi && (
                   <div className="deco-edit">
@@ -8873,7 +8923,7 @@ export default function App({
                     {t('เส้นเผื่อตัด / ปลอดภัย', 'Bleed / safe-area lines')}
                   </label>
                 </div>
-                {isSticker && <StickerIssues issues={stickerIssues} />}
+                {isSticker && <StickerIssues issues={stickerIssues} actions={{ edge: edgeAction }} />}
                 {kind === 'pouch' && zipIssues.length > 0 && <StickerIssues issues={zipIssues} />}
                 {isSticker && mat.underbase && (
                   <p className="hint">
@@ -9409,6 +9459,10 @@ export default function App({
             onConfirm={() => startNewWork(switchGuard)}
             onReplace={isV2 ? () => replaceModel(switchGuard) : undefined}
             onCancel={() => setSwitchGuard(null)} />
+        )}
+        {countAsk && (
+          <StickerResizeModal isV2={isV2} count={countAsk.n} before={sizeText(W, H)} after={sizeText(countAsk.w, countAsk.h)}
+            percent={Math.round(countAsk.scale * 100)} onConfirm={applyCount} onCancel={() => setCountAsk(null)} />
         )}
         {confirmNewProject && (
           <SwitchGuardModal variant="v2-start" onCancel={() => setConfirmNewProject(false)} onConfirm={() => {

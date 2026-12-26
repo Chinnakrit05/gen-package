@@ -3952,6 +3952,25 @@ aside .art-actions .file-pick:only-child {
 .sticker-issues li.warn {
   color: #8a5300;
 }
+/* ปุ่มแก้ที่ต่อท้ายคำเตือน (จัดลายไว้กลางแผ่น) */
+.issue-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 6px;
+}
+.issue-action button {
+  width: auto;
+  min-height: 0;
+  padding: 5px 12px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
 .sticker-ok {
   margin: 6px 0 10px;
   padding: 8px 11px;

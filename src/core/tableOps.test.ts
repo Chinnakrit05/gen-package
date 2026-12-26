@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeTableGroup } from './editorElements'
-import { addTableCol, addTableRow, removeTableCol, removeTableRow, refitTable, selectedTable, setTableColWidth, setTableRowHeight, setTableText, tableGrid } from './tableOps'
+import { addTableCol, addTableRow, removeTableCol, removeTableRow, refitTable, selectedTable, setTableColWidth, setTableFill, setTableRowHeight, setTableText, tableGrid } from './tableOps'
 import { elCenter, parseDecos, scaleDecos, type Deco } from './artwork'
 import { TEMPLATES } from './templates'
 import { getMaterial } from './materials'
@@ -17,6 +17,23 @@ describe('ตารางแบบปกติ (tableOps)', () => {
     expect(grid(ds)).toMatchObject({ rows: 4, cols: 3 })
     expect(selectedTable(ds, ds.map((d) => d.id))).not.toBeNull()
     expect(selectedTable(ds, ds.slice(0, 5).map((d) => d.id))).toBeNull()
+  })
+
+  it('สีพื้นช่อง: แถวหัว / เนื้อหา / ช่องเดียว + ข้อความที่อ่านไม่ออกเปลี่ยนสีให้ (U18)', () => {
+    const ds = make(2, 3)
+    const head = setTableFill(ds, grid(ds), 'head', '#154049')
+    let g = grid(head)
+    expect([g.rect(0, 0)!.fill, g.rect(0, 1)!.fill, g.rect(1, 0)!.fill]).toEqual(['#154049', '#154049', '#ffffff'])
+    expect(g.text(0, 0)!.color).toBe('#ffffff')
+    expect(g.text(1, 0)!.color).toBe(grid(ds).text(1, 0)!.color) // ช่องอื่นไม่แตะ
+    const body = setTableFill(head, g, 'body', '#f7ffc1')
+    g = grid(body)
+    expect([g.rect(0, 0)!.fill, g.rect(1, 0)!.fill, g.rect(2, 1)!.fill]).toEqual(['#154049', '#f7ffc1', '#f7ffc1'])
+    expect(g.text(1, 0)!.color).toBe(grid(ds).text(1, 0)!.color) // อ่านออกอยู่แล้ว = สีเดิม
+    g = grid(setTableFill(body, g, { r: 2, c: 1 }, '#ff0000'))
+    expect([g.rect(2, 1)!.fill, g.rect(2, 0)!.fill]).toEqual(['#ff0000', '#f7ffc1'])
+    // แถวที่เพิ่มต่อใช้สีของแถวสุดท้าย
+    expect(grid(addTableRow(body, grid(body), labels)).rect(3, 0)!.fill).toBe('#f7ffc1')
   })
 
   it('เพิ่มแถว/คอลัมน์ต่อท้ายติดกันพอดี ลบแล้วเลื่อนปิดช่อง', () => {
